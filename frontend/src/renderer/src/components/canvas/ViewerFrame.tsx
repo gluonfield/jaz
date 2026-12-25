@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 
 export function ViewerFrame({ id, status, focusable, controls, paper, children }: {
   id: string
@@ -9,8 +9,8 @@ export function ViewerFrame({ id, status, focusable, controls, paper, children }
   paper?: boolean
   children: ReactNode
 }) {
-  const { focused, setFocused } = useCanvas()
-  const live = focused === id
+  const { setFocused } = useCanvas()
+  const live = useCanvasUI((ui) => ui.focused === id)
   return (
     <div className="canvas-viewer">
       <div className={`canvas-viewer-body${focusable && !live ? ' inert' : ''}${live ? ' nodrag nowheel nopan' : ''}${paper ? ' paper' : ''}`}>{children}</div>

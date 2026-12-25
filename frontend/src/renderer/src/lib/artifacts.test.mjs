@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { buildArtifactCSP, buildArtifactDocument, forwardCanvasWheel } from './artifactDocument'
-import { artifactErrorForDisplay, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
+import { artifactErrorForDisplay, artifactFrameHeight, canOpenFrameLink, createHeightThrottle, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
 import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
 import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?raw'
 import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
@@ -209,5 +209,179 @@ test('the reader follows relative files inside the page directory only', async (
   expect(resolvePageLink('data/part%201.pdf#page=2', page)).toEqual({ path: '/work/docs/data/part 1.pdf', location: { page: 2 } })
   for (const link of ['file:///work/doc.md', '/work/doc.md', 'C:\\doc.md', '//host/share/x.md', '../x.md', '%2e%2e/x.md', 'https://example.org/a.pdf', 'data:text/plain,a.md']) {
     expect(resolvePageLink(link, page)).toBeNull()
+  }
+})
+
+test('artifactFrameHeight caps runaway heights and ignores teardown collapses and non-finite inputs', () => {
+  expect(artifactFrameHeight(0)).toBeNull()
+  expect(artifactFrameHeight(8)).toBeNull()
+  expect(artifactFrameHeight(-20)).toBeNull()
+  expect(artifactFrameHeight(Number.NaN)).toBeNull()
+  expect(artifactFrameHeight(Number.POSITIVE_INFINITY)).toBeNull()
+  expect(artifactFrameHeight(9)).toBe(180)
+  expect(artifactFrameHeight(224.2)).toBe(225)
+  expect(artifactFrameHeight(9000)).toBe(5000)
+  expect(artifactFrameHeight(9000, 1200)).toBe(1200)
+})
+
+test('artifact host bridge observes document.body, suppresses pre-load shrinks, ignores collapses and dedupes heights', () => {
+  const posted = []
+  const observed = []
+  const listeners = { window: new Map(), document: new Map() }
+  const on = (bucket, type, fn) => {
+    const list = bucket.get(type) ?? []
+    list.push(fn)
+    bucket.set(type, list)
+  }
+  const emit = (bucket, type, event = {}) => {
+    for (const fn of [...(bucket.get(type) ?? [])]) fn(event)
+  }
+  let bodyHeight = 140
+  let readyState = 'interactive'
+  let resizeCallback = null
+  const body = {
+    get scrollHeight() { return 280 },
+    getBoundingClientRect: () => ({ top: 0, height: bodyHeight, bottom: bodyHeight }),
+  }
+  const docEl = {
+    get offsetHeight() { return 280 },
+  }
+  const win = {
+    name: '',
+    innerHeight: 280,
+    scrollY: 0,
+    addEventListener: (type, fn) => on(listeners.window, type, fn),
+  }
+  const doc = {
+    get readyState() { return readyState },
+    body,
+    documentElement: docEl,
+    currentScript: null,
+    addEventListener: (type, fn) => on(listeners.document, type, fn),
+  }
+  const styles = new Map([
+    [docEl, { borderTopWidth: '2px', borderBottomWidth: '4px', paddingTop: '0px', paddingBottom: '0px' }],
+    [body, { marginBottom: '0px' }],
+  ])
+  class FakeResizeObserver {
+    constructor(cb) { resizeCallback = cb }
+    observe(target) { observed.push(target) }
+  }
+  const run = new Function('window', 'document', 'parent', 'getComputedStyle', 'ResizeObserver', 'requestAnimationFrame', bridgeScript)
+  run(
+    win,
+    doc,
+    { postMessage: (msg) => posted.push(msg) },
+    (el) => styles.get(el) ?? { borderTopWidth: '0px', borderBottomWidth: '0px', paddingTop: '0px', paddingBottom: '0px', marginBottom: '0px' },
+    FakeResizeObserver,
+    (cb) => cb(),
+  )
+  expect(observed).toEqual([body])
+  // Before load, shrinks below innerHeight (146 < 280) must be suppressed.
+  expect(posted).toEqual([])
+  // Growth above innerHeight during hydration still posts immediately (420 + 6 root borders = 426).
+  bodyHeight = 420
+  resizeCallback()
+  expect(posted).toEqual([{ type: 'jaz:artifact-height', height: 426 }])
+  // Duplicate heights are deduped.
+  resizeCallback()
+  expect(posted).toHaveLength(1)
+  // Teardown collapses <= 8px are ignored.
+  bodyHeight = 2
+  styles.set(docEl, { borderTopWidth: '0px', borderBottomWidth: '0px', paddingTop: '0px', paddingBottom: '0px' })
+  resizeCallback()
+  expect(posted).toHaveLength(1)
+  // After load completes, shrinks below innerHeight post cleanly.
+  readyState = 'complete'
+  bodyHeight = 210
+  emit(listeners.window, 'load')
+  expect(posted).toEqual([
+    { type: 'jaz:artifact-height', height: 426 },
+    { type: 'jaz:artifact-height', height: 210 },
+  ])
+})
+
+test('createHeightThrottle throttles oscillations, cancels bounces, dedupes, caps and ignores collapses', () => {
+  let clock = 1000
+  let nextId = 1
+  const timers = new Map()
+  const applied = []
+  const throttle = createHeightThrottle((height) => applied.push(height), {
+    initial: 280,
+    intervalMs: 180,
+    now: () => clock,
+    schedule: (fn, ms) => {
+      const id = nextId++
+      timers.set(id, { at: clock + ms, fn })
+      return id
+    },
+    cancel: (id) => timers.delete(id),
+  })
+  const advance = (ms) => {
+    clock += ms
+    for (const [id, entry] of [...timers.entries()]) {
+      if (entry.at <= clock) {
+        timers.delete(id)
+        entry.fn()
+      }
+    }
+  }
+  throttle.push(280)
+  expect(applied).toEqual([])
+  throttle.push(364)
+  expect(applied).toEqual([364])
+  // Duplicate and teardown collapse are ignored.
+  throttle.push(364)
+  throttle.push(4)
+  expect(applied).toEqual([364])
+  // Rapid bounce back to current height cancels pending timer with zero updates.
+  advance(20)
+  throttle.push(180)
+  advance(20)
+  throttle.push(364)
+  advance(200)
+  expect(applied).toEqual([364])
+  // Burst of distinct heights emits once on leading edge and once with final settled value after throttle interval.
+  throttle.push(400)
+  expect(applied).toEqual([364, 400])
+  advance(30)
+  throttle.push(450)
+  advance(30)
+  throttle.push(9999)
+  expect(applied).toEqual([364, 400])
+  advance(120)
+  expect(applied).toEqual([364, 400, 5000])
+  // Dispose cancels pending trailing flush.
+  advance(20)
+  throttle.push(320)
+  throttle.dispose()
+  advance(500)
+  expect(applied).toEqual([364, 400, 5000])
+})
+
+test('canOpenFrameLink requires user activation and focus on the posting iframe', () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const restore = (name, descriptor) => {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+    else delete globalThis[name]
+  }
+  const frame = {}
+  const other = {}
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { userActivation: { isActive: false } } })
+    Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: { activeElement: frame } })
+    expect(canOpenFrameLink(frame)).toBe(false)
+
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { userActivation: { isActive: true } } })
+    Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: { activeElement: other } })
+    expect(canOpenFrameLink(frame)).toBe(false)
+
+    Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: { activeElement: frame } })
+    expect(canOpenFrameLink(frame)).toBe(true)
+    expect(canOpenFrameLink(null)).toBe(false)
+  } finally {
+    restore('navigator', originalNavigator)
+    restore('document', originalDocument)
   }
 })

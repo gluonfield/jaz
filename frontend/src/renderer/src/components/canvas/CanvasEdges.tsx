@@ -2,7 +2,7 @@ import { BaseEdge, EdgeLabelRenderer, ViewportPortal, getBezierPath, getSmoothSt
 import { ArrowLeft, ArrowRight, Circle, CornerDownRight, Minus, Spline, Trash2, type LucideIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { BoardEdge } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 import { LabelInput } from './CanvasNodes'
 import { Menu, Menus, Swatches, ToolButton, hold, swatch } from './CanvasMenu'
 import { DASHES, ENDS, INKS, ROUTES, after, inkColor, type EdgeLook } from './format'
@@ -16,7 +16,8 @@ const END_ICONS: Record<'fromEnd' | 'toEnd', Record<EdgeLook['toEnd'], LucideIco
 }
 
 export function ConnectorEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, markerStart, selected }: EdgeProps<BoardEdge>) {
-  const { editing, setEditing, commit } = useCanvas()
+  const { setEditing, commit } = useCanvas()
+  const isEditing = useCanvasUI((ui) => ui.editing === id)
   const look = data!.look
   const [path, labelX, labelY] = PATHS[look.route]({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
   const style = { '--canvas-edge': inkColor(look.ink), strokeDasharray: DASH_ARRAYS[look.dash], strokeLinecap: look.dash === 'dotted' ? 'round' : undefined } as CSSProperties
@@ -26,13 +27,13 @@ export function ConnectorEdge({ id, sourceX, sourceY, targetX, targetY, sourcePo
       <BaseEdge id={id} path={path} markerEnd={markerEnd} markerStart={markerStart} interactionWidth={18} className={selected ? 'canvas-edge selected' : 'canvas-edge'} style={style} />
       {dots.map((dot, index) => (dot ? <circle key={index} className={selected ? 'canvas-edge canvas-edge-dot selected' : 'canvas-edge canvas-edge-dot'} style={style} cx={dot[0]} cy={dot[1]} r={4} /> : null))}
       <EdgeLabelRenderer>
-        {data?.label || editing === id ? (
+        {data?.label || isEditing ? (
           <div
             className={`canvas-edge-label nodrag nopan${selected ? ' selected' : ''}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             onDoubleClick={() => setEditing(id)}
           >
-            {editing === id ? (
+            {isEditing ? (
               <LabelInput
                 initial={data?.label ?? ''}
                 onDone={(value) => {

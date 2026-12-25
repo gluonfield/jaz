@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
-import { isWebLink, ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactFrameHeight, artifactSourceKey, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactSourceKey, canOpenFrameLink, createHeightThrottle, isWebLink, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 
 interface ArtifactMessage {
@@ -67,26 +67,39 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   }, [built, data, agentState])
   useEffect(sendData, [sendData])
 
+  const heightThrottleRef = useRef<ReturnType<typeof createHeightThrottle> | null>(null)
+
   useEffect(() => {
-    setHeight(drawnHeights.get(key) ?? ARTIFACT_START_HEIGHT)
+    const startHeight = drawnHeights.get(key) ?? ARTIFACT_START_HEIGHT
+    setHeight(startHeight)
     setError('')
+    const throttle = createHeightThrottle(
+      (drawn) => {
+        drawnHeights.set(key, drawn)
+        setHeight(drawn)
+      },
+      { initial: startHeight },
+    )
+    heightThrottleRef.current = throttle
+    return () => {
+      throttle.dispose()
+      if (heightThrottleRef.current === throttle) heightThrottleRef.current = null
+    }
   }, [doc, key])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<ArtifactMessage>) => {
       if (event.source !== frameRef.current?.contentWindow) return
       const message = event.data
-      if (message?.type === 'jaz:artifact-height') {
-        const drawn = artifactFrameHeight(message.height ?? 0)
-        drawnHeights.set(key, drawn)
-        setHeight(drawn)
+      if (!fill && message?.type === 'jaz:artifact-height') {
+        heightThrottleRef.current?.push(message.height)
       }
       if (message?.type === 'jaz:artifact-error' && typeof message.message === 'string') {
         const error = artifactErrorForDisplay(message.message)
         if (error) setError(error)
       }
       if (message?.type === 'jaz:artifact-link' && typeof message.href === 'string') {
-        if (!navigator.userActivation.isActive || document.activeElement !== frameRef.current) return
+        if (!canOpenFrameLink(frameRef.current)) return
         if (!onOpenLink?.(message.href) && isWebLink(message.href)) window.open(message.href, '_blank', 'noopener,noreferrer')
       }
       if (message?.type === 'jaz:artifact-open-view' && typeof message.name === 'string' && typeof message.title === 'string') onOpenView?.(message.name, message.title)
@@ -129,7 +142,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [forwardWheel, key, onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
+  }, [fill, forwardWheel, onOpenLink, onOpenView, onResolveAsset, onSendPrompt, onViewState])
 
   const displayError = executionError || error
 

@@ -1,6 +1,6 @@
-import { isWebLink } from '@/lib/artifacts'
+import { canOpenFrameLink, isWebLink } from '@/lib/artifacts'
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument, buildComponentDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
 import type { CanvasFile } from '@/lib/api/canvas'
 import { apiRequestRevision } from '@/lib/api/client'
@@ -12,7 +12,7 @@ import { keys } from '@/lib/query/keys'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { FileReaderLinkProvider, useFileLinks } from '@/lib/fileLinks'
 import { extension, fileName, viewerFor, type Viewer } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 import { FitContent } from '@/components/canvas/FitContent'
 import { ViewerFrame } from './ViewerFrame'
 
@@ -54,11 +54,12 @@ export function FileViewer({ id, file, data }: { id: string; file: CanvasFile; d
 }
 
 function ModelViewer({ id, path }: { id: string; path: string }) {
-  const { sessionId, cloudRunId, focused } = useCanvas()
+  const { sessionId, cloudRunId } = useCanvas()
+  const active = useCanvasUI((ui) => ui.focused === id)
   const load = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, path, signal, cloudRunId), [sessionId, path, cloudRunId])
   return (
     <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-      <CadViewer load={load} path={path} active={focused === id} frame={({ model, status, views, view, choose }) => (
+      <CadViewer load={load} path={path} active={active} frame={({ model, status, views, view, choose }) => (
         <ViewerFrame id={id} status={status} focusable controls={views.map(({ value, label }) => (
           <button key={value} type="button" className={view === value ? 'on' : ''} onClick={() => choose(value)}>{label}</button>
         ))}>
@@ -70,8 +71,8 @@ function ModelViewer({ id, path }: { id: string; path: string }) {
 }
 
 function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; kind: 'image' | 'pdf' | 'dxf' }) {
-  const { sessionId, cloudRunId, focused: focusedId } = useCanvas()
-  const focused = focusedId === id
+  const { sessionId, cloudRunId } = useCanvas()
+  const focused = useCanvasUI((ui) => ui.focused === id)
   const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
   const raw = useSessionFileRawUrl(sessionId, localPDF ? '' : file.path, cloudRunId)
   // The native PDF viewer needs a PDF URL outside the raw response's sandbox.
@@ -124,6 +125,17 @@ function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data
   })
   const viewer = viewerFor(file.path)
   const text = read.data?.content ?? ''
+  const openFile = files?.onOpen ?? NOOP_OPEN_FILE
+  const fitted = useMemo(() => {
+    const content = viewer === 'csv'
+      ? <CsvTable text={text} />
+      : (
+        <FileReaderLinkProvider sessionId={sessionId} cloudRunId={cloudRunId} documentPath={file.path} onOpen={openFile}>
+          <RenderedMarkdown text={text} />
+        </FileReaderLinkProvider>
+      )
+    return <FitContent>{content}</FitContent>
+  }, [viewer, text, sessionId, cloudRunId, file.path, openFile])
   if (read.isError) return <ViewerFrame id={id}><div className="canvas-viewer-empty">{read.error.message}</div></ViewerFrame>
   if (viewer === 'html') {
     return (
@@ -132,16 +144,9 @@ function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data
       </ViewerFrame>
     )
   }
-  const content = viewer === 'csv'
-    ? <CsvTable text={text} />
-    : (
-      <FileReaderLinkProvider sessionId={sessionId} cloudRunId={cloudRunId} documentPath={file.path} onOpen={files?.onOpen ?? NOOP_OPEN_FILE}>
-        <RenderedMarkdown text={text} />
-      </FileReaderLinkProvider>
-    )
   return (
     <ViewerFrame id={id}>
-      <div className="canvas-text-file nodrag nopan"><FitContent>{content}</FitContent></div>
+      <div className="canvas-text-file nodrag nopan">{fitted}</div>
     </ViewerFrame>
   )
 }
@@ -229,7 +234,10 @@ function SandboxFrame({ id, title, source, data, build }: { id: string; title: s
       if (event.source !== frame.current?.contentWindow) return
       const message = event.data
       if (message?.type === 'jaz:artifact-error') setError(message.message ?? 'Component error')
-      if (message?.type === 'jaz:artifact-link' && isWebLink(message.href)) window.open(message.href, '_blank', 'noopener,noreferrer')
+      if (message?.type === 'jaz:artifact-link' && isWebLink(message.href)) {
+        if (!canOpenFrameLink(frame.current)) return
+        window.open(message.href, '_blank', 'noopener,noreferrer')
+      }
       if (message?.type === 'jaz:artifact-send-prompt' && message.text?.trim()) prompt(message.text.trim())
       if (message?.type === 'jaz:canvas-data') {
         const saved = JSON.stringify(message.data ?? null)

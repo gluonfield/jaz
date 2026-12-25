@@ -1,7 +1,11 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 const SCALE_STEPS = 7
 const FIT_EPSILON = 0.5
+// Cards containing embedded frames, images, canvas, video, or non-icon graphics
+// keep their layout width locked to the card and scale uniformly so widening
+// never trips media-query breakpoints or grows aspect-coupled media.
+const LOCKED_WIDTH_MEDIA = 'iframe, img:not(.chat-prose-link-icon), video, canvas, svg:not([aria-hidden]):not(.katex svg):not(button svg)'
 
 function availableHeight(box: HTMLDivElement, flowing: boolean, reserveHost: HTMLElement | null, reserve: string): number {
   if (!flowing) {
@@ -20,10 +24,9 @@ function availableHeight(box: HTMLDivElement, flowing: boolean, reserveHost: HTM
   return Math.max(1, maxHeight - chrome)
 }
 
-export function FitContent({ children }: { children: ReactNode }) {
+export const FitContent = memo(function FitContent({ children }: { children: ReactNode }) {
   const container = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const runMeasure = useRef<((force?: boolean) => void) | null>(null)
 
   useLayoutEffect(() => {
     const box = container.current!
@@ -73,7 +76,7 @@ export function FitContent({ children }: { children: ReactNode }) {
       const heightScale = Number.isFinite(boxHeight) ? Math.min(1, boxHeight / naturalHeight) : 1
       let scale = Math.min(widthScale, heightScale)
 
-      if (scale < 1) {
+      if (scale < 1 && !body.querySelector(LOCKED_WIDTH_MEDIA)) {
         if (heightScale < widthScale) {
           let lo = scale
           let hi = widthScale
@@ -94,7 +97,6 @@ export function FitContent({ children }: { children: ReactNode }) {
         const finalScale = Number.isFinite(boxHeight) ? Math.min(finalWidth, boxHeight / body.scrollHeight) : finalWidth
         if (finalScale < scale) {
           scale = finalScale
-          body.style.width = `${boxWidth / scale}px`
         }
       }
 
@@ -125,12 +127,14 @@ export function FitContent({ children }: { children: ReactNode }) {
 
     const onResize = () => schedule(false)
     const onContentChange = () => schedule(true)
+    const onMutation = (records: MutationRecord[]) => {
+      schedule(records.some((record) => record.target !== nodeRoot))
+    }
 
-    runMeasure.current = measure
     const resizeObserver = new ResizeObserver(onResize)
     resizeObserver.observe(box)
     resizeObserver.observe(body)
-    mutationObserver = new MutationObserver(onContentChange)
+    mutationObserver = new MutationObserver(onMutation)
     mutationObserver.observe(body, { subtree: true, childList: true, characterData: true, attributes: true })
     if (nodeRoot) {
       mutationObserver.observe(nodeRoot, { attributes: true, attributeFilter: ['style', 'class'] })
@@ -143,7 +147,6 @@ export function FitContent({ children }: { children: ReactNode }) {
 
     return () => {
       disposed = true
-      runMeasure.current = null
       if (frame) {
         cancelAnimationFrame(frame)
       }
@@ -154,13 +157,9 @@ export function FitContent({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  useLayoutEffect(() => {
-    runMeasure.current?.(true)
-  }, [children])
-
   return (
     <div ref={container} className="canvas-fit">
       <div ref={content} className="canvas-fit-content">{children}</div>
     </div>
   )
-}
+})

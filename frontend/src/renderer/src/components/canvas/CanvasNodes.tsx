@@ -1,10 +1,10 @@
 import { Handle, NodeResizeControl, NodeResizer, Position, type NodeProps } from '@xyflow/react'
 import { Ungroup } from 'lucide-react'
-import { useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { memo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { extension, flows, itemLabel, rounded, viewerFor, type BoardNode, type Side } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 import { CSS_SHAPES, ShapeOutline } from './CanvasShapes'
 import { RichEditor, SourceEditor, type TextEditorHandle } from './CanvasTextEditors'
 import { TextToolbar } from './CanvasTextToolbar'
@@ -56,10 +56,14 @@ export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { it
   )
 }
 
-export function Flash({ id }: { id: string }) {
-  const { flash } = useCanvas()
-  return flash[id] ? <div key={flash[id]} className="canvas-flash" /> : null
-}
+export const Flash = memo(function Flash({ id }: { id: string }) {
+  const at = useCanvasUI((ui) => ui.flash[id])
+  return at ? <div key={at} className="canvas-flash" /> : null
+})
+
+const FittedMarkdown = memo(function FittedMarkdown({ text }: { text: string }) {
+  return <FitContent><RenderedMarkdown text={text} /></FitContent>
+})
 
 function ItemLabel({ badge, name }: { badge: string; name: string }) {
   return (
@@ -77,7 +81,8 @@ function shielded(path: string): boolean {
 }
 
 export function FileNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { view, connectSource } = useCanvas()
+  const { view } = useCanvas()
+  const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
   const path = typeof data.item.file === 'string' ? data.item.file : ''
   const file = view.files[id] ?? { path }
   return (
@@ -86,7 +91,7 @@ export function FileNode({ id, data, selected }: NodeProps<BoardNode>) {
       {selected ? <ItemToolbar label="Item" item={data.item} offset={34} /> : null}
       <Handles />
       <ItemLabel badge={extension(path).toUpperCase() || 'FILE'} name={itemLabel(data.item)} />
-      <div className={`canvas-card${connectSource === id ? ' canvas-connect-source' : ''}`}>
+      <div className={`canvas-card${isConnectSource ? ' canvas-connect-source' : ''}`}>
         <FileViewer id={id} file={file} data={data.item.data} />
         {shielded(path) && !selected ? <div className="canvas-shield" /> : null}
         <Flash id={id} />
@@ -96,7 +101,7 @@ export function FileNode({ id, data, selected }: NodeProps<BoardNode>) {
 }
 
 export function LinkNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { connectSource } = useCanvas()
+  const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
   const url = typeof data.item.url === 'string' ? data.item.url : ''
   const host = URL.canParse(url) ? new URL(url).host : url
   return (
@@ -105,7 +110,7 @@ export function LinkNode({ id, data, selected }: NodeProps<BoardNode>) {
       {selected ? <ItemToolbar label="Item" item={data.item} offset={34} /> : null}
       <Handles />
       <ItemLabel badge="WEB" name={host} />
-      <div className={`canvas-card${connectSource === id ? ' canvas-connect-source' : ''}`}>
+      <div className={`canvas-card${isConnectSource ? ' canvas-connect-source' : ''}`}>
         <ViewerFrame id={id} focusable>
           <iframe className="canvas-frame" title={host} src={url} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" />
         </ViewerFrame>
@@ -116,7 +121,9 @@ export function LinkNode({ id, data, selected }: NodeProps<BoardNode>) {
 }
 
 export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { editing, setEditing, commit, connectSource } = useCanvas()
+  const { setEditing, commit } = useCanvas()
+  const isEditing = useCanvasUI((ui) => ui.editing === id)
+  const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
   const editor = useRef<TextEditorHandle>(null)
   const text = typeof data.item.text === 'string' ? data.item.text : ''
   const look = lookOf(data.item)
@@ -131,7 +138,7 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
   }
   // A control formats what is selected in the editor, or else every line.
   const format = (kind: TextFormat) => {
-    if (editing === id) {
+    if (isEditing) {
       editor.current?.format(kind)
       return
     }
@@ -144,7 +151,7 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
       const { left, right, top, bottom } = box.getBoundingClientRect()
       return event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom
     })
-    if (index >= 0 && editing !== id && data.item.locked !== true) commit({ nodes: [{ id, text: toggleTask(text, index) }] })
+    if (index >= 0 && !isEditing && data.item.locked !== true) commit({ nodes: [{ id, text: toggleTask(text, index) }] })
   }
   const base = look.kind === 'block' ? `canvas-block canvas-shape-${look.shape}` : look.kind === 'note' ? 'canvas-sticky' : 'canvas-text'
   const classes = [
@@ -153,18 +160,18 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
     look.size ? `canvas-size-${look.size}` : '',
     look.align ? `canvas-align-${look.align}` : '',
     look.hollow ? 'hollow' : '',
-    connectSource === id ? 'canvas-connect-source' : '',
+    isConnectSource ? 'canvas-connect-source' : '',
   ].filter(Boolean).join(' ')
   const style = { '--canvas-fill': look.fill?.custom, '--canvas-ink': inkColor(look.ink) } as CSSProperties
-  const rich = editing === id ? parseRich(text) : null
-  const body = editing !== id
-    ? <FitContent><RenderedMarkdown text={text} /></FitContent>
+  const rich = isEditing ? parseRich(text) : null
+  const body = !isEditing
+    ? <FittedMarkdown text={text} />
     : rich
       ? <RichEditor ref={editor} blocks={rich} onDone={finish} />
       : <SourceEditor ref={editor} initial={text} onDone={finish} />
   return (
     <>
-      <Resizer item={data.item} selected={selected && editing !== id} minWidth={look.kind === 'note' ? 120 : 40} minHeight={look.kind === 'note' ? 100 : 40} />
+      <Resizer item={data.item} selected={selected && !isEditing} minWidth={look.kind === 'note' ? 120 : 40} minHeight={look.kind === 'note' ? 100 : 40} />
       {selected ? <TextToolbar item={data.item} onFormat={format} /> : null}
       <Handles>{selected && look.kind !== 'text' && data.item.locked !== true ? (side) => <NextDot id={id} side={side} /> : undefined}</Handles>
       <div className={classes} style={style} onClick={tick} onDoubleClick={() => data.item.locked !== true && setEditing(id)}>
@@ -177,7 +184,8 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
 }
 
 export function GroupNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { dropTarget, commit } = useCanvas()
+  const { commit } = useCanvas()
+  const isDropTarget = useCanvasUI((ui) => ui.dropTarget === id)
   const label = typeof data.item.label === 'string' && data.item.label ? data.item.label : 'Section'
   const [renaming, setRenaming] = useState(false)
   return (
@@ -205,7 +213,7 @@ export function GroupNode({ id, data, selected }: NodeProps<BoardNode>) {
           />
         ) : label}
       </div>
-      <div className={`canvas-section${dropTarget === id ? ' target' : ''}`}>
+      <div className={`canvas-section${isDropTarget ? ' target' : ''}`}>
         <Flash id={id} />
       </div>
     </>

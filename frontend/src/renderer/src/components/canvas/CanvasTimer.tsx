@@ -2,7 +2,7 @@ import type { NodeProps } from '@xyflow/react'
 import { Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardNode } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 import { Flash, Handles, Resizer } from './CanvasNodes'
 import { ItemToolbar } from './CanvasToolbar'
 import { clockFace, clockOf, timerChange, type TimerAct } from './timer'
@@ -25,7 +25,8 @@ function chime() {
 // A countdown anyone at the board can start. It chimes when it runs out in
 // front of the user.
 export function TimerNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { commit, connectSource } = useCanvas()
+  const { commit } = useCanvas()
+  const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
   const [now, setNow] = useState(Date.now)
   const clock = clockOf(data.item, now)
   const ran = useRef(false)
@@ -46,7 +47,7 @@ export function TimerNode({ id, data, selected }: NodeProps<BoardNode>) {
       <Resizer item={data.item} selected={selected} minWidth={180} minHeight={100} />
       {selected ? <ItemToolbar label="Timer" item={data.item} /> : null}
       <Handles />
-      <div className={`canvas-card canvas-timer${done ? ' done' : ''}${connectSource === id ? ' canvas-connect-source' : ''}`}>
+      <div className={`canvas-card canvas-timer${done ? ' done' : ''}${isConnectSource ? ' canvas-connect-source' : ''}`}>
         <div className="canvas-timer-face" role="timer" aria-label="Time left">{clockFace(clock.left)}</div>
         <div className="canvas-timer-controls nodrag">
           <button type="button" aria-label="One minute less" title="One minute less" onClick={() => act('shorter')}><Minus size={14} /></button>

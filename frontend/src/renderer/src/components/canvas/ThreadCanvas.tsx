@@ -18,7 +18,7 @@ import '@xyflow/react/dist/base.css'
 import './canvas.css'
 import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPatch, CanvasView } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
@@ -50,7 +50,7 @@ import {
   type BoardNode,
   type Rect,
 } from './board'
-import { CanvasContext, type CanvasBoard } from './canvasContext'
+import { CanvasContext, CanvasUIContext, CanvasUIStore, type CanvasBoard } from './canvasContext'
 import { CanvasDock, type Tool } from './CanvasDock'
 import { ConnectorEdge } from './CanvasEdges'
 import { FileNode, GroupNode, LinkNode, TextNode } from './CanvasNodes'
@@ -62,7 +62,7 @@ import { CommentBadges } from './CanvasComments'
 import { SelectionToolbar } from './CanvasToolbar'
 import { ToolLayer } from './CanvasTools'
 import type { Shape } from './format'
-import { fitPadding, useAgentFollow } from './useAgentFollow'
+import { useAgentFollow } from './useAgentFollow'
 import { CanvasPages } from '@/components/canvas/CanvasPages'
 import type { CanvasPick } from './useCanvasContexts'
 import { uploadedItems } from './upload'
@@ -144,11 +144,40 @@ function SessionCanvas({ storageKey, ...props }: Props & { storageKey: string })
     setJump(props.item ? { page: target.id, item: props.item } : null)
     setNavigationError('')
   }, [props.navigationKey, props.page, props.item, sync.local, sync.refreshed])
-  if (!sync.view || !sync.local || !page) {
+  const pageId = page?.id
+  const { commit: syncCommit, apply: syncApply, replay: syncReplay } = sync
+  const localVersion = sync.local?.version
+  const localDir = sync.local?.dir
+  const viewVersion = sync.view?.version
+  const viewDir = sync.view?.dir
+  const viewPage = page && sync.view ? (sync.view.pages.find((entry) => entry.id === page.id) ?? page) : undefined
+  const local = useMemo(
+    () => (page && localVersion !== undefined && localDir !== undefined ? { ...page, version: localVersion, dir: localDir } : undefined),
+    [page, localVersion, localDir],
+  )
+  const view = useMemo(
+    () => (viewPage && viewVersion !== undefined && viewDir !== undefined ? { ...viewPage, version: viewVersion, dir: viewDir } : undefined),
+    [viewPage, viewVersion, viewDir],
+  )
+  const commit = useCallback((change: CanvasPatch) => {
+    if (pageId) syncCommit(pageId, change)
+  }, [syncCommit, pageId])
+  const apply = useCallback((change: CanvasPatch) => {
+    if (pageId) syncApply(pageId, change)
+  }, [syncApply, pageId])
+  const replay = useCallback((from: 'undo' | 'redo') => {
+    if (pageId) syncReplay(pageId, from)
+  }, [syncReplay, pageId])
+  const onViewport = useCallback((viewport: Viewport) => {
+    if (pageId) viewports.current.set(pageId, viewport)
+  }, [pageId])
+  const targetItem = pageId && jump?.page === pageId ? jump.item : undefined
+  const onJump = useCallback(() => {
+    if (pageId) setJump((current) => current?.page === pageId && current.item === targetItem ? null : current)
+  }, [pageId, targetItem])
+  if (!sync.view || !sync.local || !page || !local || !view) {
     return <div className="canvas">{sync.error ? <div className="canvas-overlay canvas-banner danger">{sync.error.message}</div> : null}</div>
   }
-  const local = { ...page, version: sync.local.version, dir: sync.local.dir }
-  const view = { ...(sync.view.pages.find((entry) => entry.id === page.id) ?? page), version: sync.view.version, dir: sync.view.dir }
   return (
     <div className="canvas" style={{ '--canvas-inset': `${props.inset}px` } as CSSProperties}>
       <ReactFlowProvider key={page.id}>
@@ -158,14 +187,14 @@ function SessionCanvas({ storageKey, ...props }: Props & { storageKey: string })
           pageName={page.name}
           view={view}
           local={local}
-          commit={(change) => sync.commit(page.id, change)}
-          apply={(change) => sync.apply(page.id, change)}
-          replay={(from) => sync.replay(page.id, from)}
+          commit={commit}
+          apply={apply}
+          replay={replay}
           error={sync.error}
           initialViewport={viewports.current.get(page.id)}
-          onViewport={(viewport) => { viewports.current.set(page.id, viewport) }}
-          targetItem={jump?.page === page.id ? jump.item : undefined}
-          onJump={() => setJump((current) => current?.page === page.id && current.item === jump?.item ? null : current)}
+          onViewport={onViewport}
+          targetItem={targetItem}
+          onJump={onJump}
         />
       </ReactFlowProvider>
       <CanvasPages pages={sync.local.pages} page={page} onPage={choosePage} onCreate={async () => {
@@ -200,7 +229,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
   const container = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const toast = useToast()
-  const { flash, news, show, touch, settle, opening } = useAgentFollow(local, inset, !initialViewport && !targetItem)
+  const { flash, news, camera, touch, settle, opening } = useAgentFollow(local, inset, !initialViewport && !targetItem)
   const [nodes, setNodes, onNodesChange] = useNodesState<BoardNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<BoardEdge>([])
   const { dragging, dropTarget, ...drag } = useSectionDrag(setNodes, commit)
@@ -324,33 +353,39 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
   useEffect(() => {
     if (!targetItem || !nodes.some((node) => node.id === targetItem)) return
     setNodes((current) => current.map((node) => ({ ...node, selected: node.id === targetItem })))
-    requestAnimationFrame(() => void flow.fitView({ nodes: [{ id: targetItem }], duration: 300, maxZoom: 1, ...fitPadding(inset) }))
+    camera.jump(targetItem)
     onJump()
-  }, [targetItem, nodes, setNodes, flow, inset, onJump])
+  }, [targetItem, nodes, setNodes, camera, onJump])
+
+  const promptRef = useRef(onPrompt)
+  useLayoutEffect(() => {
+    promptRef.current = onPrompt
+  }, [onPrompt])
+  const prompt = useCallback((text: string) => promptRef.current(text), [])
+
+  const uiStore = useMemo(() => new CanvasUIStore(), [])
+  useLayoutEffect(() => {
+    uiStore.set({ focused, flash, editing, dropTarget, connectSource })
+  }, [uiStore, focused, flash, editing, dropTarget, connectSource])
 
   const board = useMemo<CanvasBoard>(() => ({
     sessionId,
     cloudRunId,
     view,
     theme,
-    focused,
     setFocused,
-    flash,
-    editing,
     setEditing,
-    dropTarget,
-    connectSource,
     commit,
     add,
     duplicate,
-    prompt: onPrompt,
-  }), [sessionId, cloudRunId, view, theme, focused, flash, editing, dropTarget, connectSource, commit, add, duplicate, onPrompt])
+    prompt,
+  }), [sessionId, cloudRunId, view, theme, commit, add, duplicate, prompt])
 
   const artifactScope = useMemo(() => ({
     mode: 'source' as const,
-    onSendPrompt: onPrompt,
+    onSendPrompt: prompt,
     forwardWheel: true,
-  }), [onPrompt])
+  }), [prompt])
 
   const picked = nodes.filter((node) => node.selected)
   const focusedItem = nodes.find((node) => node.id === focused)?.data.item
@@ -392,6 +427,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
       />
       <MarkdownArtifactContext value={artifactScope}>
         <CanvasContext.Provider value={board}>
+        <CanvasUIContext.Provider value={uiStore}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -462,19 +498,20 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
               style={{ position: 'static', margin: 0, width: 200, height: 130, background: 'transparent' }}
             />
             <div className="canvas-zoom">
-              <button type="button" aria-label="Zoom out" onClick={() => void flow.zoomOut({ duration: 200 })}>
+              <button type="button" aria-label="Zoom out" onClick={camera.zoomOut}>
                 <Minus size={14} />
               </button>
-              <button type="button" title="Fit everything" onClick={() => void flow.fitView({ duration: 300, ...fitPadding(inset) })}>
+              <button type="button" title="Fit everything" onClick={camera.fit}>
                 {Math.round(zoom * 100)}%
               </button>
-              <button type="button" aria-label="Zoom in" onClick={() => void flow.zoomIn({ duration: 200 })}>
+              <button type="button" aria-label="Zoom in" onClick={camera.zoomIn}>
                 <Plus size={14} />
               </button>
             </div>
           </Panel>
         </ReactFlow>
         <ToolLayer tool={tool} shape={shape} onDone={() => setTool('select')} />
+        </CanvasUIContext.Provider>
         </CanvasContext.Provider>
       </MarkdownArtifactContext>
 
@@ -493,7 +530,7 @@ function Board({ sessionId, cloudRunId, pageId, pageName, inset, bindSelection, 
         <div className="canvas-overlay canvas-banner">
           <span className="canvas-banner-dot" />
           <span>Jaz changed {news.length === 1 ? 'an item' : `${news.length} items`}</span>
-          <button type="button" onClick={() => show(news)}>Show</button>
+          <button type="button" onClick={() => camera.show(news, true)}>Show</button>
         </div>
       ) : error ? (
         <div className="canvas-overlay canvas-banner danger">{error.message}</div>

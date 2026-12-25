@@ -29,13 +29,91 @@ export function artifactErrorForDisplay(message: string): string | undefined {
 }
 
 // An artifact frame opens at the start height, then takes the height its
-// document reports, never less than the minimum. Public links size it the same way.
+// document reports, bounded between the minimum and ceiling while ignoring
+// teardown collapses. Public links size it the same way.
 export const ARTIFACT_START_HEIGHT = 280
 const ARTIFACT_MIN_HEIGHT = 180
+export const ARTIFACT_MAX_HEIGHT = 5000
+export const ARTIFACT_COLLAPSE_HEIGHT = 8
+export const ARTIFACT_HEIGHT_THROTTLE_MS = 180
 
-export function artifactFrameHeight(reported: number): number {
-  if (!Number.isFinite(reported)) return ARTIFACT_MIN_HEIGHT
-  return Math.max(ARTIFACT_MIN_HEIGHT, Math.ceil(reported))
+export function artifactFrameHeight(reported: unknown, maxHeight = ARTIFACT_MAX_HEIGHT): number | null {
+  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= ARTIFACT_COLLAPSE_HEIGHT) {
+    return null
+  }
+  const ceiling = Math.max(ARTIFACT_MIN_HEIGHT, Math.min(ARTIFACT_MAX_HEIGHT, Math.floor(maxHeight)))
+  return Math.min(ceiling, Math.max(ARTIFACT_MIN_HEIGHT, Math.ceil(reported)))
+}
+
+export function createHeightThrottle(
+  apply: (height: number) => void,
+  {
+    initial,
+    intervalMs = ARTIFACT_HEIGHT_THROTTLE_MS,
+    maxHeight = ARTIFACT_MAX_HEIGHT,
+    now = () => Date.now(),
+    schedule = (fn: () => void, ms: number) => setTimeout(fn, ms),
+    cancel = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+  }: {
+    initial: number
+    intervalMs?: number
+    maxHeight?: number
+    now?: () => number
+    schedule?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+    cancel?: (handle: ReturnType<typeof setTimeout>) => void
+  },
+) {
+  let applied = initial
+  let lastAt = Number.NEGATIVE_INFINITY
+  let pending: number | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const flush = (next: number) => {
+    pending = null
+    if (next === applied) return
+    applied = next
+    lastAt = now()
+    apply(next)
+  }
+
+  return {
+    push(reported: unknown) {
+      const next = artifactFrameHeight(reported, maxHeight)
+      if (next === null) return
+      if (timer !== null) {
+        if (next === applied) {
+          cancel(timer)
+          timer = null
+          pending = null
+        } else {
+          pending = next
+        }
+        return
+      }
+      if (next === applied) return
+      const remaining = intervalMs - (now() - lastAt)
+      if (remaining <= 0) {
+        flush(next)
+        return
+      }
+      pending = next
+      timer = schedule(() => {
+        timer = null
+        if (pending !== null) flush(pending)
+      }, remaining)
+    },
+    dispose() {
+      if (timer !== null) {
+        cancel(timer)
+        timer = null
+      }
+      pending = null
+    },
+  }
+}
+
+export function canOpenFrameLink(frame: HTMLIFrameElement | null): boolean {
+  return Boolean(frame && navigator.userActivation?.isActive && document.activeElement === frame)
 }
 
 export function isWebLink(href: unknown): href is string {

@@ -425,11 +425,224 @@ document.querySelector('button').onclick = () => {
     await until(() => element.querySelector<HTMLElement>('.canvas')!.style.getPropertyValue('--canvas-inset') === '360px')
     element.querySelector<HTMLButtonElement>('button[title="Fit everything"]')!.click()
     await until(() => Math.min(...view.nodes.map((item) => node(item.id).getBoundingClientRect().left)) >= element.getBoundingClientRect().left + 360, 'Fit placed items under the chat')
+
+    await exerciseCanvasRegressions(drag)
   } finally {
     window.removeEventListener('message', onArtifactMessage)
     root.unmount()
     client.clear()
     element.remove()
     window.fetch = originalFetch
+  }
+}
+
+async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number, dy: number) => Promise<void>): Promise<void> {
+  const sessionId = 'canvas-p2-regressions'
+  const svgData = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="950" height="460"><rect width="950" height="460" fill="#f9a8d4"/></svg>')
+  const responsiveWidget = '~~~jaz-artifact Metrics\n<style>main{display:grid;gap:12px}section{height:176px;background:#ddd}@media(min-width:600px){main{grid-template-columns:1fr 1fr}}</style><main><section>Revenue</section><section>Costs</section></main>\n~~~'
+  const linkCard = `<!doctype html><html><body style="margin:0"><button id="open-ext" style="display:block;width:100vw;height:100vh">Open</button><script>
+    openLink('https://example.com/unprompted')
+    document.getElementById('open-ext').onclick = () => openLink('https://example.com/clicked')
+  </script></body></html>`
+  const longNote = 'The rain in Spain falls mainly on the plain. '.repeat(14)
+  let view: CanvasView = {
+    version: '1', dir: '/fixture', edges: [], components: {},
+    nodes: [
+      { id: 'resp', type: 'file', file: 'resp.md', x: 0, y: 0, width: 420, height: 250 },
+      { id: 'placed', type: 'text', text: 'Summary below widget.', x: 0, y: 380, width: 420, height: 120, place: { below: 'resp', gap: 20 } },
+      { id: 'img120', type: 'file', file: 'img120.md', x: 500, y: 0, width: 320, height: 120 },
+      { id: 'img155', type: 'file', file: 'img155.md', x: 500, y: 180, width: 320, height: 155 },
+      { id: 'noteA', type: 'text', text: longNote, color: '3', x: 900, y: 0, width: 320, height: 210 },
+      { id: 'noteB', type: 'text', text: longNote, color: '3', x: 1260, y: 0, width: 320, height: 210 },
+      { id: 'noteC', type: 'text', text: longNote, color: '3', x: 1620, y: 0, width: 320, height: 210 },
+      { id: 'sandbox', type: 'file', file: 'link.html', x: 900, y: 280, width: 260, height: 140 },
+    ],
+    files: {
+      resp: { path: 'resp.md', version: '1' },
+      img120: { path: 'img120.md', version: '1' },
+      img155: { path: 'img155.md', version: '1' },
+      sandbox: { path: 'link.html', version: '1' },
+    },
+  }
+  const snapshot = () => ({ version: view.version, dir: view.dir, pages: [{ id: 'page-1', name: 'Page 1', nodes: view.nodes, edges: view.edges, files: view.files, components: view.components }] })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(keys.sessionCanvas(sessionId), snapshot())
+  client.setQueryData([...keys.sessionFile(sessionId, 'resp.md'), '1'], { content: responsiveWidget })
+  client.setQueryData([...keys.sessionFile(sessionId, 'img120.md'), '1'], { content: `![sample](${svgData})\n\nConclusion.` })
+  client.setQueryData([...keys.sessionFile(sessionId, 'img155.md'), '1'], { content: `![sample](${svgData})\n\nConclusion.` })
+  client.setQueryData([...keys.sessionFile(sessionId, 'link.html'), '1'], { content: linkCard })
+
+  let placementPatches = 0
+  let layoutWrites = 0
+  const openedLinks: string[] = []
+  const originalFetch = window.fetch
+  const originalOpen = window.open
+  window.open = ((url?: string | URL) => {
+    openedLinks.push(String(url ?? ''))
+    return null
+  }) as typeof window.open
+  window.fetch = async (input, init) => {
+    const url = new URL(String(input), location.href)
+    if (url.pathname === `/v1/sessions/${sessionId}/canvas/layout`) {
+      layoutWrites += 1
+      return new Response(null, { status: 204 })
+    }
+    if (url.pathname === `/v1/sessions/${sessionId}/canvas`) {
+      if (init?.method === 'PATCH') {
+        const change = JSON.parse(String(init.body))
+        if (change.nodes?.some((item: { id?: string; place?: unknown }) => item.id === 'placed' && item.place === null)) {
+          placementPatches += 1
+        }
+        view = { ...applyPatch(view, change), version: String(Number(view.version) + 1) }
+        return Response.json({ version: view.version })
+      }
+      return Response.json(snapshot())
+    }
+    return originalFetch(input, init)
+  }
+
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;inset:0;z-index:3;background:var(--color-bg)'
+  document.body.append(host)
+  const root = createRoot(host)
+  const node = (id: string) => host.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!
+  const until = async (check: () => boolean, message: string) => {
+    const deadline = Date.now() + 4000
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('Canvas P2 regression: ' + message)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+  function BoardFixture({ item, working = false }: { item?: string; working?: boolean }) {
+    const { bindSelection, onSelect, onPage } = useCanvasContexts({ contexts: [], removeContext: () => {}, replaceContexts: () => {} })
+    return <ThreadCanvas sessionId={sessionId} page="page-1" item={item} navigationKey={`p2-${item ?? ''}`} inset={0} working={working} bindSelection={bindSelection} onSelect={onSelect} onPage={onPage} onPrompt={() => {}} />
+  }
+  try {
+    root.render(<QueryClientProvider client={client}><BoardFixture /></QueryClientProvider>)
+
+    // P2-1: responsive jaz-artifact widget in 420x250 card stays locked to card width, does not oscillate, and lets placement + layout save run.
+    await until(() => placementPatches >= 1 && layoutWrites >= 1, `responsive widget prevented automatic placement (${placementPatches}) or layout write (${layoutWrites})`)
+    const respFrame = node('resp').querySelector<HTMLIFrameElement>('iframe')!
+    if (respFrame.clientWidth >= 600) {
+      throw new Error(`Canvas P2 regression: responsive widget iframe widened to ${respFrame.clientWidth}px`)
+    }
+    const respContent = node('resp').querySelector<HTMLElement>('.canvas-fit-content')!
+    const snapshotState = () => `${respFrame.clientWidth}:${respFrame.clientHeight}:${respContent.style.transform}`
+    const stableBefore = snapshotState()
+    for (let tick = 0; tick < 12; tick++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      if (snapshotState() !== stableBefore) {
+        throw new Error(`Canvas P2 regression: responsive widget oscillated (${stableBefore} -> ${snapshotState()})`)
+      }
+    }
+
+    // P2-2: aspect-coupled SVG + caption at 120px and 155px keeps captions visible inside .canvas-fit.
+    for (const id of ['img120', 'img155']) {
+      await until(() => (node(id).querySelector<HTMLImageElement>('img')?.naturalWidth ?? 0) === 950, `${id} SVG image did not load`)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const box = node(id).querySelector<HTMLElement>('.canvas-fit')!.getBoundingClientRect()
+      const caption = [...node(id).querySelectorAll('p')].at(-1)!
+      const range = document.createRange()
+      range.selectNodeContents(caption)
+      const textRect = range.getBoundingClientRect()
+      const visibleHeight = Math.max(0, Math.min(textRect.bottom, box.bottom) - Math.max(textRect.top, box.top))
+      if (visibleHeight <= 0) {
+        throw new Error(`Canvas P2 regression: ${id} caption clipped (box=${Math.round(box.top)}..${Math.round(box.bottom)}, text=${Math.round(textRect.top)}..${Math.round(textRect.bottom)})`)
+      }
+    }
+
+    // P2-5: SandboxFrame blocks unprompted jaz:artifact-link on load, allows user-activated click.
+    await until(() => Boolean(node('sandbox').querySelector('iframe')), 'SandboxFrame did not mount')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    if (openedLinks.includes('https://example.com/unprompted')) {
+      throw new Error('Canvas P2 regression: SandboxFrame opened an unactivated jaz:artifact-link')
+    }
+    const sandboxRect = node('sandbox').getBoundingClientRect()
+    await drag(sandboxRect.x + sandboxRect.width / 2, sandboxRect.y + sandboxRect.height / 2, 0, 0)
+    await until(() => !host.querySelector('.canvas-busy') && node('sandbox').classList.contains('selected') && !node('sandbox').querySelector('.canvas-shield'), 'SandboxFrame did not unshield on select')
+    const sandboxIframe = node('sandbox').querySelector<HTMLIFrameElement>('iframe')!
+    const sandboxFrame = sandboxIframe.getBoundingClientRect()
+    await drag(sandboxFrame.x + sandboxFrame.width / 2, sandboxFrame.y + sandboxFrame.height / 2, 0, 0)
+    await until(() => openedLinks.includes('https://example.com/clicked'), `SandboxFrame did not open a user-activated link (${JSON.stringify({ openedLinks, active: document.activeElement?.tagName, hit: document.elementFromPoint(sandboxFrame.x + sandboxFrame.width / 2, sandboxFrame.y + sandboxFrame.height / 2)?.tagName })})`)
+
+    // P2-3: switching selection between scaled sticky notes does not re-mutate .canvas-fit-content styles on unchanged notes.
+    await until(() => {
+      const t = node('noteA').querySelector<HTMLElement>('.canvas-fit-content')?.style.transform ?? ''
+      return t.startsWith('scale(') && t !== 'scale(1)'
+    }, 'Sticky notes did not scale down before selection check')
+    let fitMutations = 0
+    const fitObserver = new MutationObserver((records) => {
+      fitMutations += records.filter((record) => (record.target as HTMLElement).classList?.contains('canvas-fit-content')).length
+    })
+    fitObserver.observe(host, { attributes: true, subtree: true, attributeFilter: ['style'] })
+    try {
+      for (const id of ['noteA', 'noteB', 'noteA']) {
+        const r = node(id).getBoundingClientRect()
+        await drag(r.x + r.width / 2, r.y + r.height / 2, 0, 0)
+        await until(() => node(id).classList.contains('selected'), `${id} did not select`)
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }
+    } finally {
+      fitObserver.disconnect()
+    }
+    if (fitMutations > 0) {
+      throw new Error(`Canvas P2 regression: selecting sticky notes triggered ${fitMutations} FitContent style mutations`)
+    }
+
+    // P2-4: targetItem jump before touching board disarms settling so subsequent parent re-render / working flip keeps item centered at zoom 1.
+    const jumpHost = document.createElement('div')
+    jumpHost.style.cssText = 'position:fixed;inset:0;z-index:4;background:var(--color-bg)'
+    document.body.append(jumpHost)
+    const jumpRoot = createRoot(jumpHost)
+    const jumpSession = 'canvas-p2-jump'
+    const jumpView: CanvasView = {
+      version: '1', dir: '/fixture', edges: [], files: {}, components: {},
+      nodes: [
+        { id: 'left', type: 'text', text: 'Left item', x: 0, y: 0, width: 380, height: 260 },
+        { id: 'right', type: 'text', text: 'Right item', x: 2200, y: 0, width: 380, height: 260 },
+      ],
+    }
+    const jumpClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    jumpClient.setQueryData(keys.sessionCanvas(jumpSession), { version: '1', dir: '/fixture', pages: [{ id: 'page-1', name: 'Page 1', ...jumpView }] })
+    const prevFetch = window.fetch
+    window.fetch = async (input, init) => {
+      const url = new URL(String(input), location.href)
+      if (url.pathname === `/v1/sessions/${jumpSession}/canvas`) {
+        return Response.json({ version: '1', dir: '/fixture', pages: [{ id: 'page-1', name: 'Page 1', ...jumpView }] })
+      }
+      if (url.pathname === `/v1/sessions/${jumpSession}/canvas/layout`) {
+        return new Response(null, { status: 204 })
+      }
+      return prevFetch(input, init)
+    }
+    function JumpFixture({ item, working }: { item?: string; working: boolean }) {
+      const { bindSelection, onSelect, onPage } = useCanvasContexts({ contexts: [], removeContext: () => {}, replaceContexts: () => {} })
+      return <ThreadCanvas sessionId={jumpSession} page="page-1" item={item} navigationKey={`jump-${item ?? ''}`} inset={0} working={working} bindSelection={bindSelection} onSelect={onSelect} onPage={onPage} onPrompt={() => {}} />
+    }
+    const jumpZoom = () => Number((jumpHost.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? '').match(/scale\(([^)]+)\)/)?.[1] ?? 0)
+    try {
+      jumpRoot.render(<QueryClientProvider client={jumpClient}><JumpFixture working={false} /></QueryClientProvider>)
+      await until(() => jumpZoom() > 0.1 && jumpZoom() < 0.7, 'Jump fixture did not finish initial full-board fit')
+      jumpRoot.render(<QueryClientProvider client={jumpClient}><JumpFixture item="right" working={false} /></QueryClientProvider>)
+      await until(() => jumpZoom() > 0.95 && Boolean(jumpHost.querySelector('.react-flow__node[data-id="right"].selected')), 'targetItem jump did not center right item at zoom 1')
+      jumpRoot.render(<QueryClientProvider client={jumpClient}><JumpFixture item="right" working={true} /></QueryClientProvider>)
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      jumpRoot.render(<QueryClientProvider client={jumpClient}><JumpFixture item="right" working={false} /></QueryClientProvider>)
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      if (jumpZoom() < 0.95) {
+        throw new Error(`Canvas P2 regression: canvas zoomed away from jumped item after working toggle (zoom=${jumpZoom().toFixed(3)})`)
+      }
+    } finally {
+      window.fetch = prevFetch
+      jumpRoot.unmount()
+      jumpClient.clear()
+      jumpHost.remove()
+    }
+  } finally {
+    window.open = originalOpen
+    window.fetch = originalFetch
+    root.unmount()
+    client.clear()
+    host.remove()
   }
 }

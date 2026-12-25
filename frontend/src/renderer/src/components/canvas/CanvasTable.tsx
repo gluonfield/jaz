@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { FitContent } from '@/components/canvas/FitContent'
 import type { BoardNode } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useCanvasUI } from './canvasContext'
 import { Flash, Handles, Resizer } from './CanvasNodes'
 import { SizeMenu } from './CanvasTextToolbar'
 import { ToolButton } from './CanvasMenu'
@@ -14,7 +14,8 @@ import { editTable, lookOf, tableRows, type TableEdit } from './format'
 type Cell = [row: number, column: number]
 
 export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
-  const { commit, connectSource } = useCanvas()
+  const { commit } = useCanvas()
+  const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
   const rows = tableRows(data.item)
   const header = data.item.header !== false
   const size = lookOf(data.item).size
@@ -42,7 +43,7 @@ export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
         <ToolButton label="Remove column" onClick={() => change({ removeColumn: at[1] })}><span className="canvas-toolbar-word">− Column</span></ToolButton>
       </ItemToolbar> : null}
       <Handles />
-      <div className={`canvas-card canvas-table-card${size ? ` canvas-size-${size}` : ''}${connectSource === id ? ' canvas-connect-source' : ''}`}>
+      <div className={`canvas-card canvas-table-card${size ? ` canvas-size-${size}` : ''}${isConnectSource ? ' canvas-connect-source' : ''}`}>
         <div className="canvas-table-body">
           <FitContent>
             <table className="canvas-table">

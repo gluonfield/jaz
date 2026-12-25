@@ -24,7 +24,7 @@ import {
   type AppBridgeAPI,
 } from '@/lib/appBridge'
 import { isFullHTMLDocument } from '@/lib/artifactDocument'
-import { isWebLink, artifactErrorForDisplay } from '@/lib/artifacts'
+import { artifactErrorForDisplay, artifactFrameHeight, isWebLink } from '@/lib/artifacts'
 import { clientRuntime, openExternal } from '@/lib/clientRuntime'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import type { DesktopAppPermission } from '@shared/desktopApps'
@@ -160,7 +160,8 @@ export function AppRenderer({
       if (!data || typeof data !== 'object') return
 
       if (data.type === 'jaz:artifact-height' && typeof data.height === 'number' && !fills) {
-        if (Number.isFinite(data.height)) setHeight(Math.max(200, Math.ceil(data.height)))
+        const next = artifactFrameHeight(data.height)
+        if (next !== null) setHeight(Math.max(200, next))
         return
       }
       if (data.type === 'jaz:artifact-error' && typeof data.message === 'string') {
