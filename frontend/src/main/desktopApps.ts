@@ -38,6 +38,7 @@ import {
   appIconPath,
   appIdentity,
   createLauncher,
+  installAppImageProtocol,
   removeLauncher,
   shimAppId,
   windowsArgs,
@@ -50,6 +51,28 @@ const DARK_BG = '#141517'
 export interface DesktopAppsController {
   launch: (appId: string) => void
   teardown: () => void
+}
+
+function withDesktopName<T>(name: string | undefined, run: () => T): T {
+  const previous = process.platform === 'linux' && process.env.CHROME_DESKTOP
+  if (!name || !previous) return run()
+  app.setDesktopName(name)
+  try {
+    return run()
+  } finally {
+    app.setDesktopName(previous)
+  }
+}
+
+export function registerDesktopProtocol(): void {
+  try {
+    const name = process.platform === 'linux' ? installAppImageProtocol(process.execPath) : undefined
+    if (!withDesktopName(name, () => app.setAsDefaultProtocolClient('jaz'))) {
+      logMain('Could not register jaz:// links')
+    }
+  } catch (error) {
+    logMain('Could not register jaz:// links', error)
+  }
 }
 
 export function installDesktopApps(deps: {
@@ -144,22 +167,16 @@ export function installDesktopApps(deps: {
   // Windows taskbar entry, or the Linux desktop entry it was created under.
   function createAppWindow(record: InstalledDesktopApp, options: BrowserWindowConstructorOptions, shim?: AppShimHost): BrowserWindow {
     const identity = appIdentity(host, record.appId)
-    const desktopName = process.platform === 'linux' ? process.env['CHROME_DESKTOP'] : undefined
-    if (desktopName !== undefined) app.setDesktopName(`${identity}.desktop`)
-    try {
-      const win = new BrowserWindow(shim ? { ...options, appShim: shim } : options)
-      if (process.platform === 'win32') {
-        win.setAppDetails({
-          appId: identity,
-          appIconPath: appIconPath(host, record.appId),
-          relaunchCommand: `"${host.executable}" ${windowsArgs(host, record.appId)}`,
-          relaunchDisplayName: record.title,
-        })
-      }
-      return win
-    } finally {
-      if (desktopName !== undefined) app.setDesktopName(desktopName)
+    const win = withDesktopName(`${identity}.desktop`, () => new BrowserWindow(shim ? { ...options, appShim: shim } : options))
+    if (process.platform === 'win32') {
+      win.setAppDetails({
+        appId: identity,
+        appIconPath: appIconPath(host, record.appId, 'win32'),
+        relaunchCommand: `"${host.executable}" ${windowsArgs(host, record.appId)}`,
+        relaunchDisplayName: record.title,
+      })
     }
+    return win
   }
 
   function openAppWindow(appId: string, shim?: AppShimHost): void {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 import type { ShortcutDetails } from 'electron'
 import { VALID_APP_ID_RE } from './desktopAppsLogic'
 
@@ -77,7 +77,7 @@ export function createLauncher(
   writeFileSync(join(host.iconDir, `${spec.appId}.png`), spec.png(1024))
   if (platform === 'darwin') return createShimBundle(spec, host, join(home, 'Applications', host.folder))
   if (platform === 'win32') return createShortcut(spec, host, join(env['APPDATA'] ?? join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', host.folder))
-  if (platform === 'linux') return createDesktopEntry(spec, host, applicationsDir(home, env), env.APPIMAGE)
+  if (platform === 'linux') return createDesktopEntry(spec, host, home, env)
   throw new Error(`Installing apps is not supported on ${platform}`)
 }
 
@@ -113,8 +113,21 @@ function createShortcut(spec: LauncherSpec, host: LaunchHost, dir: string): Laun
   return { launcherPath }
 }
 
-function applicationsDir(home: string, env: NodeJS.ProcessEnv): string {
-  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'applications')
+// APPIMAGE and APPDIR can also be inherited from the program that launched Jaz.
+function appImage(executable: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (env.APPIMAGE && posix.isAbsolute(env.APPIMAGE) && env.APPDIR === posix.dirname(executable)) return env.APPIMAGE
+}
+
+function writeDesktopEntry(home: string, env: NodeJS.ProcessEnv, name: string, fields: string[]): string {
+  const dir = join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'applications')
+  const path = join(dir, name)
+  const entry = ['[Desktop Entry]', 'Type=Application', ...fields, ''].join('\n')
+  if (existsSync(path) && readFileSync(path, 'utf8') === entry) return path
+  mkdirSync(dir, { recursive: true })
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, entry)
+  renameSync(temp, path)
+  return path
 }
 
 function desktopArg(arg: string): string {
@@ -124,37 +137,31 @@ function desktopArg(arg: string): string {
 }
 
 // A standalone AppImage's bundled desktop entry is invisible to the host's URI handler registry.
-export function installAppImageProtocol(image: string, home = homedir(), env: NodeJS.ProcessEnv = process.env): string {
-  const directory = applicationsDir(home, env)
+export function installAppImageProtocol(executable: string, home = homedir(), env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const image = appImage(executable, env)
+  if (!image) return
   const name = 'jaz-appimage.desktop'
-  mkdirSync(directory, { recursive: true })
-  writeFileSync(join(directory, name), [
-    '[Desktop Entry]',
-    'Type=Application',
+  writeDesktopEntry(home, env, name, [
     'Name=Jaz',
     'NoDisplay=true',
     `Exec=${desktopArg(image)} %U`,
     'MimeType=x-scheme-handler/jaz;',
-    '',
-  ].join('\n'))
+  ])
   return name
 }
 
-function createDesktopEntry(spec: LauncherSpec, host: LaunchHost, dir: string, image?: string): Launcher {
-  mkdirSync(dir, { recursive: true })
-  const launcherPath = join(dir, `${appIdentity(host, spec.appId)}.desktop`)
-  const exec = [image || host.executable, ...host.args, APP_ARG + spec.appId].map(desktopArg).join(' ')
-  writeFileSync(launcherPath, [
-    '[Desktop Entry]',
-    'Type=Application',
+function createDesktopEntry(spec: LauncherSpec, host: LaunchHost, home: string, env: NodeJS.ProcessEnv): Launcher {
+  const identity = appIdentity(host, spec.appId)
+  const executable = appImage(host.executable, env) ?? host.executable
+  const exec = [executable, ...host.args, APP_ARG + spec.appId].map(desktopArg).join(' ')
+  const launcherPath = writeDesktopEntry(home, env, `${identity}.desktop`, [
     `Name=${launcherName(spec.title, spec.appId)}`,
     `Exec=${exec}`,
     `Icon=${appIconPath(host, spec.appId, 'linux')}`,
-    `StartupWMClass=${appIdentity(host, spec.appId)}`,
+    `StartupWMClass=${identity}`,
     'Terminal=false',
     'Categories=Utility;',
-    '',
-  ].join('\n'))
+  ])
   return { launcherPath }
 }
 

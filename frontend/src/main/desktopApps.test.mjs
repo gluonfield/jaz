@@ -118,12 +118,12 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
   test('AppImage links and installed apps survive the temporary mount disappearing', () => {
     const home = mkdtempSync(join(tmpdir(), 'jaz-appimage-'))
     try {
-      const env = { APPIMAGE: '/home/user/My Apps/Jaz 100%.AppImage', XDG_DATA_HOME: join(home, 'data') }
-      const name = installAppImageProtocol(env.APPIMAGE, home, env)
+      const host = launchHost(home, { executable: '/tmp/.mount_Jaz/jaz-desktop', args: [] })
+      const env = { APPDIR: '/tmp/.mount_Jaz', APPIMAGE: '/home/user/My Apps/Jaz 100%.AppImage', XDG_DATA_HOME: join(home, 'data') }
+      const name = installAppImageProtocol(host.executable, home, env)
       const entry = readFileSync(join(env.XDG_DATA_HOME, 'applications', name), 'utf8')
       expect(entry).toContain('MimeType=x-scheme-handler/jaz;')
       expect(entry).toContain('Exec="/home/user/My Apps/Jaz 100%%.AppImage" %U')
-      const host = launchHost(home, { executable: '/tmp/.mount_Jaz/jaz-desktop', args: [] })
       const { launcherPath } = createLauncher(spec(), host, 'linux', home, env)
       expect(readFileSync(launcherPath, 'utf8')).toContain(`Exec="/home/user/My Apps/Jaz 100%%.AppImage" "--jaz-app=${APP_ID}"`)
     } finally {
@@ -135,7 +135,9 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
     const home = mkdtempSync(join(tmpdir(), 'jaz-launcher-'))
     try {
       const host = launchHost(home, { executable: '/opt/Jaz/jaz' })
-      const { launcherPath } = createLauncher(spec(), host, 'linux', home, { XDG_DATA_HOME: join(home, 'data') })
+      const env = { APPDIR: '/tmp/.mount_Other', APPIMAGE: '/home/user/Other.AppImage', XDG_DATA_HOME: join(home, 'data') }
+      expect(installAppImageProtocol(host.executable, home, env)).toBeUndefined()
+      const { launcherPath } = createLauncher(spec(), host, 'linux', home, env)
       expect(launcherPath).toBe(join(home, 'data', 'applications', `dev.wins.jaz.app.${APP_ID}.desktop`))
       const entry = readFileSync(launcherPath, 'utf8')
       expect(entry).toContain(`Exec="/opt/Jaz/jaz" "/work/jaz app" "--jaz-app=${APP_ID}"`)

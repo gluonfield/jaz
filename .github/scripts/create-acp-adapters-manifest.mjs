@@ -6,29 +6,34 @@ const out = process.argv[2] || "backend/internal/acpadapter/acp-adapters.json";
 const specPath = process.argv[3] || ".github/acp-adapter-assets.json";
 const spec = JSON.parse(readFileSync(specPath, "utf8"));
 
-const platforms = ["darwin-arm64", "darwin-x64", "win32-x64", "win32-arm64", "linux-x64", "linux-arm64"];
+const platforms = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"];
 for (const name of ["codex", "antigravity", "claude", "kimi", "muse", "copilot", "opencode"]) {
+  const archives = new Set();
   for (const platform of platforms) {
-    if (!spec.adapters[name]?.assets[platform]) {
+    const asset = spec.adapters[name]?.assets[platform];
+    if (!asset?.name || !asset.binary) {
       throw new Error(`Missing ACP release target: ${name} ${platform}`);
     }
+    if (archives.has(asset.name)) throw new Error(`Reused ACP archive: ${name} ${platform} ${asset.name}`);
+    archives.add(asset.name);
   }
 }
 
-const manifest = {
-  adapters: {},
-};
+const entries = await Promise.all(Object.entries(spec.adapters).map(resolveAdapter));
+const manifest = { adapters: Object.fromEntries(entries) };
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
 
-for (const [name, adapter] of Object.entries(spec.adapters)) {
+async function resolveAdapter([name, adapter]) {
   const adapterAssets = releaseAssetMap(adapter.repo, adapter.tag);
-  manifest.adapters[name] = { version: adapter.tag.replace(/^v/, ""), assets: {} };
+  const assets = {};
   for (const [platform, wanted] of Object.entries(adapter.assets)) {
     const asset = adapterAssets.get(wanted.name);
     if (!asset) {
       throw new Error(`${adapter.repo}@${adapter.tag} is missing ${wanted.name}`);
     }
     const sha256 = digestSHA256(asset);
-    manifest.adapters[name].assets[platform] = {
+    assets[platform] = {
       url: asset.url,
       sha256,
       binary: wanted.binary,
@@ -40,10 +45,8 @@ for (const [name, adapter] of Object.entries(spec.adapters)) {
       `${name} ${platform}`,
     );
   }
+  return [name, { version: adapter.tag.replace(/^v/, ""), assets }];
 }
-
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
 
 function releaseAssetMap(repo, tag) {
   const raw = execFileSync("gh", ["release", "view", tag, "--repo", repo, "--json", "assets"], {
@@ -54,7 +57,7 @@ function releaseAssetMap(repo, tag) {
 }
 
 function digestSHA256(asset) {
-  if (!asset.digest?.startsWith("sha256:")) {
+  if (!/^sha256:[a-f0-9]{64}$/.test(asset.digest)) {
     throw new Error(`${asset.name} is missing a GitHub SHA-256 digest`);
   }
   return asset.digest.slice("sha256:".length);

@@ -1,34 +1,40 @@
+import { YAML } from "bun";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const directory = process.argv[2];
-const tag = process.env.RELEASE_TAG;
-
-merge("mac", "latest-mac.yml", ["arm64", "x64"]);
-merge("win", "latest.yml", ["x64", "arm64"]);
-
-function merge(os, filename, architectures) {
-  const urls = new Set();
-  const parts = architectures.map((arch) => {
-    const path = join(directory, `updates-${os}-${arch}`, filename);
-    const part = Bun.YAML.parse(readFileSync(path, "utf8"));
-    if (`v${part.version}` !== tag) throw new Error(`Wrong release version in ${path}`);
-    const primary = part.files.find((file) => file.url === part.path);
-    const suffix = os === "mac" ? "-mac.zip" : `-${arch}.exe`;
-    if (!primary?.url.endsWith(suffix) || !primary.sha512 || primary.sha512 !== part.sha512) {
-      throw new Error(`Invalid update artifact in ${path}`);
+export function mergeUpdates(os, tag, feeds) {
+  const mac = os === "mac";
+  // Keep legacy path/sha512 on the architecture shipped before the split.
+  const order = mac ? ["arm64", "x64"] : ["x64", "arm64"];
+  const files = [];
+  for (const arch of order) {
+    const feed = feeds[arch];
+    if (`v${feed.version}` !== tag) throw new Error(`Wrong release version for ${os} ${arch}`);
+    const stem = `Jaz-${feed.version}${arch === "arm64" ? "-arm64" : ""}`;
+    const installer = mac ? `${stem}-mac.zip` : `Jaz-Setup-${feed.version}-${arch}.exe`;
+    const allowed = new Set([installer]);
+    if (mac) allowed.add(`${stem}.dmg`);
+    for (const file of feed.files) {
+      if (!allowed.has(file.url) || !file.sha512) throw new Error(`Invalid update artifact: ${file.url}`);
+      allowed.delete(file.url);
+      files.push(file);
     }
-    for (const { url } of part.files) {
-      if (urls.has(url) || url.includes("arm64") !== (arch === "arm64")) {
-        throw new Error(`Conflicting update artifact ${url} in ${path}`);
-      }
-      urls.add(url);
+    const primary = feed.files.find(file => file.url === installer);
+    if (!primary || feed.path !== installer || feed.sha512 !== primary.sha512) {
+      throw new Error(`Invalid update checksum or path for ${os} ${arch}`);
     }
-    return part;
+  }
+  const merged = { ...feeds[order[0]], files };
+  if (mac) merged.minimumSystemVersion = "22.0.0";
+  return merged;
+}
+
+if (import.meta.main) {
+  const directory = process.argv[2];
+  const outputs = [["mac", "latest-mac.yml"], ["win", "latest.yml"]].map(([os, name]) => {
+    const read = arch => YAML.parse(readFileSync(join(directory, `updates-${os}-${arch}`, name), "utf8"));
+    const feed = mergeUpdates(os, process.env.RELEASE_TAG, { arm64: read("arm64"), x64: read("x64") });
+    return [join(directory, name), YAML.stringify(feed, null, 2) + "\n"];
   });
-
-  // Keep path and sha512 paired for old clients on each platform's original architecture.
-  const merged = { ...parts[0], files: parts.flatMap((part) => part.files) };
-  if (os === "mac") merged.minimumSystemVersion = "22.0.0";
-  writeFileSync(join(directory, filename), Bun.YAML.stringify(merged, null, 2) + "\n");
+  for (const [path, contents] of outputs) writeFileSync(path, contents);
 }

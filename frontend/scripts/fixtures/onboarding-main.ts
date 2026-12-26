@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadComputerDriver } from '@main/computerDriver'
 import { installComputerControl } from '@main/computerControl'
+import { setTrustedRendererPath } from '@main/permissions'
 import { installSystemPermissions } from '@main/systemPermissions'
 
 app.setActivationPolicy('prohibited')
@@ -16,6 +17,7 @@ app.setPath('userData', join(output, `profile-${process.pid}`))
 const broken = process.env.JAZ_PERMISSION_BROKEN === '1'
 const deadline = setTimeout(() => app.exit(1), 60000)
 const html = join(app.getAppPath(), 'out/permissions/renderer/index.html')
+setTrustedRendererPath(html)
 app.whenReady().then(async () => {
   try {
     assert.equal(app.isPackaged, true)

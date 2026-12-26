@@ -43,8 +43,8 @@ import { readNodeCloudConfig } from '@shared/cloudConfig'
 import { installDroppedFileInspection, installFileActions } from '@main/fileActions'
 import { attachContextMenu } from '@main/contextMenu'
 import { configureLocalBackendTransport, registerLocalBackendTransport } from '@main/localBackendTransport'
-import { installDesktopApps } from '@main/desktopApps'
-import { SHIM_LAUNCH_ARG, appLaunchArg, installAppImageProtocol } from '@main/desktopAppLaunchers'
+import { installDesktopApps, registerDesktopProtocol } from '@main/desktopApps'
+import { SHIM_LAUNCH_ARG, appLaunchArg } from '@main/desktopAppLaunchers'
 import { createAssistant } from '@main/assistant'
 import { extractAssistantDeepLinkArg, parseAssistantDeepLink } from '@shared/assistant'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
@@ -149,18 +149,7 @@ function startDesktop(): void {
   app.setAppUserModelId('dev.wins.jaz')
   registerLocalBackendTransport()
   installMainDiagnostics()
-  if (app.isPackaged) {
-    const image = process.platform === 'linux' && process.env.APPIMAGE
-    const desktopName = process.env.CHROME_DESKTOP
-    try {
-      if (image) app.setDesktopName(installAppImageProtocol(image))
-      app.setAsDefaultProtocolClient('jaz')
-    } catch (error) {
-      console.warn('Could not register jaz:// links', error)
-    } finally {
-      if (image && desktopName) app.setDesktopName(desktopName)
-    }
-  }
+  if (app.isPackaged) registerDesktopProtocol()
 
   const rendererPath = join(__dirname, '../renderer/index.html')
   let mainWindow: BrowserWindow | null = null

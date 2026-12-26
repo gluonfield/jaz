@@ -12,7 +12,13 @@ env:
   RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
+  acp-adapters:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/acp-adapters-validate.yml
+
   prepare:
+    needs: acp-adapters
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,13 +30,6 @@ jobs:
             echo "Tag $RELEASE_TAG does not match frontend/package.json version $package_version"
             exit 1
           fi
-
-      - name: Verify embedded ACP adapter manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node .github/scripts/create-acp-adapters-manifest.mjs backend/internal/acpadapter/acp-adapters.json
-          git diff --exit-code backend/internal/acpadapter/acp-adapters.json
 
       - name: Prepare draft release
         env:
@@ -46,7 +45,6 @@ jobs:
           fi
 
   backend:
-    needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -134,6 +132,11 @@ jobs:
       HYBRID_SHA256: ${{ matrix.os == 'mac' && matrix.arch == 'arm64' && vars.JAZ_ELECTRON_HYBRID_SHA256 || '' }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
 
       - uses: actions/setup-go@v5
         with:

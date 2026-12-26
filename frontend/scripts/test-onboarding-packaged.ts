@@ -63,14 +63,14 @@ try {
   </script></body></html>`)
   await writeFile(join(output, 'package.log'), '')
   const packed = Bun.spawn([
-    'bun', 'x', '--no-install', 'electron-builder', '--dir', '--mac', '--arm64',
+    'bun', 'x', '--no-install', 'electron-builder', '--dir', '--mac', `--${process.arch}`,
     `-c.directories.output=${join(output, 'package')}`,
     '-c.appId=dev.wins.jaz.permission-verification',
     '-c.extraMetadata.main=out/permissions/main.cjs',
     '-c.mac.identity=null',
   ], { stdout: Bun.file(join(output, 'package.log')), stderr: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } })
   if (await packed.exited !== 0) throw new Error('Packaging failed')
-  const bundle = join(output, 'package/mac-arm64/Jaz.app/Contents')
+  const bundle = join(output, 'package', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Jaz.app/Contents')
   const sampler = join(output, 'visibility-sampler')
   const compile = Bun.spawn(['xcrun', 'swiftc', 'scripts/fixtures/onboarding-visibility.swift', '-o', sampler], { stdout: 'inherit', stderr: 'inherit' })
   if (await compile.exited !== 0) throw new Error('Visibility sampler compilation failed')
@@ -88,7 +88,7 @@ try {
   let monitorExit: number | null
   try {
     for (const broken of [false, true]) {
-      const dylib = join(bundle, 'Resources/app.asar.unpacked/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib')
+      const dylib = join(bundle, `Resources/app.asar.unpacked/node_modules/@trycua/cua-driver-darwin-${process.arch}/libcua_driver_sdk.dylib`)
       if (broken) await rename(dylib, dylib + '.held')
       try {
         const log = join(output, broken ? 'broken.log' : 'packaged.log')
