@@ -47,7 +47,7 @@ export default async function drive(window) {
   contents.insertText('What is on this part of the screen?')
   await sleep(50)
   key('Enter')
-  const sent = await until((now) => now.opened.length === 1)
+  const sent = await until((now) => now.opened.length === 1 && now.tiles === 0)
 
   key('Tab')
   const picker = await until((now) => now.focused?.startsWith('Model:'))

@@ -488,7 +488,7 @@ async function run() {
   await evaluate('abort.abort()')
   assert.equal(await evaluate('hanging'), 'AbortError')
   await until(() => cancelled)
-  stage = 'animate the return to Local with Cloud fetches and streams stalled'
+  stage = 'return to Local with Cloud fetches and streams stalled'
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
   })
@@ -502,7 +502,11 @@ async function run() {
   const localRow = `[...document.querySelectorAll('[role="menuitemradio"]')].find(row => row.textContent.trim() === 'Local')`
   await until(() => evaluate(`Boolean(${localRow})`))
   const passage = `document.querySelector('[role="status"][aria-label="Switching to Local"]')`
-  assert.equal(await evaluate(`(${localRow}).click(); Boolean(${passage}) && fixture.currentWorkspace() === 'cloud'`), true)
+  const webgl = await evaluate(`Boolean(document.createElement('canvas').getContext('webgl'))`)
+  assert.deepEqual(await evaluate(`
+    (${localRow}).click();
+    ({ switching: Boolean(${passage}), workspace: fixture.currentWorkspace() })
+  `), { switching: webgl, workspace: 'cloud' })
   await until(() => evaluate(`fixture.currentWorkspace() === 'local' && !${passage}`))
   const switched = await evaluate(`Promise.race([
     (async () => ({

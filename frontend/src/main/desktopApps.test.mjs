@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -13,9 +13,8 @@ import { appLaunchArg, createLauncher, installAppImageProtocol, removeLauncher, 
 const APP_ID = 'abcdefghijklmnopqrstuvwxyz'
 const ICON = resolve(import.meta.dir, '../assets/jaz-icon-1024.png')
 
-function launchHost(home, overrides = {}) {
+function launchHost(home, overrides) {
   return {
-    executable: resolve(import.meta.dir, '../../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
     args: ['/work/jaz app'],
     folder: 'Jaz Apps',
     identity: 'dev.wins.jaz.app',
@@ -61,12 +60,28 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
     expect(filterPermissionsForPolicy(requested, declared, false, true)).toEqual(['notifications', 'fs', 'full_access'])
   })
 
-  test.if(process.platform === 'darwin')('installs a macOS app as an app shim of this Jaz with its own icon', () => {
+  test.if(process.platform === 'darwin')('installs only a signed macOS app shim of this Jaz with its own icon', () => {
     const home = mkdtempSync(join(tmpdir(), 'jaz-launcher-'))
     try {
-      const host = launchHost(home)
-      const { launcherPath, codeHash } = createLauncher(spec(), host, 'darwin', home)
-      expect(launcherPath).toBe(join(home, 'Applications', 'Jaz Apps', 'Budget Pro.app'))
+      // Stock Intel Electron ships an unsigned loader. Exercise both states on a private copy.
+      const source = resolve(import.meta.dir, '../../node_modules/electron/dist/Electron.app/Contents')
+      const contents = join(home, 'Electron.app', 'Contents')
+      const helpers = join('Frameworks', 'Electron Framework.framework', 'Helpers')
+      const loader = join(contents, helpers, 'app_shim_loader')
+      mkdirSync(join(contents, helpers), { recursive: true })
+      copyFileSync(join(source, 'Info.plist'), join(contents, 'Info.plist'))
+      copyFileSync(join(source, helpers, 'app_shim_loader'), loader)
+      const host = launchHost(home, { executable: join(contents, 'MacOS', 'Electron') })
+      const install = () => createLauncher(spec(), host, 'darwin', home)
+      const expected = join(home, 'Applications', 'Jaz Apps', 'Budget Pro.app')
+      execFileSync('/usr/bin/codesign', ['--remove-signature', loader])
+      expect(install).toThrow(/signature/)
+      expect(existsSync(expected)).toBe(false)
+
+      execFileSync('/usr/bin/codesign', ['--sign', '-', loader])
+      const { launcherPath, codeHash } = install()
+      expect(launcherPath).toBe(expected)
+      execFileSync('/usr/bin/codesign', ['--verify', '--strict', `-R=cdhash H"${codeHash}"`, loader])
       const info = join(launcherPath, 'Contents', 'Info.plist')
       const read = (key, format = 'raw') => execFileSync('/usr/bin/plutil', ['-extract', key, format, '-o', '-', info], { encoding: 'utf8' }).trim()
       expect(read('ElectronAppShimHostPath')).toBe(resolve(host.executable, '../../..'))
@@ -75,8 +90,6 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
       expect(JSON.parse(read('ElectronAppShimHostArguments', 'json'))).toEqual(['/work/jaz app', '--jaz-app-shim'])
       expect(read('CFBundleIdentifier')).toBe(`dev.wins.jaz.app.${APP_ID}`)
       expect(shimAppId(launcherPath)).toBe(APP_ID)
-      const loader = join(resolve(host.executable, '../..'), 'Frameworks', 'Electron Framework.framework', 'Helpers', 'app_shim_loader')
-      expect(codeHash).toBe(/^CDHash=(\w+)$/m.exec(spawnSync('/usr/bin/codesign', ['-dvvv', loader], { encoding: 'utf8' }).stderr)[1])
       execFileSync('/usr/bin/iconutil', ['-c', 'iconset', join(launcherPath, 'Contents', 'Resources', 'app.icns'), '-o', join(home, 'app.iconset')])
       expect(existsSync(join(home, 'app.iconset', 'icon_512x512@2x.png'))).toBe(true)
 
@@ -85,6 +98,10 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
       removeLauncher(host, APP_ID, launcherPath)
       expect(existsSync(launcherPath)).toBe(false)
       expect(existsSync(join(host.iconDir, `${APP_ID}.png`))).toBe(false)
+
+      appendFileSync(loader, 'tampered')
+      expect(install).toThrow(/signature/)
+      expect(existsSync(expected)).toBe(false)
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

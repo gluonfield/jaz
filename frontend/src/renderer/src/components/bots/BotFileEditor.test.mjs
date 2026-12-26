@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
 import { build } from 'bun'
 import { createRequire } from 'node:module'
-import { createElement } from 'react'
-import { flushSync } from 'react-dom'
+import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ApiError } from '@/lib/api/response'
@@ -68,31 +67,31 @@ function editing(saveBotFile) {
   client.setQueryData(['bots', bot.id, 'files'], [file])
   const root = createRoot({ nodeType: 1, tagName: 'DIV', ownerDocument: { addEventListener() {} }, addEventListener() {} })
   const element = createElement(module.exports.BotFileEditor, { bot, name: file.name, onClose: () => (closed = true) })
-  flushSync(() => root.render(createElement(query.QueryClientProvider, { client }, element)))
+  act(() => root.render(createElement(query.QueryClientProvider, { client }, element)))
   return {
     type: (markdown) => {
       editor.markdown = markdown
       options.onUpdate({ editor })
     },
     close: async () => {
-      await modal.onClose()
-      await new Promise(setImmediate)
+      await act(async () => {
+        await modal.onClose()
+        await new Promise(query.notifyManager.schedule)
+      })
       return closed
     },
     shown: () => renderToStaticMarkup(createElement('div', null, modal.headerAccessory, modal.footer)),
-    // React's scheduler runs on an immediate and query notifications on a zero
-    // timer. Both read window, so both drain before the test puts it back.
-    done: async () => {
-      root.unmount()
+    done: () => {
+      act(() => root.unmount())
       client.clear()
-      await new Promise(setImmediate)
-      await new Promise((resolve) => setTimeout(resolve))
     },
   }
 }
 
 test('a save the server refuses shows its reason until an edit is accepted', async () => {
   const original = globalThis.window
+  const actEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
   globalThis.window = { addEventListener() {}, removeEventListener() {}, HTMLIFrameElement: class {}, setTimeout: () => 0, clearTimeout() {}, confirm: () => false }
   const limit = 'Instructions can hold up to 256 KB'
   const writes = []
@@ -122,7 +121,8 @@ test('a save the server refuses shows its reason until an edit is accepted', asy
       { content: 'Sign reports.', version: 'v1' },
     ])
   } finally {
-    await view.done()
+    view.done()
+    globalThis.IS_REACT_ACT_ENVIRONMENT = actEnvironment
     globalThis.window = original
   }
 })

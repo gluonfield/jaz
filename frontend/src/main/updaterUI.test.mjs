@@ -3,12 +3,13 @@ import * as Bun from 'bun'
 import { access, copyFile, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { build } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { electron } from '../../scripts/test-electron.mjs'
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+const observerBuildTimeout = process.platform === 'darwin' ? 120_000 : 0
 
 test('hidden desktop restart paints progress, stays responsive and recovers through production IPC', async () => {
   const runs = resolve(frontend, '../runs/restart-update-feedback')
@@ -60,18 +61,16 @@ test('hidden desktop restart paints progress, stays responsive and recovers thro
   await access(join(output, 'index.js'))
   const preflight = spawnSync(electron, ['-e', `require.resolve('electron-updater')`], { cwd: output, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' })
   expect({ status: preflight.status, error: preflight.stderr }).toEqual({ status: 0, error: '' })
+  let observer
   if (process.platform === 'darwin') {
-    const compilation = spawnSync('swiftc', ['-module-cache-path', join(output, 'swift-cache'), join(frontend, 'scripts/updater-smoke/observe.swift'), '-o', join(output, 'observe')], {
-      env: { ...process.env, TMPDIR: output }, encoding: 'utf8', timeout: 45_000,
+    execFileSync('swiftc', ['-module-cache-path', join(runs, 'swift-cache'), join(frontend, 'scripts/updater-smoke/observe.swift'), '-o', join(output, 'observe')], {
+      env: { ...process.env, TMPDIR: output }, stdio: 'inherit', timeout: observerBuildTimeout,
     })
-    expect({ status: compilation.status, error: compilation.status ? compilation.stderr : '' }).toEqual({ status: 0, error: '' })
-  }
-  const observer = process.platform === 'darwin' ? Bun.spawn([join(output, 'observe'), output], {
-    env: { ...process.env, TMPDIR: output },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  }) : undefined
-  if (observer) {
+    observer = Bun.spawn([join(output, 'observe'), output], {
+      env: { ...process.env, TMPDIR: output },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
     const deadline = performance.now() + 20_000
     while (!await Bun.file(join(output, 'os-ready')).exists()) {
       if (observer.exitCode !== null || performance.now() > deadline) {
@@ -105,4 +104,4 @@ test('hidden desktop restart paints progress, stays responsive and recovers thro
   expect(report.heartbeatsDuringShutdown).toBeGreaterThan(100)
   expect(report.preparationMs).toBeGreaterThanOrEqual(5_000)
   console.log(`Restart UI evidence: ${output}`)
-}, 60_000)
+}, observerBuildTimeout + 60_000)

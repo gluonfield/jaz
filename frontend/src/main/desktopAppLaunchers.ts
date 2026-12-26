@@ -172,6 +172,15 @@ function createShimBundle(spec: LauncherSpec, host: LaunchHost, dir: string): La
   const staging = join(dir, `.${spec.appId}.installing`)
   rmSync(staging, { recursive: true, force: true })
   mkdirSync(join(staging, 'Contents', 'MacOS'), { recursive: true })
+  // Verify the standalone loader before Info.plist makes codesign treat it as a bundle.
+  const loader = join(hostBundle, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Helpers', 'app_shim_loader')
+  const shim = join(staging, 'Contents', 'MacOS', 'app_shim')
+  writeFileSync(shim, readFileSync(loader), { mode: 0o755 })
+  const codeHash = verifiedCodeHash(shim)
+  if (!codeHash) {
+    rmSync(staging, { recursive: true, force: true })
+    throw new Error('Could not verify the app launcher signature')
+  }
   mkdirSync(join(staging, 'Contents', 'Resources'))
   writeFileSync(join(staging, 'Contents', 'Info.plist'), plist({
     CFBundleIdentifier: appIdentity(host, spec.appId),
@@ -192,14 +201,10 @@ function createShimBundle(spec: LauncherSpec, host: LaunchHost, dir: string): La
     ElectronAppShimHostArguments: [...host.args, SHIM_LAUNCH_ARG],
   }))
   writeFileSync(join(staging, 'Contents', 'PkgInfo'), 'APPL????')
-  // A fresh copy of the signed loader, so it keeps the signature Jaz's framework
-  // requires but none of the extended attributes of the file it came from.
-  const loader = join(hostBundle, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Helpers', 'app_shim_loader')
-  writeFileSync(join(staging, 'Contents', 'MacOS', 'app_shim'), readFileSync(loader), { mode: 0o755 })
   writeFileSync(join(staging, 'Contents', 'Resources', 'app.icns'), icns(spec.png))
   const launcherPath = freePath(dir, spec, '.app')
   renameSync(staging, launcherPath)
-  return { launcherPath, codeHash: cdhash(join(launcherPath, 'Contents', 'MacOS', 'app_shim')) }
+  return { launcherPath, codeHash }
 }
 
 function freePath(dir: string, spec: LauncherSpec, extension: string): string {
@@ -208,11 +213,10 @@ function freePath(dir: string, spec: LauncherSpec, extension: string): string {
   return existsSync(path) ? join(dir, `${name} ${spec.appId.slice(0, 6)}${extension}`) : path
 }
 
-function cdhash(path: string): string {
+function verifiedCodeHash(path: string): string | undefined {
+  if (spawnSync('/usr/bin/codesign', ['--verify', '--strict', path]).status !== 0) return
   const result = spawnSync('/usr/bin/codesign', ['-dvvv', path], { encoding: 'utf8' })
-  const hash = /^CDHash=([0-9a-f]{40})$/m.exec(result.stderr ?? '')?.[1]
-  if (!hash) throw new Error('Could not read the app launcher signature')
-  return hash
+  if (result.status === 0) return /^CDHash=([0-9a-f]{40})$/m.exec(result.stderr)?.[1]
 }
 
 function plistString(text: string, key: string): string | undefined {

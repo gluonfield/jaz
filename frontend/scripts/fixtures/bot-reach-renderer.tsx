@@ -150,11 +150,23 @@ async function ready() {
 async function sweep() {
   const button = document.querySelector('[aria-label="Change face"]')!
   await Promise.all(button.getAnimations().map((animation) => animation.finished))
+  // Take over the next frame so every pose runs through the real animation
+  // callbacks and layout without waiting for a compositor refresh per sample.
+  const frames = new Map<number, FrameRequestCallback>()
+  let next = 0
+  window.requestAnimationFrame = (callback) => {
+    frames.set(++next, callback)
+    return next
+  }
+  window.cancelAnimationFrame = (id) => { frames.delete(id) }
+  await frame()
   const cut: Record<string, Box> = {}
   const still = new Set(faces().map(face))
   for (let time = 0; time <= SHOW_LENGTH; time += 1 / 30) {
     now = time * 1000
-    await frame()
+    for (const [id, callback] of [...frames]) {
+      if (frames.delete(id)) callback(now)
+    }
     for (const svg of faces()) {
       const [left, top, right, bottom] = room(svg)
       const own = svg.getBoundingClientRect()

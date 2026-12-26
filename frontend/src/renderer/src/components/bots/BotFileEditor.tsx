@@ -66,7 +66,7 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
   return (
     <Modal
       open
-      onClose={() => void close()}
+      onClose={close}
       title={label}
       size="wide"
       className="h-[min(720px,calc(100dvh-3rem))]"
