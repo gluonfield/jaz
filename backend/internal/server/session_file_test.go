@@ -95,26 +95,15 @@ func TestSessionFileRead(t *testing.T) {
 		t.Fatal("image must exceed the text preview limit")
 	}
 	rawHandler := (&Server{Store: store, AuthKey: "image-key"}).Handler()
-	for name, contentType := range map[string]string{"demo.MP4": "video/mp4", "clip.webm": "video/webm", "take.mov": "video/quicktime"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("0123456789"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/file?raw=1&path="+name, nil)
-		req.Header.Set("Authorization", "Bearer image-key")
-		req.Header.Set("Range", "bytes=4-7")
-		res := httptest.NewRecorder()
-		rawHandler.ServeHTTP(res, req)
-		if res.Code != http.StatusPartialContent || res.Body.String() != "4567" || res.Header().Get("Content-Range") != "bytes 4-7/10" ||
-			res.Header().Get("Content-Type") != contentType || !strings.HasPrefix(res.Header().Get("Content-Disposition"), "inline;") {
-			t.Errorf("%s range: %d %v %q", name, res.Code, res.Header(), res.Body)
-		}
-	}
 	for _, asset := range []struct {
 		name        string
 		contentType string
 		disposition string
 		content     []byte
 	}{
+		{"demo.MP4", "video/mp4", "inline", []byte("0123456789")},
+		{"clip.webm", "video/webm", "inline", []byte("0123456789")},
+		{"take.mov", "video/quicktime", "inline", []byte("0123456789")},
 		{"paper.pdf", "application/pdf", "inline", []byte("%PDF-1.7\nbody")},
 		{"chart #1.png", "image/png", "inline", encoded.Bytes()},
 		{"chart #1.svg", "image/svg+xml", "attachment", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
@@ -134,6 +123,9 @@ func TestSessionFileRead(t *testing.T) {
 					params := url.Values{"path": {reference}, "raw": {"1"}}
 					req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/file?"+params.Encode(), nil)
 					req.Header.Set("Authorization", "Bearer "+key)
+					if strings.HasPrefix(asset.contentType, "video/") {
+						req.Header.Set("Range", "bytes=4-7")
+					}
 					res := httptest.NewRecorder()
 					rawHandler.ServeHTTP(res, req)
 					if key != "image-key" {
@@ -142,7 +134,11 @@ func TestSessionFileRead(t *testing.T) {
 						}
 						continue
 					}
-					if res.Code != http.StatusOK || !bytes.Equal(res.Body.Bytes(), asset.content) {
+					if req.Header.Get("Range") != "" {
+						if res.Code != http.StatusPartialContent || res.Body.String() != "4567" || res.Header().Get("Content-Range") != "bytes 4-7/10" {
+							t.Fatalf("raw range: %d %v %q", res.Code, res.Header(), res.Body)
+						}
+					} else if res.Code != http.StatusOK || !bytes.Equal(res.Body.Bytes(), asset.content) {
 						t.Fatalf("raw file %q: status = %d, received %d bytes, want %d", reference, res.Code, res.Body.Len(), len(asset.content))
 					}
 					if got := res.Header().Get("Content-Type"); got != asset.contentType {

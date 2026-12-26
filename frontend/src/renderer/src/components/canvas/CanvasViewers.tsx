@@ -75,7 +75,7 @@ function BinaryFileViewer({ id, file, kind }: { id: string; file: CanvasFile; ki
   const { sessionId, cloudRunId } = useCanvas()
   const focused = useCanvasUI((ui) => ui.focused === id)
   const localPDF = kind === 'pdf' && !effectiveCloudRunId(sessionId, cloudRunId)
-  const raw = useSessionFileRawUrl(sessionId, localPDF ? '' : file.path, cloudRunId)
+  const raw = useSessionFileRawUrl(sessionId, localPDF ? undefined : file, cloudRunId)
   // The native PDF viewer needs a PDF URL outside the raw response's sandbox.
   const pdf = useQuery({
     queryKey: ['canvas-pdf', apiRequestRevision(), sessionId, file.path, file.version],

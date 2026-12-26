@@ -3,18 +3,32 @@ package media
 import (
 	"cmp"
 	"mime"
+	"path/filepath"
 	"strings"
 )
 
-// Go defaults .webm to audio and relies on the host MIME database for .mov.
-func ContentType(ext string) string {
-	switch strings.ToLower(ext) {
-	case ".mp4":
-		return "video/mp4"
-	case ".webm":
-		return "video/webm"
-	case ".mov":
-		return "video/quicktime"
+// These types vary by host. In particular, Go defaults .webm to audio.
+var fileTypes = map[string]string{
+	".mp4":     "video/mp4",
+	".mov":     "video/quicktime",
+	".webm":    "video/webm",
+	".glb":     "model/gltf-binary",
+	".gltf":    "model/gltf+json",
+	".stl":     "model/stl",
+	".obj":     "model/obj",
+	".ifc":     "application/x-step",
+	".step":    "application/step",
+	".stp":     "application/step",
+	".parquet": "application/vnd.apache.parquet",
+	".ktx2":    "image/ktx2",
+	".wasm":    "application/wasm",
+	".pdf":     "application/pdf",
+}
+
+func ContentType(name string) string {
+	ext := strings.ToLower(filepath.Ext(name))
+	if known := fileTypes[ext]; known != "" {
+		return known
 	}
 	return cmp.Or(mime.TypeByExtension(ext), "application/octet-stream")
 }

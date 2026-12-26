@@ -63,7 +63,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
   const [tab, setTab] = useState<ProjectTab>('chats')
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const panel = useProjectPanelLayout()
+  const panel = useProjectPanelLayout(isMobile)
 
   const detail = useQuery(projectQuery(spaceId))
   const listed = useQuery(projectsQuery)
@@ -161,7 +161,6 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
   if (!project || !shown) return null
 
   const canEdit = project.role === 'admin'
-  const panelLabel = panel.video ? 'Close video' : panel.open ? 'Hide overview' : 'Show overview'
   const controlPlacement = isMobile ? 'below' : 'above'
   const tabs: { id: ProjectTab; label: string }[] = [
     { id: 'chats', label: 'Chats' },
@@ -184,8 +183,8 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                   variant="ghost"
                   size="sm"
                   className="shrink-0"
-                  aria-label={panelLabel}
-                  title={panelLabel}
+                  aria-label={panel.label}
+                  title={panel.label}
                   onClick={panel.toggle}
                 >
                   <PanelRight size={14} />
@@ -338,7 +337,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
           </div>
         </div>
       </FileDropScope>
-      {panel.video || (panel.open && !isMobile) ? <ProjectPanelAside project={project} layout={panel} /> : null}
+      <ProjectPanelAside project={project} layout={panel} />
     </div>
   )
 }

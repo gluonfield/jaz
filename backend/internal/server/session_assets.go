@@ -31,20 +31,6 @@ const (
 	maxAssetGrantBodyBytes = 8192
 )
 
-var assetExtensionTypes = map[string]string{
-	".glb":     "model/gltf-binary",
-	".gltf":    "model/gltf+json",
-	".stl":     "model/stl",
-	".obj":     "model/obj",
-	".ifc":     "application/x-step",
-	".step":    "application/step",
-	".stp":     "application/step",
-	".parquet": "application/vnd.apache.parquet",
-	".ktx2":    "image/ktx2",
-	".wasm":    "application/wasm",
-	".pdf":     "application/pdf",
-}
-
 type fileGrantClaims struct {
 	SessionID string `json:"sid"`
 	Path      string `json:"rel"`
@@ -235,14 +221,6 @@ func openConfinedSessionAsset(session storage.Session, rel string) (*os.File, os
 	return file, info, http.StatusOK, nil
 }
 
-func assetContentType(rel string) string {
-	ext := strings.ToLower(filepath.Ext(rel))
-	if ctype, ok := assetExtensionTypes[ext]; ok {
-		return ctype
-	}
-	return media.ContentType(ext)
-}
-
 func inlineAssetMediaType(mediaType string) bool {
 	switch {
 	case mediaType == "application/pdf",
@@ -305,7 +283,7 @@ func (s *Server) handleGrantSessionAsset(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, assetGrantResponse{
 		URL:         assetURL,
 		Size:        info.Size(),
-		ContentType: assetContentType(rel),
+		ContentType: media.ContentType(rel),
 		ETag:        fileETag(info),
 		ExpiresAt:   expiresAt,
 	})
@@ -343,7 +321,7 @@ func (s *Server) handleGrantedSessionAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer file.Close()
-	contentType := assetContentType(rel)
+	contentType := media.ContentType(rel)
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	disposition := "attachment"
 	if inlineAssetMediaType(mediaType) {

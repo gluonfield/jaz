@@ -202,7 +202,7 @@ export function effectiveCloudRunId(sessionId: string, cloudRunId?: string): str
 // Plain paths still refer to live files.
 type FileTarget = string | FileReference
 
-export function fileTarget(file: FileTarget): FileReference {
+function fileTarget(file: FileTarget): FileReference {
   return typeof file === 'string' ? { path: file } : file
 }
 

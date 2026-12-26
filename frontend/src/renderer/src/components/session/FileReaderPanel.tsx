@@ -10,7 +10,6 @@ import { ApiError } from '@/lib/api/client'
 import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery, sessionHTMLFileQuery } from '@/lib/api/sessions'
 import { buildHTMLFileDocument } from '@/lib/artifactDocument'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
-import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
 import type { HealthResponse } from '@/lib/api/types'
@@ -18,7 +17,7 @@ import type { SendMessageHandler } from '@/lib/sendMessage'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { useModelViewerConnected } from '@/lib/modelViewer'
 import { FileActions } from '@/components/session/FileActions'
-import { MediaFileView } from '@/components/session/MediaFileView'
+import { SessionMediaFileView } from '@/components/session/MediaFileView'
 import { documentFormat, isAbsoluteFilePath, isMarkdownPath, normalizeFilePath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
@@ -78,13 +77,15 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     reader = <WordFileView load={loadBytes} location={location} visible={visible} />
   } else if (format === 'pptx') {
     reader = <PptxFileView {...source} working={working} visible={visible} location={location} onSend={onSend} />
+  } else if (format === 'video') {
+    reader = <SessionMediaFileView {...source} kind="video" visible={visible} />
   } else if (format === 'cad' && modelViewer) {
     reader = <ModelFileView load={loadBytes} path={filePath} />
   }
   const scrollsInternally = Boolean(reader) || spreadsheet
-  const media = format === 'video' || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
+  const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   const follows = (markdown || spreadsheet) && working && !inputId
-  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !media && format !== 'html', refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !image && format !== 'html', refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState('')
@@ -146,8 +147,8 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           <div className="flex h-full items-center justify-center p-4">
             <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
           </div>
-        ) : media || (format === 'svg' && !file.isPending) ? (
-          <SessionMediaFileView key={readerKey} {...source} visible={visible} />
+        ) : image || (format === 'svg' && !file.isPending) ? (
+          <SessionMediaFileView key={readerKey} {...source} kind="image" visible={visible} />
         ) : reader ? (
           <Suspense key={readerKey} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
             {reader}
@@ -289,14 +290,4 @@ function FileTextView({
       </table>
     </div>
   )
-}
-
-function SessionMediaFileView({ sessionId, file, cloudRunId, visible }: {
-  sessionId: string
-  file: FileReference
-  cloudRunId?: string
-  visible: boolean
-}) {
-  const source = useSessionFileRawUrl(sessionId, file, cloudRunId)
-  return <MediaFileView {...source} path={file.path} visible={visible} />
 }

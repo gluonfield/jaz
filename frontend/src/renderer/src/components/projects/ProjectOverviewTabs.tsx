@@ -181,21 +181,24 @@ function FilesPanel({ overview, onOpenVideo }: PanelProps) {
   return (
     <ul>
       {files.map((file) => {
-        const video = documentFormat(file.name) === 'video'
+        const link = { href: projectFileUrl(overview.project.id, file.path), download: file.name, title: file.path }
+        const label = <span className="min-w-0 flex-1 truncate text-left text-[13px] text-ink">{file.path}</span>
+        const details = (
+          <>
+            <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{size(file.size_bytes)}</span>
+            <Download size={12} className="shrink-0 text-ink-3" />
+          </>
+        )
+        if (documentFormat(file.name) !== 'video') {
+          return <li key={file.path}><a {...link} className={ROW}>{label}{details}</a></li>
+        }
         return (
           <li key={file.path} className={ROW}>
-            {video ? (
-              <button type="button" onClick={() => onOpenVideo(file.path)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[13px] text-ink" title={file.path}>
-                <Play size={12} className="shrink-0" />
-                <span className="truncate">{file.path}</span>
-              </button>
-            ) : null}
-            <a href={projectFileUrl(overview.project.id, file.path)} download={file.name} title={file.path} aria-label={`Download ${file.name}`}
-              className={`flex items-center gap-2.5 text-ink-3 ${video ? '' : 'min-w-0 flex-1'}`}>
-              {video ? null : <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{file.path}</span>}
-              <span className="shrink-0 text-[12px] tabular-nums">{size(file.size_bytes)}</span>
-              <Download size={12} className="shrink-0" />
-            </a>
+            <button type="button" onClick={() => onOpenVideo(file.path)} title={file.path} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+              <Play size={12} className="shrink-0" />
+              {label}
+            </button>
+            <a {...link} aria-label={`Download ${file.name}`} className="flex items-center gap-2.5">{details}</a>
           </li>
         )
       })}

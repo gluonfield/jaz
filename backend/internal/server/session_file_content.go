@@ -4,10 +4,12 @@ import (
 	"mime"
 	"net/http"
 	"os"
+
+	"github.com/gluonfield/jaz/backend/internal/media"
 )
 
 func serveSessionFileContent(w http.ResponseWriter, r *http.Request, name string, file *os.File, info os.FileInfo) {
-	contentType := assetContentType(name)
+	contentType := media.ContentType(name)
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	disposition := "attachment"
 	switch {

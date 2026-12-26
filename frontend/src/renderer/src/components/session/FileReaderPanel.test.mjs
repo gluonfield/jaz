@@ -47,10 +47,12 @@ test('file tabs give videos to the native player without fetching a text or blob
   const { seen, result } = await offscreen('side-panel', 'side-panel-videos')
   expect(seen).toBe(false)
   expect(result.reads).toEqual([])
-  const sources = result.sources.map((src) => new URL(src))
-  expect(sources.map((url) => url.pathname + url.search)).toEqual([
-    '/v1/sessions/thread/file?path=%2Fwork%2FDemo+clip.MP4&raw=1',
-    '/v1/sessions/thread/file?path=%2Fwork%2Fdemo.webm&raw=1',
-    '/v1/sessions/thread/file?path=%2Fwork%2Fdemo.mov&raw=1',
-  ])
+  const files = ['/work/Demo clip.MP4', '/work/demo.webm', '/work/demo.mov']
+  expect(result.sources).toHaveLength(files.length)
+  for (const [index, src] of result.sources.entries()) {
+    const url = new URL(src)
+    expect(url.pathname).toBe('/v1/sessions/thread/file')
+    expect(url.searchParams.get('path')).toBe(files[index])
+    expect(url.searchParams.get('raw')).toBe('1')
+  }
 }, 30_000)

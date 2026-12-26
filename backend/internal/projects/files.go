@@ -286,6 +286,6 @@ func nodeFrom(clean string, info fs.FileInfo) Node {
 		node.SizeBytes = 0
 		return node
 	}
-	node.ContentType = media.ContentType(path.Ext(clean))
+	node.ContentType = media.ContentType(clean)
 	return node
 }

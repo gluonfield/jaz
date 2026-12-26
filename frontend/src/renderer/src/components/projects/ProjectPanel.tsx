@@ -19,7 +19,7 @@ const MIN_WIDTH = 320
 
 // useProjectPanelLayout keeps whether the panel shows and how wide it is
 // across projects and restarts.
-export function useProjectPanelLayout() {
+export function useProjectPanelLayout(isMobile: boolean) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
   const [video, setVideo] = useState<string>()
@@ -29,11 +29,14 @@ export function useProjectPanelLayout() {
     if (!resizing) localStorage.setItem(WIDTH_KEY, String(width))
   }, [resizing, width])
   const toggle = () => video ? setVideo(undefined) : setOpen((value) => !value)
-  return { open, toggle, width, setWidth, setResizing, video, setVideo }
+  const overview = open && !isMobile
+  const label = video ? 'Close video' : overview ? 'Hide overview' : 'Show overview'
+  return { overview, label, toggle, width, setWidth, setResizing, video, setVideo }
 }
 
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
-  const { video, setVideo } = layout
+  const { video, setVideo, overview } = layout
+  if (!video && !overview) return null
   const maxWidth = Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.55)))
   const width = Math.min(Math.max(layout.width, MIN_WIDTH), maxWidth)
   return (
@@ -52,14 +55,14 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         <div className="flex h-full flex-col">
           <header className="flex items-center gap-2 border-b border-border p-2">
             <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
-            <IconButton aria-label="Close video" onClick={() => setVideo(undefined)}><X size={15} /></IconButton>
+            <IconButton aria-label="Close video" onClick={layout.toggle}><X size={15} /></IconButton>
           </header>
           <div className="min-h-0 flex-1">
-            <MediaFileView key={video} path={video} url={projectFileUrl(project.id, video)} />
+            <MediaFileView key={video} kind="video" visible path={video} source={() => projectFileUrl(project.id, video)} />
           </div>
         </div>
       ) : null}
-      {layout.open ? <div hidden={Boolean(video)} className="h-full">
+      {overview ? <div hidden={Boolean(video)} className="h-full">
         <ProjectPanel project={project} onOpenVideo={setVideo} />
       </div> : null}
     </aside>
