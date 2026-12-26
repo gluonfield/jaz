@@ -17,9 +17,22 @@ import { keys } from '@/lib/query/keys'
 // bot's face in its details beside it. Their clock stands still so `sweep` can
 // step it through every pose.
 let now = 0
+let nextFrame = 0
+const frames = new Map<number, FrameRequestCallback>()
 const draw = window.requestAnimationFrame.bind(window)
 performance.now = () => now
-window.requestAnimationFrame = (callback) => draw(() => callback(now))
+window.requestAnimationFrame = (callback) => {
+  frames.set(++nextFrame, callback)
+  return nextFrame
+}
+window.cancelAnimationFrame = (id) => { frames.delete(id) }
+
+function step(timestamp: number) {
+  now = timestamp
+  for (const [id, callback] of [...frames]) {
+    if (frames.delete(id)) callback(now)
+  }
+}
 
 const bot = (id: string, shape: BotShape, extra: Partial<BotListEntry>): BotListEntry => ({
   id,
@@ -150,23 +163,11 @@ async function ready() {
 async function sweep() {
   const button = document.querySelector('[aria-label="Change face"]')!
   await Promise.all(button.getAnimations().map((animation) => animation.finished))
-  // Take over the next frame so every pose runs through the real animation
-  // callbacks and layout without waiting for a compositor refresh per sample.
-  const frames = new Map<number, FrameRequestCallback>()
-  let next = 0
-  window.requestAnimationFrame = (callback) => {
-    frames.set(++next, callback)
-    return next
-  }
-  window.cancelAnimationFrame = (id) => { frames.delete(id) }
   await frame()
   const cut: Record<string, Box> = {}
   const still = new Set(faces().map(face))
   for (let time = 0; time <= SHOW_LENGTH; time += 1 / 30) {
-    now = time * 1000
-    for (const [id, callback] of [...frames]) {
-      if (frames.delete(id)) callback(now)
-    }
+    step(time * 1000)
     for (const svg of faces()) {
       const [left, top, right, bottom] = room(svg)
       const own = svg.getBoundingClientRect()

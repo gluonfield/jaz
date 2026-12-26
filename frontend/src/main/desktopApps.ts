@@ -41,6 +41,7 @@ import {
   installAppImageProtocol,
   removeLauncher,
   shimAppId,
+  shimRequirement,
   windowsArgs,
   type Launcher,
   type LaunchHost,
@@ -125,18 +126,17 @@ export function installDesktopApps(deps: {
     }
   }
 
-  function writeLauncher(appId: string, title: string, icon: NativeImage): Launcher {
+  function writeLauncher(appId: string, title: string, icon: NativeImage, previousPath?: string): Launcher {
     const image = icon.isEmpty() ? nativeImage.createFromPath(deps.appIcon) : icon
-    return createLauncher({ appId, title, png: (size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG() }, host)
+    return createLauncher({ appId, title, previousPath, png: (size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG() }, host)
   }
 
   // Rebuilds a launcher that went missing, or, where launchers are app shims, one made before they were.
   function ensureLauncher(record: InstalledDesktopApp): string {
     if (record.launcherPath && existsSync(record.launcherPath) && (record.codeHash || !shimServer)) return record.launcherPath
     const icon = nativeImage.createFromPath(join(host.iconDir, `${record.appId}.png`))
-    removeLauncher(host, record.appId, record.launcherPath)
     const registry = loadRegistry()
-    const next = { ...record, ...writeLauncher(record.appId, record.title, icon) }
+    const next = { ...record, ...writeLauncher(record.appId, record.title, icon, record.launcherPath) }
     registry[record.appId] = next
     saveRegistry(registry)
     return next.launcherPath
@@ -238,7 +238,7 @@ export function installDesktopApps(deps: {
     app.on('app-shim-connected', (_event, shim) => {
       const appId = shimAppId(shim.bundlePath)
       const record = appId ? loadRegistry()[appId] : undefined
-      if (!record?.codeHash || !shim.satisfiesCodeRequirement(`cdhash H"${record.codeHash}"`)) {
+      if (!record?.codeHash || !shim.satisfiesCodeRequirement(shimRequirement(record.codeHash))) {
         logMain(`rejected app shim ${shim.bundlePath}`)
         shim.quit()
         return
@@ -298,7 +298,6 @@ export function installDesktopApps(deps: {
     const isExternal = Boolean(input.isExternalOrg)
     const declared = input.declaredCapabilities ?? []
     const existing = registry[input.appId]
-    removeLauncher(host, input.appId, existing?.launcherPath)
     const record: InstalledDesktopApp = {
       appId: input.appId,
       workspaceId: input.workspaceId || 'local',
@@ -314,7 +313,7 @@ export function installDesktopApps(deps: {
       scopedFolders: isExternal ? [] : (input.scopedFolders ?? []).filter((f) => typeof f === 'string' && f.trim()),
       permissionsPaused: false,
       isExternalOrg: isExternal,
-      ...writeLauncher(input.appId, input.title, nativeImage.createFromDataURL(input.iconPng)),
+      ...writeLauncher(input.appId, input.title, nativeImage.createFromDataURL(input.iconPng), existing?.launcherPath),
       installedAt: existing?.installedAt ?? now,
       updatedAt: now,
     }

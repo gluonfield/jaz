@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import type { ShortcutDetails } from 'electron'
@@ -32,6 +32,7 @@ export interface LaunchHost {
 export interface LauncherSpec {
   appId: string
   title: string
+  previousPath?: string
   // The app's icon as a square PNG of the given size.
   png: (size: number) => Buffer
 }
@@ -73,12 +74,18 @@ export function createLauncher(
   home = homedir(),
   env: NodeJS.ProcessEnv = process.env,
 ): Launcher {
-  mkdirSync(host.iconDir, { recursive: true })
-  writeFileSync(join(host.iconDir, `${spec.appId}.png`), spec.png(1024))
   if (platform === 'darwin') return createShimBundle(spec, host, join(home, 'Applications', host.folder))
+  prepareInstall(spec, host)
   if (platform === 'win32') return createShortcut(spec, host, join(env['APPDATA'] ?? join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', host.folder))
   if (platform === 'linux') return createDesktopEntry(spec, host, home, env)
   throw new Error(`Installing apps is not supported on ${platform}`)
+}
+
+function prepareInstall(spec: LauncherSpec, host: LaunchHost): void {
+  const icon = spec.png(1024)
+  mkdirSync(host.iconDir, { recursive: true })
+  writeFileSync(join(host.iconDir, `${spec.appId}.png`), icon)
+  if (spec.previousPath) rmSync(spec.previousPath, { recursive: true, force: true })
 }
 
 export function removeLauncher(host: LaunchHost, appId: string, launcherPath?: string): void {
@@ -169,20 +176,16 @@ function createShimBundle(spec: LauncherSpec, host: LaunchHost, dir: string): La
   const hostBundle = resolve(host.executable, '../../..')
   const hostInfo = readFileSync(join(hostBundle, 'Contents', 'Info.plist'), 'utf8')
   const name = launcherName(spec.title, spec.appId)
-  const staging = join(dir, `.${spec.appId}.installing`)
-  rmSync(staging, { recursive: true, force: true })
-  mkdirSync(join(staging, 'Contents', 'MacOS'), { recursive: true })
+  mkdirSync(dir, { recursive: true })
+  using staging = mkdtempDisposableSync(join(dir, '.install-'))
+  const bundle = join(staging.path, 'launcher')
+  const contents = join(bundle, 'Contents')
+  mkdirSync(join(contents, 'MacOS'), { recursive: true })
   // Verify the standalone loader before Info.plist makes codesign treat it as a bundle.
   const loader = join(hostBundle, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Helpers', 'app_shim_loader')
-  const shim = join(staging, 'Contents', 'MacOS', 'app_shim')
-  writeFileSync(shim, readFileSync(loader), { mode: 0o755 })
-  const codeHash = verifiedCodeHash(shim)
-  if (!codeHash) {
-    rmSync(staging, { recursive: true, force: true })
-    throw new Error('Could not verify the app launcher signature')
-  }
-  mkdirSync(join(staging, 'Contents', 'Resources'))
-  writeFileSync(join(staging, 'Contents', 'Info.plist'), plist({
+  const codeHash = copySignedLoader(loader, join(contents, 'MacOS', 'app_shim'))
+  mkdirSync(join(contents, 'Resources'))
+  writeFileSync(join(contents, 'Info.plist'), plist({
     CFBundleIdentifier: appIdentity(host, spec.appId),
     CFBundleName: name,
     CFBundleDisplayName: name,
@@ -200,10 +203,11 @@ function createShimBundle(spec: LauncherSpec, host: LaunchHost, dir: string): La
     ElectronAppShimServerName: host.serverName,
     ElectronAppShimHostArguments: [...host.args, SHIM_LAUNCH_ARG],
   }))
-  writeFileSync(join(staging, 'Contents', 'PkgInfo'), 'APPL????')
-  writeFileSync(join(staging, 'Contents', 'Resources', 'app.icns'), icns(spec.png))
+  writeFileSync(join(contents, 'PkgInfo'), 'APPL????')
+  writeFileSync(join(contents, 'Resources', 'app.icns'), icns(spec.png))
+  prepareInstall(spec, host)
   const launcherPath = freePath(dir, spec, '.app')
-  renameSync(staging, launcherPath)
+  renameSync(bundle, launcherPath)
   return { launcherPath, codeHash }
 }
 
@@ -213,10 +217,16 @@ function freePath(dir: string, spec: LauncherSpec, extension: string): string {
   return existsSync(path) ? join(dir, `${name} ${spec.appId.slice(0, 6)}${extension}`) : path
 }
 
-function verifiedCodeHash(path: string): string | undefined {
-  if (spawnSync('/usr/bin/codesign', ['--verify', '--strict', path]).status !== 0) return
-  const result = spawnSync('/usr/bin/codesign', ['-dvvv', path], { encoding: 'utf8' })
-  if (result.status === 0) return /^CDHash=([0-9a-f]{40})$/m.exec(result.stderr)?.[1]
+export const shimRequirement = (hash: string) => `cdhash H"${hash}"`
+
+function copySignedLoader(loader: string, shim: string): string {
+  const result = spawnSync('/usr/bin/codesign', ['-dvvv', loader], { encoding: 'utf8' })
+  const hash = /^CDHash=([0-9a-f]{40})$/m.exec(result.stderr ?? '')?.[1]
+  if (result.status !== 0 || !hash) throw new Error('Could not read the app launcher signature')
+  writeFileSync(shim, readFileSync(loader), { mode: 0o755 })
+  const check = spawnSync('/usr/bin/codesign', ['--verify', '--strict', `-R=${shimRequirement(hash)}`, shim])
+  if (check.status !== 0) throw new Error('Could not verify the app launcher signature')
+  return hash
 }
 
 function plistString(text: string, key: string): string | undefined {

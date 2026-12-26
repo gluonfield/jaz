@@ -44,8 +44,7 @@ export default async function drive(window) {
   await contents.executeJavaScript('effects(true)')
   const frosted = await until(follows)
 
-  contents.insertText('What is on this part of the screen?')
-  await sleep(50)
+  await contents.insertText('What is on this part of the screen?')
   key('Enter')
   const sent = await until((now) => now.opened.length === 1 && now.tiles === 0)
 
@@ -57,10 +56,8 @@ export default async function drive(window) {
   key('Space')
   await until((now) => now.menu === 'true')
   await click('Reasoning effort')
-  await sleep(100)
-  const slider = await state()
+  const slider = await until((now) => now.focused === 'Reasoning effort')
   key('Escape')
-  await sleep(100)
   const fromMenu = await until((now) => now.menu === 'false')
 
   await click('Dictate')

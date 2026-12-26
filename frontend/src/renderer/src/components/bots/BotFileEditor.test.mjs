@@ -81,7 +81,7 @@ function editing(saveBotFile) {
       return closed
     },
     shown: () => renderToStaticMarkup(createElement('div', null, modal.headerAccessory, modal.footer)),
-    done: () => {
+    [Symbol.dispose]() {
       act(() => root.unmount())
       client.clear()
     },
@@ -95,13 +95,13 @@ test('a save the server refuses shows its reason until an edit is accepted', asy
   globalThis.window = { addEventListener() {}, removeEventListener() {}, HTMLIFrameElement: class {}, setTimeout: () => 0, clearTimeout() {}, confirm: () => false }
   const limit = 'Instructions can hold up to 256 KB'
   const writes = []
-  const view = editing(async (botId, name, content, version) => {
-    writes.push({ content, version })
-    if (content.length > 20) throw new ApiError(400, limit, { error: limit })
-    if (content === 'offline') throw new TypeError('fetch failed')
-    return { ...file, content, version: 'v2' }
-  })
   try {
+    using view = editing(async (botId, name, content, version) => {
+      writes.push({ content, version })
+      if (content.length > 20) throw new ApiError(400, limit, { error: limit })
+      if (content === 'offline') throw new TypeError('fetch failed')
+      return { ...file, content, version: 'v2' }
+    })
     view.type('Sign every report as Gimli.')
     expect(await view.close()).toBe(false)
     expect(view.shown()).toContain('Couldn&#x27;t save')
@@ -121,7 +121,6 @@ test('a save the server refuses shows its reason until an edit is accepted', asy
       { content: 'Sign reports.', version: 'v1' },
     ])
   } finally {
-    view.done()
     globalThis.IS_REACT_ACT_ENVIRONMENT = actEnvironment
     globalThis.window = original
   }
