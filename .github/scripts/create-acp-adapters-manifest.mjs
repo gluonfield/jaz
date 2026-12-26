@@ -6,6 +6,15 @@ const out = process.argv[2] || "backend/internal/acpadapter/acp-adapters.json";
 const specPath = process.argv[3] || ".github/acp-adapter-assets.json";
 const spec = JSON.parse(readFileSync(specPath, "utf8"));
 
+const platforms = ["darwin-arm64", "darwin-x64", "win32-x64", "win32-arm64", "linux-x64", "linux-arm64"];
+for (const name of ["codex", "antigravity", "claude", "kimi", "muse", "copilot", "opencode"]) {
+  for (const platform of platforms) {
+    if (!spec.adapters[name]?.assets[platform]) {
+      throw new Error(`Missing ACP release target: ${name} ${platform}`);
+    }
+  }
+}
+
 const manifest = {
   adapters: {},
 };

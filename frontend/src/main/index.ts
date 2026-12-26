@@ -9,11 +9,11 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
-  screen,
   session,
   shell,
 } from 'electron'
 import appIcon from '../assets/jaz-icon-1024.png?asset'
+import { cursorDisplay } from '@main/cursorDisplay'
 import { startLocalBackend, stopLocalBackend } from './backend'
 import { attachBrowserNavigationCommands, attachBrowserNavigationShortcuts } from '@main/browserNavigation'
 import { attachCloseShortcut } from '@main/closeShortcut'
@@ -44,7 +44,7 @@ import { installDroppedFileInspection, installFileActions } from '@main/fileActi
 import { attachContextMenu } from '@main/contextMenu'
 import { configureLocalBackendTransport, registerLocalBackendTransport } from '@main/localBackendTransport'
 import { installDesktopApps } from '@main/desktopApps'
-import { SHIM_LAUNCH_ARG, appLaunchArg } from '@main/desktopAppLaunchers'
+import { SHIM_LAUNCH_ARG, appLaunchArg, installAppImageProtocol } from '@main/desktopAppLaunchers'
 import { createAssistant } from '@main/assistant'
 import { extractAssistantDeepLinkArg, parseAssistantDeepLink } from '@shared/assistant'
 import { LOCAL_BACKEND_URL } from '@shared/localBackend'
@@ -149,7 +149,18 @@ function startDesktop(): void {
   app.setAppUserModelId('dev.wins.jaz')
   registerLocalBackendTransport()
   installMainDiagnostics()
-  if (app.isPackaged) app.setAsDefaultProtocolClient('jaz')
+  if (app.isPackaged) {
+    const image = process.platform === 'linux' && process.env.APPIMAGE
+    const desktopName = process.env.CHROME_DESKTOP
+    try {
+      if (image) app.setDesktopName(installAppImageProtocol(image))
+      app.setAsDefaultProtocolClient('jaz')
+    } catch (error) {
+      console.warn('Could not register jaz:// links', error)
+    } finally {
+      if (image && desktopName) app.setDesktopName(desktopName)
+    }
+  }
 
   const rendererPath = join(__dirname, '../renderer/index.html')
   let mainWindow: BrowserWindow | null = null
@@ -197,8 +208,7 @@ function startDesktop(): void {
   function ensureMainWindow(showOnReady = true): BrowserWindow {
     if (mainWindow && !mainWindow.isDestroyed()) return mainWindow
     const mac = process.platform === 'darwin'
-    // Opens filling the screen the pointer is on, under the boot splash.
-    const { x, y, width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+    const { x, y, width, height } = cursorDisplay().workArea
     const win = new BrowserWindow({
       title: APP_NAME,
       x,

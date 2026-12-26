@@ -1,4 +1,5 @@
 import { setPowerActivity, setVoiceActivity } from '@main/powerActivity'
+import { cursorDisplay } from '@main/cursorDisplay'
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
 import type { VoiceCommand, VoiceOverlayState } from '@shared/voice'
@@ -18,7 +19,7 @@ export function attachVoiceOverlay(owner: BrowserWindow): void {
       return
     }
     if (!overlay) {
-      const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+      const { workArea } = cursorDisplay()
       const size = { width: 380, height: 78 }
       top = workArea.y + workArea.height - size.height - 20
       overlay = new BrowserWindow({

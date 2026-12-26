@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
+  delete process.env.WAYLAND_DISPLAY
+  process.env.XDG_SESSION_TYPE = 'x11'
   const ipcMain = new EventEmitter()
   const windows = []
   class Window extends EventEmitter {
@@ -91,7 +93,11 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
     BrowserWindow: Window,
     ipcMain,
     screen: {
-      getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+      getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }),
+      getCursorScreenPoint: () => {
+        if (process.env.WAYLAND_DISPLAY) throw new Error('Wayland does not expose a global cursor')
+        return { x: 0, y: 0 }
+      },
       getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 500, height: 298 } }),
       getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1280, height: 775 } }),
     },
@@ -100,6 +106,22 @@ if (process.env.JAZ_VOICE_OVERLAY_TEST_CHILD === '1') {
   afterAll(() => mock.restore())
   const sender = (window) => ({ sender: window.webContents, senderFrame: window.webContents.mainFrame })
   const state = { face: null, home: '/bots/original', phase: 'listening', docked: true, muted: false, speakerMuted: false, activity: null, error: '', level: 0, outputLevel: 0 }
+
+  test('shows the floating overlay on the primary display on Wayland', () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    const owner = new Window()
+    attachVoiceOverlay(owner)
+    try {
+      ipcMain.emit('jaz:voice:publish', sender(owner), { ...state, docked: false })
+      expect(windows.at(-1).position).toEqual([880, 702])
+    } finally {
+      owner.destroy()
+      delete process.env.WAYLAND_DISPLAY
+      Object.defineProperty(process, 'platform', { value: platform })
+    }
+  })
 
   test('voice releases its throttling and sleep block without releasing overlapping work', async () => {
     const { setVoiceActivity } = await import('./powerActivity')

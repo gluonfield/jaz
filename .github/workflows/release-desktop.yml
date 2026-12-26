@@ -24,6 +24,14 @@ jobs:
             echo "Tag $RELEASE_TAG does not match frontend/package.json version $package_version"
             exit 1
           fi
+
+      - name: Verify embedded ACP adapter manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node .github/scripts/create-acp-adapters-manifest.mjs backend/internal/acpadapter/acp-adapters.json
+          git diff --exit-code backend/internal/acpadapter/acp-adapters.json
+
       - name: Prepare draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,45 +112,57 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" *.tar.gz *.sha256 --clobber
 
-  acp-adapters:
+  desktop:
     needs: prepare
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Verify embedded ACP adapter manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node .github/scripts/create-acp-adapters-manifest.mjs backend/internal/acpadapter/acp-adapters.json
-          git diff --exit-code backend/internal/acpadapter/acp-adapters.json
-
-  macos:
-    needs: prepare
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: mac, arch: arm64, runner: macos-26 }
+          - { os: mac, arch: x64, runner: macos-26-intel }
+          - { os: win, arch: x64, runner: windows-latest }
+          - { os: win, arch: arm64, runner: windows-11-arm }
+          - { os: linux, arch: x64, runner: ubuntu-24.04 }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     permissions:
       actions: read
       contents: write
     env:
-      HYBRID_RUN: ${{ vars.JAZ_ELECTRON_HYBRID_RUN_ID }}
-      HYBRID_SHA256: ${{ vars.JAZ_ELECTRON_HYBRID_SHA256 }}
+      ARCH: ${{ matrix.arch }}
+      HYBRID_RUN: ${{ matrix.os == 'mac' && matrix.arch == 'arm64' && vars.JAZ_ELECTRON_HYBRID_RUN_ID || '' }}
+      HYBRID_SHA256: ${{ matrix.os == 'mac' && matrix.arch == 'arm64' && vars.JAZ_ELECTRON_HYBRID_SHA256 || '' }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
+          architecture: ${{ matrix.arch }}
           cache: false
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
 
+      - name: Verify native toolchains
+        shell: bash
+        run: |
+          test "$(node -p 'process.arch')" = "$ARCH"
+          test "$(bun -p 'process.arch')" = "$ARCH"
+          test "$(go env GOARCH)" = "${ARCH/x64/amd64}"
+
       - name: Install dependencies
         working-directory: frontend
         run: bun install --frozen-lockfile
 
+      - name: Compile Windows backend tests
+        if: matrix.os == 'win'
+        working-directory: backend
+        run: go test -run '^$' ./...
+
       - name: Test frontend
+        if: matrix.os == 'mac'
         working-directory: frontend
         run: |
           bun run test
@@ -158,6 +178,7 @@ jobs:
           path: runs/electron-download
 
       - name: Verify macOS runtime before signing
+        if: matrix.os == 'mac'
         run: |
           if [[ -z "$HYBRID_RUN$HYBRID_SHA256" ]]; then
             echo 'Using stock Electron with browser recovery' >> "$GITHUB_STEP_SUMMARY"
@@ -173,6 +194,7 @@ jobs:
           echo "JAZ_ELECTRON_DIST=$PWD/runs/electron-check" >> "$GITHUB_ENV"
 
       - name: Import Apple certificate
+        if: matrix.os == 'mac'
         env:
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -192,6 +214,7 @@ jobs:
           security find-identity -v -p codesigning "$keychain_path"
 
       - name: Decode notarization key
+        if: matrix.os == 'mac'
         env:
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
@@ -210,16 +233,19 @@ jobs:
           bun run build:bundle
 
       - name: Verify passkey dialogs and USB sign-in
+        if: matrix.os == 'mac'
         working-directory: frontend
         run: bun scripts/test-browser.ts --google-passkeys
 
       - name: Verify Markdown and Word document readers
+        if: matrix.os == 'mac'
         working-directory: frontend
         run: |
           bun scripts/test-browser.ts --markdown-documents
           bun scripts/test-browser.ts --word-documents
 
-      - name: Package
+      - name: Package and verify macOS
+        if: matrix.os == 'mac'
         working-directory: frontend
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -227,60 +253,43 @@ jobs:
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
         run: |
-          bunx electron-builder --mac --arm64 --publish never ${JAZ_ELECTRON_DIST:+-c.electronDist="$JAZ_ELECTRON_DIST"}
-          plutil -extract NSBluetoothAlwaysUsageDescription raw dist/mac-arm64/Jaz.app/Contents/Info.plist
-          echo 'minimumSystemVersion: 22.0.0' >> dist/latest-mac.yml
+          bunx electron-builder --mac --"$ARCH" --publish never -c.forceCodeSigning=true ${JAZ_ELECTRON_DIST:+-c.electronDist="$JAZ_ELECTRON_DIST"}
+          plutil -extract NSBluetoothAlwaysUsageDescription raw dist/mac*/Jaz.app/Contents/Info.plist
+          codesign --verify --deep --strict dist/mac*/Jaz.app
+          xcrun stapler validate dist/mac*/Jaz.app
 
-      - name: Attach release assets
+      - name: Package Windows
+        if: matrix.os == 'win'
         working-directory: frontend
         env:
-          GH_TOKEN: ${{ github.token }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          REQUIRE_SIGNING: ${{ vars.JAZ_REQUIRE_WINDOWS_SIGNING }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            dist/*.dmg \
-            dist/*.zip \
-            dist/latest-mac.yml \
-            --clobber
+          $sign = $env:WIN_CSC_LINK -or $env:WIN_CSC_KEY_PASSWORD -or $env:REQUIRE_SIGNING -eq 'true'
+          if ($sign -and (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD)) {
+            throw 'Windows signing requires WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD'
+          }
+          if (!$sign) {
+            Write-Output '::warning::Releasing unsigned Windows builds. No signing credentials configured.'
+          }
+          bunx electron-builder --win "--$env:ARCH" --publish never "-c.forceCodeSigning=$($sign.ToString().ToLowerInvariant())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($sign) {
+            $app = (Resolve-Path "dist/win*-unpacked").Path
+            foreach ($file in "dist/Jaz-Setup-*-$env:ARCH.exe", "$app/Jaz.exe", "$app/resources/bin/jaz.exe") {
+              if ((Get-AuthenticodeSignature (Resolve-Path $file).Path).Status -ne 'Valid') {
+                throw "Invalid signature on $file"
+              }
+            }
+          }
 
-  windows:
-    needs: prepare
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-          cache-dependency-path: backend/go.sum
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-
-      - name: Install dependencies
-        working-directory: frontend
-        run: bun install --frozen-lockfile
-
-      - name: Compile backend tests
-        working-directory: backend
-        run: go test -run '^$' ./...
-
-      - name: Build
-        working-directory: frontend
-        env:
-          POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN || secrets.POSTHOG_PROJECT_TOKEN }}
-          JAZ_BUNDLED_TELEGRAM_APP_ID: ${{ vars.JAZ_BUNDLED_TELEGRAM_APP_ID || secrets.JAZ_BUNDLED_TELEGRAM_APP_ID }}
-          JAZ_BUNDLED_TELEGRAM_APP_HASH: ${{ vars.JAZ_BUNDLED_TELEGRAM_APP_HASH || secrets.JAZ_BUNDLED_TELEGRAM_APP_HASH }}
-        run: |
-          bun run build:backend
-          bun run build:bundle
-          bunx electron-builder --win --x64 --publish never
-
-      - name: Smoke packaged app
+      - name: Smoke packaged Windows app
+        if: matrix.os == 'win'
         working-directory: frontend
         shell: pwsh
         run: |
-          $exe = (Resolve-Path "dist/win-unpacked/Jaz.exe").Path
+          $exe = (Resolve-Path "dist/win*-unpacked/Jaz.exe").Path
           $log = Join-Path $env:APPDATA "Jaz\logs\main.log"
           Remove-Item $log -Force -ErrorAction SilentlyContinue
           $proc = Start-Process -FilePath $exe -PassThru
@@ -324,23 +333,62 @@ jobs:
             }
           }
 
-      - name: Attach release assets
+      - name: Package and verify Linux
+        if: matrix.os == 'linux'
         working-directory: frontend
+        run: |
+          bunx electron-builder --linux --"$ARCH" --publish never
+          metadata=dist/latest-linux.yml
+          if [[ "$ARCH" == arm64 ]]; then
+            metadata=dist/latest-linux-arm64.yml
+          fi
+          for asset in dist/*.AppImage dist/*.deb; do
+            grep -F "url: ${asset##*/}" "$metadata"
+          done
+          dpkg-deb -x dist/*.deb dist/deb
+          grep -F 'x-scheme-handler/jaz' dist/deb/usr/share/applications/*.desktop
+          dist/deb/opt/Jaz/resources/bin/jaz --version
+          dist/*.AppImage --appimage-extract '*.desktop'
+          grep -F 'x-scheme-handler/jaz' squashfs-root/*.desktop
+
+      - name: Attach desktop assets
+        working-directory: frontend/dist
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$env:RELEASE_TAG" `
-            dist/*.exe `
-            dist/*.zip `
-            dist/latest.yml `
-            --clobber
+          case ${{ matrix.os }} in
+            mac) files=(*.dmg *.zip *.zip.blockmap *.dmg.blockmap) ;;
+            win) files=(*.exe *.zip *.exe.blockmap) ;;
+            linux) files=(*.AppImage *.deb latest-linux*.yml) ;;
+          esac
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+
+      - name: Save updater metadata for merging
+        if: matrix.os != 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: updates-${{ matrix.os }}-${{ matrix.arch }}
+          path: frontend/dist/latest*.yml
+          if-no-files-found: error
+          overwrite: true
 
   publish:
-    needs: [backend, backend-assets, acp-adapters, macos, windows]
+    needs: [backend, backend-assets, desktop]
     runs-on: ubuntu-latest
     steps:
-      - name: Publish completed release
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: updates-*
+          path: runs/updates
+      - name: Merge updater metadata and publish completed release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release edit "$RELEASE_TAG" --draft=false --latest=true
+        run: |
+          bun .github/scripts/merge-desktop-updates.mjs runs/updates
+          gh release upload "$RELEASE_TAG" runs/updates/latest{,-mac}.yml --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest=true

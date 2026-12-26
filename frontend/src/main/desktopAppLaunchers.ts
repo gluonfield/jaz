@@ -77,7 +77,7 @@ export function createLauncher(
   writeFileSync(join(host.iconDir, `${spec.appId}.png`), spec.png(1024))
   if (platform === 'darwin') return createShimBundle(spec, host, join(home, 'Applications', host.folder))
   if (platform === 'win32') return createShortcut(spec, host, join(env['APPDATA'] ?? join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', host.folder))
-  if (platform === 'linux') return createDesktopEntry(spec, host, join(env['XDG_DATA_HOME'] || join(home, '.local', 'share'), 'applications'))
+  if (platform === 'linux') return createDesktopEntry(spec, host, applicationsDir(home, env), env.APPIMAGE)
   throw new Error(`Installing apps is not supported on ${platform}`)
 }
 
@@ -113,10 +113,37 @@ function createShortcut(spec: LauncherSpec, host: LaunchHost, dir: string): Laun
   return { launcherPath }
 }
 
-function createDesktopEntry(spec: LauncherSpec, host: LaunchHost, dir: string): Launcher {
+function applicationsDir(home: string, env: NodeJS.ProcessEnv): string {
+  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'applications')
+}
+
+function desktopArg(arg: string): string {
+  if (/[\r\n]/.test(arg)) throw new Error('Invalid desktop entry argument')
+  const escaped = arg.replaceAll('%', '%%').replace(/["`$\\]/g, '\\$&')
+  return `"${escaped.replaceAll('\\', '\\\\')}"`
+}
+
+// A standalone AppImage's bundled desktop entry is invisible to the host's URI handler registry.
+export function installAppImageProtocol(image: string, home = homedir(), env: NodeJS.ProcessEnv = process.env): string {
+  const directory = applicationsDir(home, env)
+  const name = 'jaz-appimage.desktop'
+  mkdirSync(directory, { recursive: true })
+  writeFileSync(join(directory, name), [
+    '[Desktop Entry]',
+    'Type=Application',
+    'Name=Jaz',
+    'NoDisplay=true',
+    `Exec=${desktopArg(image)} %U`,
+    'MimeType=x-scheme-handler/jaz;',
+    '',
+  ].join('\n'))
+  return name
+}
+
+function createDesktopEntry(spec: LauncherSpec, host: LaunchHost, dir: string, image?: string): Launcher {
   mkdirSync(dir, { recursive: true })
   const launcherPath = join(dir, `${appIdentity(host, spec.appId)}.desktop`)
-  const exec = [host.executable, ...host.args, APP_ARG + spec.appId].map((arg) => `"${arg.replace(/["`$\\]/g, '\\$&')}"`).join(' ')
+  const exec = [image || host.executable, ...host.args, APP_ARG + spec.appId].map(desktopArg).join(' ')
   writeFileSync(launcherPath, [
     '[Desktop Entry]',
     'Type=Application',

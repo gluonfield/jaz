@@ -8,7 +8,7 @@ import {
   filterPermissionsForPolicy,
   syncDesktopAppBundle,
 } from './desktopAppsLogic.ts'
-import { appLaunchArg, createLauncher, removeLauncher, shimAppId, windowsArgs } from './desktopAppLaunchers.ts'
+import { appLaunchArg, createLauncher, installAppImageProtocol, removeLauncher, shimAppId, windowsArgs } from './desktopAppLaunchers.ts'
 
 const APP_ID = 'abcdefghijklmnopqrstuvwxyz'
 const ICON = resolve(import.meta.dir, '../assets/jaz-icon-1024.png')
@@ -110,6 +110,22 @@ describe('Electron Desktop Apps version-locked permissions & launchers', () => {
       expect(ico.subarray(22, 26).toString('latin1')).toBe('\x89PNG')
       expect(appLaunchArg(['C:/Jaz/Jaz.exe', '/work/jaz app', windowsArgs(host, APP_ID).split(' ').at(-1)])).toBe(APP_ID)
       expect(appLaunchArg(['C:/Jaz/Jaz.exe', '--jaz-app=../../etc'])).toBeNull()
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  test('AppImage links and installed apps survive the temporary mount disappearing', () => {
+    const home = mkdtempSync(join(tmpdir(), 'jaz-appimage-'))
+    try {
+      const env = { APPIMAGE: '/home/user/My Apps/Jaz 100%.AppImage', XDG_DATA_HOME: join(home, 'data') }
+      const name = installAppImageProtocol(env.APPIMAGE, home, env)
+      const entry = readFileSync(join(env.XDG_DATA_HOME, 'applications', name), 'utf8')
+      expect(entry).toContain('MimeType=x-scheme-handler/jaz;')
+      expect(entry).toContain('Exec="/home/user/My Apps/Jaz 100%%.AppImage" %U')
+      const host = launchHost(home, { executable: '/tmp/.mount_Jaz/jaz-desktop', args: [] })
+      const { launcherPath } = createLauncher(spec(), host, 'linux', home, env)
+      expect(readFileSync(launcherPath, 'utf8')).toContain(`Exec="/home/user/My Apps/Jaz 100%%.AppImage" "--jaz-app=${APP_ID}"`)
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

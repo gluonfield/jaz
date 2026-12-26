@@ -35,10 +35,30 @@ git push origin v0.0.11
 gh run watch "$(gh run list --workflow=release-desktop.yml -L1 --json databaseId -q '.[0].databaseId')"
 ```
 
-The workflow uploads macOS `*.dmg`, macOS/Windows `*.zip`, Windows `*.exe`,
-`latest-mac.yml`, `latest.yml`, Linux/macOS `jaz-backend-<os>-<arch>.tar.gz`
-backend assets, and matching `.sha256` files to the draft release. Retry failed
-jobs with `gh run rerun <run-id> --failed`; uploads replace their earlier assets.
+Before creating a draft, CI verifies all seven managed ACP adapters on all six
+targets. After an adapter release, pin its published archives in
+[`acp-adapter-assets.json`](../.github/acp-adapter-assets.json), run
+`node .github/scripts/create-acp-adapters-manifest.mjs` and commit both files.
+
+Each desktop build runs on its target architecture. The workflow uploads
+blockmaps alongside Mac DMGs and ZIPs and Windows installers. AppImages
+contain their own blockmaps.
+
+| Desktop | x64 and arm64 artifacts | Updater metadata |
+| --- | --- | --- |
+| macOS | Developer ID signed and notarized app in DMG and ZIP. Only arm64 uses the optional Hybrid Electron build. | Merged `latest-mac.yml` |
+| Windows | Architecture-specific NSIS installer and ZIP | Merged `latest.yml` |
+| Linux | AppImage and DEB with `jaz://` handlers | `latest-linux.yml` and `latest-linux-arm64.yml` |
+
+Set both `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets to sign Windows
+builds. CI verifies the installer, app and backend signatures. Set the repository
+variable `JAZ_REQUIRE_WINDOWS_SIGNING=true` to block unsigned releases.
+A missing secret in a configured pair fails the build. With both secrets
+absent and signing optional, CI warns and builds unsigned.
+
+The draft also includes Linux/macOS `jaz-backend-<os>-<arch>.tar.gz` and
+matching `.sha256` files. Retry failed jobs with `gh run rerun <run-id> --failed`.
+Uploads replace their earlier assets.
 Never publish the draft manually before its builds finish.
 
 Standalone backend release assets are built with version metadata. After

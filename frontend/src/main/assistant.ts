@@ -1,7 +1,8 @@
 import { setPowerActivity, setVoiceActivity } from '@main/powerActivity'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type Display, type IpcMainEvent } from 'electron'
+import { cursorDisplay } from '@main/cursorDisplay'
 import {
   ASSISTANT_CHANNEL,
   parseAssistantAction,
@@ -42,7 +43,7 @@ function isQuickDictatePublishState(value: unknown): value is QuickDictatePublis
 }
 
 async function resolvePlacement(): Promise<Placement> {
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const display = cursorDisplay()
   if (process.platform !== 'darwin') {
     return { display, notch: null }
   }
