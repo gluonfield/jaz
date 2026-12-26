@@ -137,15 +137,13 @@ func TestNormalizeAgentDefaultsAllowsCodexUltra(t *testing.T) {
 }
 
 func TestNormalizeAgentDefaultsRejectsModelSpecificUnsupportedReasoning(t *testing.T) {
-	input := testAgentDefaultsSeed()
-	claude := input.ACP["claude"]
-	claude.Model = "sonnet"
-	claude.ReasoningEffort = "xhigh"
-	input.ACP["claude"] = claude
+	catalog := acp.AgentCatalog{acp.AgentClaude: acp.BuiltinAgents()[acp.AgentClaude]}
+	input := AgentDefaults{ACP: map[string]ACPAgentDefaults{
+		acp.AgentClaude: {Model: "sonnet", ReasoningEffort: "xhigh"},
+	}}
+	service := warmSettingsModelCatalog(t, `{"data":[{"id":"anthropic/claude-sonnet-5.6","reasoning":{"supported_efforts":["max","high","medium","low"]}}]}`)
 
-	service := warmSettingsModelCatalog(t, `{"data":[{"id":"anthropic/claude-sonnet-5.5","reasoning":{"supported_efforts":["max","high","medium","low"]}}]}`)
-
-	_, err := NormalizeAgentDefaults(input, acp.BuiltinAgents(), acp.ModelCapabilities{Catalog: service})
+	_, err := NormalizeAgentDefaults(input, catalog, acp.ModelCapabilities{Catalog: service})
 	if err == nil || !strings.Contains(err.Error(), `reasoning effort "xhigh" is not supported for claude model "sonnet"`) {
 		t.Fatalf("err = %v", err)
 	}
