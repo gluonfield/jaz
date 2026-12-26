@@ -8,7 +8,7 @@ import { SidePanelCard } from '@/components/session/SidePanelDrawer'
 import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
 import { appDetailQuery, appsQuery, type JazApp } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
-import { sessionFileQuery } from '@/lib/api/sessions'
+import { sessionFileKey, sessionFileQuery } from '@/lib/api/sessions'
 import type { Session } from '@/lib/api/types'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
@@ -24,6 +24,8 @@ const code = '/work/src/main.go'
 const plan = '/work/docs/Plan.md'
 const notes = '/work/notes.txt'
 const model = '/work/bracket.step'
+const preview = 'docs/preview.html'
+let html = ''
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
 client.setQueryData(sessionFileQuery(session.id, code).queryKey, { path: code, content: 'package main\n\nfunc main() {}\n', size: 30 })
 client.setQueryData(sessionFileQuery(session.id, plan).queryKey, { path: plan, content: '# Launch plan\n\nShip on Friday.\n', size: 31, version: 'v1' })
@@ -49,6 +51,7 @@ const requests: { method: string; path: string; body: string }[] = []
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href)
   requests.push({ method: init?.method ?? 'GET', path: url.pathname, body: typeof init?.body === 'string' ? init.body : '' })
+  if (url.pathname.endsWith('/file') && url.searchParams.get('path') === preview && url.searchParams.get('raw') === '1') return new Response(html, { headers: { ETag: `"${html.length}"` } })
   if (url.pathname === `/v1/apps/${artifact.id}/ticket`) return Response.json({ app_id: artifact.id, ticket: 'ticket', entry_path: artifact.entry_path })
   if (url.pathname === `/app-content/${artifact.id}/${artifact.entry_path}`) return new Response('<input aria-label="Seats">')
   return new Response('{}', { status: 500 })
@@ -247,10 +250,10 @@ const models = async () => {
 
 const htmlPage = async () => {
   await until(() => panel)
-  const path = 'docs/preview.html'
-  const source = `<!doctype html><!--${'x'.repeat(3 * 1024 * 1024)}--><script type="module">
+  html = `\ufeff<!--${'x'.repeat(3 * 1024 * 1024)}--><!doctype html><script type="module">
     addEventListener('securitypolicyviolation', event => {
       parent.postMessage({
+        inHead: Boolean(document.head.querySelector('script[type=module]')),
         blocked: event.effectiveDirective, opaqueURL: location.href.startsWith('blob:null/'),
         referrer: document.referrer, bridge: typeof openLink, assets: typeof window.jaz?.resolveAsset
       }, '*')
@@ -259,27 +262,30 @@ const htmlPage = async () => {
     base.href = 'https://example.invalid/'
     document.head.append(base)
   </script>`
-  const fetch = window.fetch
-  window.fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), location.href)
-    if (url.pathname.endsWith('/file') && url.searchParams.get('path') === path) {
-      if (url.searchParams.get('raw') === '1') return new Response(source)
-      return Response.json({ path, size: source.length, truncated: true, content: source.slice(0, 1024 * 1024) })
-    }
-    return fetch(input, init)
-  }
   let loaded
+  let replaced = false
+  const frame = () => body(`file:${preview}`)?.querySelector('iframe')
   window.addEventListener('message', (event) => {
-    if (event.data?.blocked && event.source === body(`file:${path}`)?.querySelector('iframe')?.contentWindow) loaded = event.data
+    if (event.source !== frame()?.contentWindow) return
+    if (event.data?.blocked) loaded = event.data
+    if (event.data === 'updated') replaced = true
   })
-  panel!.openFile(path)
+  panel!.openFile(preview)
   await until(() => loaded)
-  const frame = body(`file:${path}`).querySelector('iframe')!
-  await openMenu(path)
+  const first = frame()!
+  const isolated = first.contentDocument === null
+  const refresh = () => client.invalidateQueries({ queryKey: sessionFileKey(session.id, preview) })
+  await refresh()
+  await openMenu(preview)
   await choose('Save as artifact')
   await until(() => writes().length)
   const saved = JSON.parse(writes()[0].body)
-  return { loaded, isolated: frame.contentDocument === null, sandbox: frame.sandbox.value, saved: saved.html === source && saved.source_key === '/work/docs/preview.html' }
+  const original = saved.html === html.trimStart() && saved.source_key === '/work/docs/preview.html'
+  const retained = frame() === first
+  html = `<script>parent.postMessage('updated', '*')</script>`
+  await refresh()
+  await until(() => replaced)
+  return { loaded, retained, isolated, sandbox: first.sandbox.value, saved: original, replaced: frame() !== first }
 }
 
 // Opens a source file and an editable document, reading what each shows around

@@ -23,8 +23,7 @@ import {
   isAppBridgeRequest,
   type AppBridgeAPI,
 } from '@/lib/appBridge'
-import { isFullHTMLDocument } from '@/lib/artifactDocument'
-import { artifactErrorForDisplay, createHeightThrottle, isWebLink } from '@/lib/artifacts'
+import { artifactErrorForDisplay, createHeightThrottle, isFullHTMLDocument, isWebLink } from '@/lib/artifacts'
 import { clientRuntime, openExternal } from '@/lib/clientRuntime'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import type { DesktopAppPermission } from '@shared/desktopApps'

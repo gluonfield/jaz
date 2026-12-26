@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText, LoaderCircle } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import type { AppSource } from '@/components/apps/SaveAsApp'
-import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
+import { SandboxedFrame } from '@/components/artifacts/SandboxedFrame'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
 import { DocumentEditor, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { ApiError } from '@/lib/api/client'
-import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery } from '@/lib/api/sessions'
-import type { HTMLFile } from '@/lib/artifacts'
+import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery, sessionHTMLFileQuery } from '@/lib/api/sessions'
+import { buildHTMLFileDocument } from '@/lib/artifactDocument'
+import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
@@ -80,10 +81,10 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   } else if (format === 'cad' && modelViewer) {
     reader = <ModelFileView load={loadBytes} path={filePath} />
   }
-  const scrollsInternally = Boolean(reader) || spreadsheet || format === 'html'
+  const scrollsInternally = Boolean(reader) || spreadsheet
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   const follows = (markdown || spreadsheet) && working && !inputId
-  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !image, refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !image && format !== 'html', refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState('')
@@ -99,22 +100,19 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     onOpenFile(next)
   }
 
+  if (format === 'html') {
+    return <HTMLFileView {...source} fileRoot={fileRoot} visible={visible} onOpenFile={onOpenFile} />
+  }
   if (markdown && file.data && isEditableDocument(file.data)) {
     return <DocumentEditor key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
-  const html = file.data?.html
-  const path = html && !runId && fileRoot && !isAbsoluteFilePath(filePath)
-    ? normalizeFilePath(`${fileRoot}/${filePath}`)
-    : file.data?.path ?? filePath
-  const sourceKey = inputId ? `upload:${inputId}` : path
-  let app: AppSource | undefined
-  if (markdown && content?.trim()) {
-    app = { sourceKey, bundle: () => ({ title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }) }
-  } else if (html?.blob.size || (format === 'svg' && content?.trim())) {
-    const title = filePath.split(/[\\/]/).at(-1) || 'Artifact'
-    app = { sourceKey, bundle: () => ({ title, kind: 'artifact', entry: `index.${format}`, html: html?.blob ?? content }) }
-  }
+  const app: AppSource | undefined = (markdown || format === 'svg') && file.data && content?.trim() ? {
+    sourceKey: inputId ? `upload:${inputId}` : file.data.path,
+    bundle: () => markdown
+      ? { title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }
+      : { title: filePath.split(/[\\/]/).at(-1) || 'Artifact', kind: 'artifact', entry: 'index.svg', html: content },
+  } : undefined
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -178,8 +176,6 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           )
         ) : file.data.binary ? (
           <p className="px-3 py-4 text-[12px] text-ink-3">Binary file — no text preview.</p>
-        ) : html ? (
-          <HTMLFileView key={readerKey + (file.data.version ?? file.dataUpdatedAt)} path={path} file={html} onOpenFile={onOpenFile} />
         ) : (
           <FilePreview
             sessionId={sessionId}
@@ -225,16 +221,37 @@ function FilePreview({
   return <div ref={setRoot}><FileTextView path={path} content={content} /></div>
 }
 
-// A local page runs in the artifact sandbox, filling the reader, and its
-// links to workspace files open beside it.
-function HTMLFileView({ path, file, onOpenFile }: { path: string; file: HTMLFile; onOpenFile: (file: FileReference) => void }) {
-  const input = useMemo(() => ({ title: path.split(/[\\/]/).at(-1) ?? path, file }), [path, file])
-  const openLink = useCallback((href: string) => {
-    const file = resolvePageLink(href, path)
-    if (file) onOpenFile(file)
-    return Boolean(file)
-  }, [path, onOpenFile])
-  return <ArtifactFrame input={input} fill onOpenLink={openLink} />
+function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFile }: {
+  sessionId: string
+  cloudRunId?: string
+  file: FileReference
+  fileRoot?: string
+  visible: boolean
+  onOpenFile: (file: FileReference) => void
+}) {
+  const { data, error, isPending } = useQuery({ ...sessionHTMLFileQuery(sessionId, file, cloudRunId), enabled: visible })
+  const theme = useArtifactThemeCSS()
+  const doc = useMemo(() => data && buildHTMLFileDocument(data, theme), [data, theme])
+  const path = !cloudRunId && fileRoot && !isAbsoluteFilePath(file.path)
+    ? normalizeFilePath(`${fileRoot}/${file.path}`)
+    : data?.path ?? file.path
+  const title = path.split(/[\\/]/).at(-1) || 'Artifact'
+  const app: AppSource | undefined = data?.blob.size ? {
+    sourceKey: file.inputId ? `upload:${file.inputId}` : path,
+    bundle: () => ({ title, kind: 'artifact', entry: 'index.html', html: data.blob }),
+  } : undefined
+  const openLink = (href: string) => {
+    const target = resolvePageLink(href, path)
+    if (target) onOpenFile(target)
+    return Boolean(target)
+  }
+  return (
+    <div className="h-full min-h-0 overflow-hidden bg-bg">
+      <FileActions sessionId={sessionId} cloudRunId={cloudRunId} file={file} app={app} />
+      {doc ? <SandboxedFrame document={doc} title={title} className="block h-full w-full border-0" onOpenLink={openLink} />
+        : <p className="px-3 py-4 text-[12px] text-ink-3">{error?.message ?? (isPending ? 'Loading file…' : 'Binary file — no text preview.')}</p>}
+    </div>
+  )
 }
 
 function unsupportedFileReader(error: unknown, health?: HealthResponse): boolean {

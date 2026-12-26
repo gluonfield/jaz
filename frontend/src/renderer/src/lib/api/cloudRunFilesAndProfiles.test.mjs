@@ -539,13 +539,15 @@ test('an HTML attachment reads the full signed object instead of the text previe
     expect(new Headers(init.headers).has('Range')).toBe(false)
     return new Response(html, { headers: { 'Content-Type': 'application/octet-stream' } })
   })
-  const page = await api.readSessionFile('thread', { path, inputId: 'original' }, undefined, 'run')
+  const client = new QueryClient()
+  const page = await client.fetchQuery(api.sessionHTMLFileQuery('thread', { path, inputId: 'original' }, 'run'))
   expect(page.path).toBe('reports/page.HTM')
-  expect(page.content).toBeUndefined()
-  expect(await page.html.blob.slice(-10).text()).toBe('<p>End</p>')
+  expect(await page.blob.slice(-10).text()).toBe('<p>End</p>')
 
   replace('fetch', async () => new Response(html.slice(0, 256), { status: 206, headers: { 'Content-Range': `bytes 0-255/${html.size}` } }))
-  await expect(api.readSessionFile('thread', path, undefined, 'run')).rejects.toThrow('incomplete HTML')
+  await expect(client.fetchQuery(api.sessionHTMLFileQuery('thread', path, 'run'))).rejects.toThrow('incomplete HTML')
+  replace('fetch', async () => new Response('binary\0file'))
+  expect(await client.fetchQuery(api.sessionHTMLFileQuery('thread', path, 'run'))).toBeNull()
 })
 
 test('same-path Cloud attachments keep distinct bytes, grants, downloads and caches', async () => {

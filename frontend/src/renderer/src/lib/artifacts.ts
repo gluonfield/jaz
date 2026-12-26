@@ -1,6 +1,27 @@
 import type { ArtifactEvent } from './api/types'
 
-export type HTMLFile = { blob: Blob; prefix: string }
+export type HTMLFile = { blob: Blob; page: boolean }
+
+export async function readHTMLFile(blob: Blob): Promise<HTMLFile | null> {
+  const sample = blob.slice(0, 4096)
+  const prefix = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await sample.arrayBuffer())
+  if (prefix.includes('\0')) return null
+  const page = isFullHTMLDocument(prefix, sample.size < blob.size)
+  // After the host script a leading BOM would be body text and close the head.
+  return { blob: prefix.startsWith('\ufeff') ? blob.slice(3) : blob, page }
+}
+
+// A full document lays out its own page; a fragment is laid out by its host.
+export function isFullHTMLDocument(code: string, partial = false): boolean {
+  let source = code.trimStart()
+  while (source.startsWith('<!--')) {
+    const end = source.indexOf('-->')
+    if (end < 0) return partial
+    source = source.slice(end + 3).trimStart()
+  }
+  if (!source && partial) return true
+  return /^(?:<!doctype\s+html|<(?:html|head|body))(?=[\s/>])/i.test(source)
+}
 
 export interface ArtifactInput {
   title: string

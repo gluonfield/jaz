@@ -71,3 +71,10 @@ test('a preview does not cache a newer bundle under the requested digest', async
     fetch.mockRestore()
   }
 })
+
+test('saving an oversized page stops before decoding it for the artifact API', async () => {
+  const html = new Blob([new Uint8Array(11 << 20)])
+  const decode = spyOn(html, 'text')
+  await expect(saveApp({ title: 'Large', kind: 'artifact', entry: 'index.html', html })).rejects.toThrow('10 MiB')
+  expect(decode).not.toHaveBeenCalled()
+})

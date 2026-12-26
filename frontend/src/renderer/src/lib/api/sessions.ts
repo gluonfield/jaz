@@ -1,4 +1,4 @@
-import { documentFormat, type FileReference } from '@shared/fileReader'
+import type { FileReference } from '@shared/fileReader'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
@@ -9,7 +9,7 @@ import { ApiError, readAPIResponse } from '@/lib/api/response'
 import { queryOptions } from '@tanstack/react-query'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import { request } from '@/lib/api/client'
-import { sanitizeAssetOrigin, type HTMLFile, type ResolvedAsset } from '@/lib/artifacts'
+import { readHTMLFile, sanitizeAssetOrigin, type HTMLFile, type ResolvedAsset } from '@/lib/artifacts'
 import { backendTransportUrl } from '@/lib/clientRuntime'
 import type { MessageContextInput } from '@/lib/messageContext'
 import { telemetry } from '@/lib/telemetry'
@@ -511,39 +511,48 @@ export const sessionFileQuery = (id: string, file: FileTarget, cloudRunId?: stri
     queryKey: sessionFileKey(id, file, runId),
     queryFn: ({ signal }) => readSessionFile(id, file, signal, runId),
     staleTime: 15_000,
-    gcTime: documentFormat(fileTarget(file).path) === 'html' ? 0 : undefined,
   })
 }
 
-export async function readSessionFile(
+export function readSessionFile(
   id: string,
   file: FileTarget,
   signal?: AbortSignal,
   cloudRunId?: string,
-): Promise<SessionFileRead & { html?: HTMLFile }> {
+): Promise<SessionFileRead> {
   const { path, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(id, cloudRunId)
-  if (documentFormat(path) === 'html') {
-    const response = await sessionFileResponse(id, file, signal, runId)
-    if (response.status === 206) {
-      await response.body?.cancel()
-      throw new Error('The server returned an incomplete HTML page.')
-    }
-    const blob = await response.blob()
-    const prefix = await blob.slice(0, 4096).text()
-    const binary = prefix.includes('\0')
-    return {
-      path: runId ? normalizeCloudRunRelpath(path) : path,
-      size: blob.size,
-      binary,
-      html: binary ? undefined : { blob, prefix },
-      version: response.headers.get('ETag') ?? undefined,
-    }
-  }
   if (runId) {
     return readCloudRunFile(runId, path, signal, inputId)
   }
   return get<SessionFileRead>(`/v1/sessions/${id}/file?path=${encodeURIComponent(path)}`, { signal })
+}
+
+type SessionHTMLFile = HTMLFile & { path: string; etag: string | null }
+
+export function sessionHTMLFileQuery(id: string, file: FileTarget, cloudRunId?: string, version?: string) {
+  const runId = effectiveCloudRunId(id, cloudRunId)
+  const { path } = fileTarget(file)
+  return queryOptions({
+    queryKey: [...sessionFileKey(id, file, runId), 'html', version],
+    gcTime: 0,
+    staleTime: version ? Infinity : 15_000,
+    queryFn: async ({ signal, client, queryKey }): Promise<SessionHTMLFile | null> => {
+      const response = await sessionFileResponse(id, file, signal, runId)
+      if (response.status === 206) {
+        await response.body?.cancel()
+        throw new Error('The server returned an incomplete HTML page.')
+      }
+      const etag = response.headers.get('ETag')
+      const previous = client.getQueryData<SessionHTMLFile | null>(queryKey)
+      if (etag && etag === previous?.etag) {
+        await response.body?.cancel()
+        return previous
+      }
+      const html = await readHTMLFile(await response.blob())
+      return html && { ...html, path: runId ? normalizeCloudRunRelpath(path) : path, etag }
+    },
+  })
 }
 
 // Publishes the session's current branch to its remote (git push -u) and

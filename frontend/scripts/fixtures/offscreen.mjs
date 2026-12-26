@@ -63,5 +63,5 @@ export function offscreen(name, driver = name, stubs = {}, timeout = 15_000) {
     })
     const css = styles.output.find(({ fileName }) => fileName.endsWith('.css'))
     await writeFile(join(output, 'styles.css'), css.source)
-  }, { args: [join(fixtures, `${driver}-driver.mjs`)], timeout })
+  }, { args: driver ? [join(fixtures, `${driver}-driver.mjs`)] : [], timeout })
 }

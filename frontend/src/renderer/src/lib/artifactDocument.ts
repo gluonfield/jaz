@@ -3,7 +3,7 @@ import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?ra
 import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
 import tokensCSS from '../../../../../protocol/artifacthost/tokens.css?raw'
 import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
-import { sanitizeAssetOrigin, type AgentState, type ArtifactInput, type HTMLFile } from './artifacts'
+import { isFullHTMLDocument, sanitizeAssetOrigin, type AgentState, type ArtifactInput, type HTMLFile } from './artifacts'
 
 // The sandboxed document an artifact runs in: the shared host stylesheet and
 // bridge, the app's theme, the CSP, and each surface's own scripts.
@@ -390,9 +390,8 @@ export function buildArtifactDocument(input: ArtifactInput, theme: string, opts:
   return artifactHead(page, theme, opts) + input.code + (page ? '' : '</body></html>')
 }
 
-export function buildHTMLFileDocument(file: HTMLFile, theme: string, opts: HostOptions = {}): Blob {
-  const page = isFullHTMLDocument(file.prefix)
-  return new Blob([artifactHead(page, theme, opts), file.blob, page ? '' : '</body></html>'], { type: 'text/html;charset=utf-8' })
+export function buildHTMLFileDocument({ blob, page }: HTMLFile, theme: string, opts: HostOptions = {}): Blob {
+  return new Blob([artifactHead(page, theme, opts), blob, page ? '' : '</body></html>'], { type: 'text/html;charset=utf-8' })
 }
 
 function artifactHead(page: boolean, theme: string, opts: HostOptions) {
@@ -434,17 +433,6 @@ const { createRoot } = await import('react-dom/client');
 createRoot(document.getElementById('root')).render(React.createElement(module.exports.default ?? module.exports));
 `
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><style>${theme}${hostTokens}${widgetCSS}html,body,#root{height:100%}${canvasCSS}</style><script>${hostBridge}${canvasBridgeScript}${dataScript(data)}</script><script type="importmap">${JSON.stringify({ imports })}</script></head><body><div id="root"></div><script type="module">${main}</script></body></html>`
-}
-
-// A full document lays out its own page; a fragment is laid out by its host.
-export function isFullHTMLDocument(code: string): boolean {
-  let source = code.trimStart()
-  while (source.startsWith('<!--')) {
-    const end = source.indexOf('-->')
-    if (end < 0) return false
-    source = source.slice(end + 3).trimStart()
-  }
-  return /^(?:<!doctype\s+html|<(?:html|head|body))(?=[\s/>])/i.test(source)
 }
 
 // Start the head before any authored bytes. The HTML parser merges attributes
