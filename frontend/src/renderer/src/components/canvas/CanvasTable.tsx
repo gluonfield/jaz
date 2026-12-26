@@ -16,7 +16,6 @@ type Cell = [row: number, column: number]
 export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
   const { commit } = useCanvas()
   const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
-  const zoomStyle = useZoomStyle(selected)
   const rows = tableRows(data.item)
   const header = data.item.header !== false
   const size = lookOf(data.item).size
@@ -76,12 +75,17 @@ export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
         </div>
         <Flash id={id} />
       </div>
-      {selected ? (
-        <>
-          <button type="button" style={zoomStyle} className="canvas-table-add row nodrag" aria-label="Add row" onClick={() => change({ addRow: rows.length })}><Plus size={12} /></button>
-          <button type="button" style={zoomStyle} className="canvas-table-add column nodrag" aria-label="Add column" onClick={() => change({ addColumn: rows[0].length })}><Plus size={12} /></button>
-        </>
-      ) : null}
+      {selected ? <TableButtons rows={rows.length} columns={rows[0].length} change={change} /> : null}
+    </>
+  )
+}
+
+function TableButtons({ rows, columns, change }: { rows: number; columns: number; change: (edit: TableEdit) => void }) {
+  const style = useZoomStyle()
+  return (
+    <>
+      <button type="button" style={style} className="canvas-table-add row nodrag" aria-label="Add row" onClick={() => change({ addRow: rows })}><Plus size={12} /></button>
+      <button type="button" style={style} className="canvas-table-add column nodrag" aria-label="Add column" onClick={() => change({ addColumn: columns })}><Plus size={12} /></button>
     </>
   )
 }

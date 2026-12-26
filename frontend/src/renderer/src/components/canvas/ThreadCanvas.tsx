@@ -19,14 +19,14 @@ import './canvas.css'
 import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPage, CanvasPatch } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
-import { SidebarLayout } from '@/lib/sidebar'
+import { SidebarLayout } from '@/components/sidebar/SidebarLayout'
 import { layerItems } from './arrange'
 import {
   bounds,
@@ -52,7 +52,7 @@ import {
   type BoardNode,
   type Rect,
 } from './board'
-import { CanvasContext, CanvasUIContext, CanvasUIStore, type CanvasBoard } from './canvasContext'
+import { CanvasContext, CanvasUIContext, CanvasUIStore, SingleSelection, type CanvasBoard } from './canvasContext'
 import { CanvasDock, type Tool } from './CanvasDock'
 import { ConnectorEdge } from './CanvasEdges'
 import { FileNode, GroupNode, LinkNode, TextNode } from './CanvasNodes'
@@ -91,7 +91,6 @@ interface Props {
 
 const nodeTypes = { text: TextNode, file: FileNode, link: LinkNode, group: GroupNode, table: TableNode, stroke: StrokeNode, timer: TimerNode }
 const edgeTypes = { connector: ConnectorEdge }
-const MapPanel = motion.create(Panel)
 const TOOL_KEYS: Record<string, Tool> = { V: 'select', H: 'hand', S: 'sticky', T: 'text', R: 'shape', B: 'table', X: 'connector', P: 'pen', K: 'sticker' }
 // Viewers that take the pointer for their own gestures, and how to use each. The
 // user focuses them first so dragging still moves the item.
@@ -207,7 +206,6 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
   const [initialViewport] = useState(() => viewports.get(pageId))
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const theme = useArtifactThemeCSS()
-  const sidebarLayout = useContext(SidebarLayout)
   const container = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const toast = useToast()
@@ -372,7 +370,10 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
     forwardWheel: true,
   }), [prompt])
 
-  const picked = nodes.filter((node) => node.selected)
+  // React Flow selects connecting edges along with the enclosed nodes.
+  // Only show connector controls when the selection contains no nodes.
+  const picked = selecting ? [] : nodes.filter((node) => node.selected)
+  const selection = selecting || picked.length ? picked : edges.filter((edge) => edge.selected)
   const focusedItem = nodes.find((node) => node.id === focused)?.data.item
   const viewerFor = useViewerFor()
   const kindOf = (item?: CanvasItem) => item?.type === 'link' ? 'link' : viewerFor(String(item?.file ?? ''))
@@ -411,8 +412,9 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
         }}
       />
       <MarkdownArtifactContext value={artifactScope}>
-        <CanvasContext.Provider value={board}>
-        <CanvasUIContext.Provider value={uiStore}>
+        <CanvasContext value={board}>
+        <CanvasUIContext value={uiStore}>
+        <SingleSelection value={selection.length === 1 ? selection[0].id : null}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -467,35 +469,15 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
           maxZoom={4}
           proOptions={{ hideAttribution: true }}
         >
-          {!selecting && picked.length > 1 ? <SelectionToolbar nodes={picked} /> : null}
+          {picked.length > 1 ? <SelectionToolbar nodes={picked} /> : null}
           <CommentBadges nodes={nodes} />
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="var(--canvas-dot)" bgColor="var(--color-bg)" />
-          <MapPanel {...sidebarLayout} position="bottom-right" className="canvas-map canvas-overlay">
-            <MiniMap
-              pannable
-              zoomable
-              ariaLabel="Canvas overview"
-              nodeColor={(node) => (node.type === 'group' ? 'var(--canvas-map-section)' : 'var(--canvas-map-node)')}
-              nodeStrokeWidth={0}
-              maskColor="var(--canvas-map-mask)"
-              style={{ position: 'static', margin: 0, width: 200, height: 130, background: 'transparent' }}
-            />
-            <div className="canvas-zoom">
-              <button type="button" aria-label="Zoom out" onClick={camera.zoomOut}>
-                <Minus size={14} />
-              </button>
-              <button type="button" title="Fit everything" onClick={camera.fit}>
-                <ZoomLevel />
-              </button>
-              <button type="button" aria-label="Zoom in" onClick={camera.zoomIn}>
-                <Plus size={14} />
-              </button>
-            </div>
-          </MapPanel>
+          <CanvasMap camera={camera} />
         </ReactFlow>
         <ToolLayer tool={tool} shape={shape} onDone={() => setTool('select')} />
-        </CanvasUIContext.Provider>
-        </CanvasContext.Provider>
+        </SingleSelection>
+        </CanvasUIContext>
+        </CanvasContext>
       </MarkdownArtifactContext>
 
       <CanvasDock tool={tool} shape={shape} onTool={chooseTool} onShape={setShape} onUpload={() => picker.current?.click()} />
@@ -521,6 +503,36 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
     </div>
   )
 }
+
+const MapPanel = motion.create(Panel)
+
+const CanvasMap = memo(function CanvasMap({ camera }: Pick<ReturnType<typeof useAgentFollow>, 'camera'>) {
+  const sidebarLayout = useContext(SidebarLayout)
+  return (
+    <MapPanel {...sidebarLayout} position="bottom-right" className="canvas-map canvas-overlay">
+      <MiniMap
+        pannable
+        zoomable
+        ariaLabel="Canvas overview"
+        nodeColor={(node) => (node.type === 'group' ? 'var(--canvas-map-section)' : 'var(--canvas-map-node)')}
+        nodeStrokeWidth={0}
+        maskColor="var(--canvas-map-mask)"
+        style={{ position: 'static', margin: 0, width: 200, height: 130, background: 'transparent' }}
+      />
+      <div className="canvas-zoom">
+        <button type="button" aria-label="Zoom out" onClick={camera.zoomOut}>
+          <Minus size={14} />
+        </button>
+        <button type="button" title="Fit everything" onClick={camera.fit}>
+          <ZoomLevel />
+        </button>
+        <button type="button" aria-label="Zoom in" onClick={camera.zoomIn}>
+          <Plus size={14} />
+        </button>
+      </div>
+    </MapPanel>
+  )
+})
 
 function ZoomLevel() {
   const percent = useStore((state) => Math.round(state.transform[2] * 100))

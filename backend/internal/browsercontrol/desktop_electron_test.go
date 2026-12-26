@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
@@ -28,6 +29,10 @@ import (
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+type noLiveHydration struct{}
+
+func (noLiveHydration) HydrationJobs([]string) map[string]acp.HydrationView { return nil }
 
 func TestDesktopElectron(t *testing.T) {
 	if os.Getenv("JAZ_BROWSER_SMOKE_SUITE") == "bots-live" {

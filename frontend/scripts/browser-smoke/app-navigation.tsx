@@ -321,18 +321,27 @@ export async function exerciseAppNavigation() {
       }
     }
     const main = element.querySelector('main')!
+    const rail = element.querySelector('nav[aria-label="Sections"]')!
+    const left = () => main.getBoundingClientRect().left
+    const start = left()
+    const end = rail.getBoundingClientRect().right
     const widths = new Set([main.offsetWidth])
+    let moved = false
     const observer = new ResizeObserver(() => widths.add(main.offsetWidth))
     observer.observe(main)
     try {
       await click(toggle()!)
-      await until(() => sidebarWidth() === 0 && settled() && widths.size > 1)
+      await until(() => {
+        const x = left()
+        if (x < start - 1 && x > end + 1) moved = true
+        return Math.abs(x - end) < 1 && sidebarWidth() === 0 && settled() && widths.size > 1
+      })
+      if (!moved && !matchMedia('(prefers-reduced-motion: reduce)').matches) throw new Error('The thread jumped when the sidebar closed')
       if (widths.size !== 2) throw new Error('Sidebar relaid out the thread at intermediate widths: ' + [...widths])
     } finally {
       observer.disconnect()
     }
     const workspace = () => element.querySelector<HTMLButtonElement>('button[aria-label="Workspace: Local"]')!
-    const rail = element.querySelector('nav[aria-label="Sections"]')!
     if (workspace().textContent || workspace().getBoundingClientRect().width === 0 || rail.getBoundingClientRect().width > 60) {
       throw new Error('The collapsed rail did not retain just the workspace mark')
     }

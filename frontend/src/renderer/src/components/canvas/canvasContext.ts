@@ -82,13 +82,11 @@ export function useCanvasUI<T>(select: (state: CanvasUIState) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()))
 }
 
-export function useSingleSelection(id: string): boolean {
-  return useStore((state) => !state.userSelectionActive && !!state.nodeLookup.get(id)?.selected && !state.nodes.some((node) => node.selected && node.id !== id))
-}
+export const SingleSelection = createContext<string | null>(null)
 
 // Only screen-sized controls need zoom. Inheriting it from the board would
 // invalidate every card's styles on every pinch frame.
-export function useZoomStyle(active = true): CSSProperties {
-  const zoom = useStore((state) => active ? state.transform[2] : 1)
-  return { '--canvas-zoom': zoom } as CSSProperties
+export function useZoomStyle(): CSSProperties & { '--canvas-zoom': number } {
+  const zoom = useStore((state) => state.transform[2])
+  return { '--canvas-zoom': zoom }
 }

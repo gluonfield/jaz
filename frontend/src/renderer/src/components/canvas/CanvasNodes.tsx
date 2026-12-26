@@ -1,10 +1,10 @@
 import { Handle, NodeResizeControl, NodeResizer, Position, type NodeProps } from '@xyflow/react'
 import { Ungroup } from 'lucide-react'
-import { memo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { memo, use, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { extension, flows, itemLabel, rounded, viewerFor, type BoardNode, type Side } from './board'
-import { useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
+import { SingleSelection, useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
 import { CSS_SHAPES, ShapeOutline } from './CanvasShapes'
 import { RichEditor, SourceEditor, type TextEditorHandle } from './CanvasTextEditors'
 import { TextToolbar } from './CanvasTextToolbar'
@@ -30,7 +30,6 @@ export function Handles({ children }: { children?: (side: Side) => ReactNode }) 
 
 export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { item: CanvasItem; selected: boolean; minWidth?: number; minHeight?: number }) {
   const { commit } = useCanvas()
-  const zoomStyle = useZoomStyle(selected && !flows(item))
   if (!selected || item.locked === true) return null
   // Text, tables and documents are as tall as their content, so only their width is
   // set by hand, which also lifts the height limit their author gave them.
@@ -46,6 +45,12 @@ export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { it
       />
     ))
   }
+  return <BoxResizer id={item.id} minWidth={minWidth} minHeight={minHeight} />
+}
+
+function BoxResizer({ id, minWidth, minHeight }: { id: string; minWidth: number; minHeight: number }) {
+  const { commit } = useCanvas()
+  const zoomStyle = useZoomStyle()
   return (
     <NodeResizer
       minWidth={minWidth}
@@ -53,7 +58,7 @@ export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { it
       handleClassName="canvas-resize-handle"
       lineClassName="canvas-resize-line"
       lineStyle={zoomStyle}
-      onResizeEnd={(_, params) => commit({ nodes: [{ id: item.id, ...rounded(params) }] })}
+      onResizeEnd={(_, params) => commit({ nodes: [{ id, ...rounded(params) }] })}
     />
   )
 }
@@ -165,6 +170,7 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
     isConnectSource ? 'canvas-connect-source' : '',
   ].filter(Boolean).join(' ')
   const style = { '--canvas-fill': look.fill?.custom, '--canvas-ink': inkColor(look.ink) } as CSSProperties
+  const showDots = selected && look.kind !== 'text' && data.item.locked !== true && use(SingleSelection) === id
   const rich = isEditing ? parseRich(text) : null
   const body = !isEditing
     ? <FittedMarkdown text={text} />
@@ -175,7 +181,7 @@ export function TextNode({ id, data, selected }: NodeProps<BoardNode>) {
     <>
       <Resizer item={data.item} selected={selected && !isEditing} minWidth={look.kind === 'note' ? 120 : 40} minHeight={look.kind === 'note' ? 100 : 40} />
       {selected ? <TextToolbar item={data.item} onFormat={format} /> : null}
-      <Handles>{selected && look.kind !== 'text' && data.item.locked !== true ? (side) => <NextDot id={id} side={side} /> : undefined}</Handles>
+      <Handles>{showDots ? (side) => <NextDot id={id} side={side} /> : undefined}</Handles>
       <div className={classes} style={style} onClick={tick} onDoubleClick={() => data.item.locked !== true && setEditing(id)}>
         {look.shape && !CSS_SHAPES.includes(look.shape) ? <ShapeOutline shape={look.shape} /> : null}
         {look.kind === 'block' ? <div className="canvas-block-body">{body}</div> : body}

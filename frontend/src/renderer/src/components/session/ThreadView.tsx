@@ -68,7 +68,7 @@ import type { AgentSessionState, SessionEvent, SessionOverview } from '@/lib/api
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
-import { SidebarLayout } from '@/lib/sidebar'
+import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { isPanelPresentation, type CanvasTarget } from '@/lib/sidePanelTabs'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
@@ -258,7 +258,6 @@ export function ThreadView({
   // On desktop the side panel floats as its own card beside the content card,
   // sizing itself against the row the two share.
   const panelSlot = useContext(SidePanelSlot)
-  const sidebarLayout = useContext(SidebarLayout)
   const floatPanel = !isMobile
   const { containerRef: panelContainerRef } = sidePanel
   useEffect(() => (floatPanel && panelSlot.row ? panelContainerRef(panelSlot.row) : undefined), [floatPanel, panelSlot.row, panelContainerRef])
@@ -617,8 +616,7 @@ export function ThreadView({
               onScroll={onThreadScroll}
               onClickCapture={onThreadClickCapture}
             >
-              <motion.div
-                {...sidebarLayout}
+              <SidebarAnchor
                 ref={threadFind.rootRef}
                 className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
                 style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
@@ -683,7 +681,7 @@ export function ThreadView({
                     {errorNotice}
                   </>
                 )}
-              </motion.div>
+              </SidebarAnchor>
             </div>
             {chat || canvas ? null : (
               <ThreadOutline

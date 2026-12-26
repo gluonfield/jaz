@@ -1,10 +1,10 @@
 import { NodeToolbar, useReactFlow } from '@xyflow/react'
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, BringToFront, ClipboardPaste, Copy, Ellipsis, Group, Lock, LockOpen, Paintbrush, SendToBack, Trash2, type LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { ALIGNMENTS, alignItems, layerItems, styleOf, type Alignment } from './arrange'
 import { rectOfNode, sectionAround, type BoardEdge, type BoardNode } from './board'
-import { useCanvas, useSingleSelection } from './canvasContext'
+import { SingleSelection, useCanvas } from './canvasContext'
 import { Comments } from './CanvasComments'
 import { Menu, Menus, ToolButton, hold } from './CanvasMenu'
 
@@ -16,8 +16,7 @@ let style: { type: unknown; look: Partial<CanvasItem> } | null = null
 // The controls of a selected item, floating above it at screen size. A locked
 // item offers only its lock and its comments.
 export function ItemToolbar({ label, item, offset = 16, children }: { label: string; item: CanvasItem; offset?: number; children?: ReactNode }) {
-  const alone = useSingleSelection(item.id)
-  if (!alone) return null
+  if (use(SingleSelection) !== item.id) return null
   return (
     <NodeToolbar className="canvas-toolbar nodrag nopan nowheel" offset={offset} role="toolbar" aria-label={label} onMouseDown={hold}>
       <Menus>

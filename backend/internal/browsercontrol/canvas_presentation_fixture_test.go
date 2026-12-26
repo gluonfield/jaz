@@ -40,13 +40,12 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 	tools.AddGuideTo(server)
 	tools.AddCanvasTo(server)
 	mux.Handle("/mcp/canvas", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
-	shell := (&serverapi.Server{Store: store, Events: bus}).Handler()
-	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveHydration{}))
-	mux.HandleFunc("GET /v1/threads/canvas-agent/messages", func(w http.ResponseWriter, r *http.Request) {
-		r.SetPathValue("id", thread.ID)
-		messages.ServeHTTP(w, r)
-	})
+	shell := (&serverapi.Server{Store: store, Events: bus, Routes: serverapi.Routes{
+		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
+	}}).Handler()
+	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
+	mux.Handle("GET /v1/threads/canvas-agent/messages", shell)
 	mux.Handle("PUT /v1/threads/canvas-agent/user-state", shell)
 	mux.HandleFunc("GET /v1/sessions/canvas-agent/overview", func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"agent_events": []any{}})

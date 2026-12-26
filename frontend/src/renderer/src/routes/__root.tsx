@@ -24,11 +24,12 @@ import { NavRail, railTab } from '@/components/sidebar/NavRail'
 import { BotsPanel } from '@/components/bots/BotsPanel'
 import { ChatPanel } from '@/components/sidebar/ChatPanel'
 import { Sidebar } from '@/components/sidebar/Sidebar'
+import { SidebarAnchor, SidebarLayout } from '@/components/sidebar/SidebarLayout'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
 import { clientRuntime, isMacDesktop } from '@/lib/clientRuntime'
-import { SidebarLayout, SidebarVisibility } from '@/lib/sidebar'
+import { SidebarVisibility } from '@/lib/sidebar'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { GlobalVoice } from '@/components/session/FloatingVoice'
@@ -103,6 +104,7 @@ function BoardRoot() {
   )
 }
 
+const INSTANT = { duration: 0 }
 const SIDEBAR_SLIDE = { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
 const SIDEBAR_DEFAULT_WIDTH = 257
 const SIDEBAR_MIN_WIDTH = 200
@@ -290,16 +292,16 @@ function RootLayout() {
   })
 
   const reducedMotion = useReducedMotion()
-  const slide = resizing || reducedMotion ? { duration: 0 } : SIDEBAR_SLIDE
-  // Set the column width once. Project the card between its two rectangles,
-  // keeping text and controls at their actual size throughout the slide.
-  const animateSidebar = !isMobile && hasPanel && !resizing && !reducedMotion
-  const main = useRef<HTMLElement>(null)
+  const slide = resizing || reducedMotion ? INSTANT : SIDEBAR_SLIDE
+  // Motion registers layout tracking at mount, even when the first route has no
+  // sidebar. Keep it mounted and only project changes to the column toggle.
+  const transition = !isMobile && hasPanel ? slide : INSTANT
   const position = useMemo(() => ({
-    layout: animateSidebar && 'position',
+    layout: 'position',
     layoutDependency: columnOpen,
-    transition: SIDEBAR_SLIDE,
-  } as const), [animateSidebar, columnOpen])
+    transition,
+  } as const), [columnOpen, transition])
+  const main = useRef<HTMLElement>(null)
   // On desktop there's no titlebar strip: the window buttons sit above the
   // thread list and hide while the list is collapsed, so they never jump.
   useEffect(() => {
@@ -325,9 +327,9 @@ function RootLayout() {
       <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5">
         <TitlebarSlotOutlet />
       </div>
-      <motion.div {...position} id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5">
+      <SidebarAnchor id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5">
         <TitlebarActionsOutlet />
-      </motion.div>
+      </SidebarAnchor>
     </>
   )
 
@@ -406,36 +408,34 @@ function RootLayout() {
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
               <motion.div
-                layout={animateSidebar}
-                layoutDependency={columnOpen}
-                transition={slide}
+                {...position}
+                layout
                 className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
               >
-                {!isMobile && (
-                  <motion.div
+                <SidebarLayout value={position}>
+                  {!isMobile && (
+                    <SidebarAnchor
+                      // Settings sits below the row, so nothing should show through it there.
+                      className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
+                    >
+                      {navigation}
+                      {titleRow}
+                    </SidebarAnchor>
+                  )}
+                  <motion.main
                     {...position}
-                    // Settings sits below the row, so nothing should show through it there.
-                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
+                    ref={main}
+                    onLayoutAnimationStart={() => main.current?.toggleAttribute('data-sliding', transition.duration > 0)}
+                    onLayoutAnimationComplete={() => main.current?.removeAttribute('data-sliding')}
+                    className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"
                   >
-                    {navigation}
-                    {titleRow}
-                  </motion.div>
-                )}
-                <motion.main
-                  {...position}
-                  ref={main}
-                  onLayoutAnimationStart={() => main.current?.setAttribute('data-sliding', '')}
-                  onLayoutAnimationComplete={() => main.current?.removeAttribute('data-sliding')}
-                  className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"
-                >
-                  <SidebarVisibility value={setSidebarOpen}>
-                    <SidebarLayout value={position}>
+                    <SidebarVisibility value={setSidebarOpen}>
                       <SidePanelSlot value={sidePanelSlot}>
                         <Outlet />
                       </SidePanelSlot>
-                    </SidebarLayout>
-                  </SidebarVisibility>
-                </motion.main>
+                    </SidebarVisibility>
+                  </motion.main>
+                </SidebarLayout>
 
                 <MCPApps />
 

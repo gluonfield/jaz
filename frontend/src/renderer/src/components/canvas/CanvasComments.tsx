@@ -18,15 +18,19 @@ export function commentsOf(item: CanvasItem): Comment[] {
 
 // How many comments each item carries, at its top right corner.
 export function CommentBadges({ nodes }: { nodes: BoardNode[] }) {
-  const zoomStyle = useZoomStyle(nodes.some((node) => Array.isArray(node.data.item.comments)))
   return (
     <ViewportPortal>
       {nodes.map((node) => {
         const count = commentsOf(node.data.item).length
-        return count ? <div key={node.id} className="canvas-comment-badge" title="Comments" style={{ ...zoomStyle, left: node.position.x + rectOfNode(node).width, top: node.position.y }}>{count}</div> : null
+        return count ? <CommentBadge key={node.id} node={node} count={count} /> : null
       })}
     </ViewportPortal>
   )
+}
+
+function CommentBadge({ node, count }: { node: BoardNode; count: number }) {
+  const style = useZoomStyle()
+  return <div className="canvas-comment-badge" title="Comments" style={{ ...style, left: node.position.x + rectOfNode(node).width, top: node.position.y }}>{count}</div>
 }
 
 // Notes pinned to an item, between the user and the agent.

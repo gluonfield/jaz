@@ -1,8 +1,8 @@
-import { BaseEdge, EdgeLabelRenderer, ViewportPortal, getBezierPath, getSmoothStepPath, getStraightPath, useReactFlow, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, ViewportPortal, getBezierPath, getSmoothStepPath, getStraightPath, useReactFlow, type EdgeProps } from '@xyflow/react'
 import { ArrowLeft, ArrowRight, Circle, CornerDownRight, Minus, Spline, Trash2, type LucideIcon } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { use, type CSSProperties } from 'react'
 import type { BoardEdge } from './board'
-import { useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
+import { SingleSelection, useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
 import { LabelInput } from './CanvasNodes'
 import { Menu, Menus, Swatches, ToolButton, hold, swatch } from './CanvasMenu'
 import { DASHES, ENDS, INKS, ROUTES, after, inkColor, type EdgeLook } from './format'
@@ -45,7 +45,7 @@ export function ConnectorEdge({ id, sourceX, sourceY, targetX, targetY, sourcePo
           </div>
         ) : null}
       </EdgeLabelRenderer>
-      {selected ? <ViewportPortal><EdgeToolbar id={id} look={look} x={labelX} y={labelY} /></ViewportPortal> : null}
+      {selected && use(SingleSelection) === id ? <ViewportPortal><EdgeToolbar id={id} look={look} x={labelX} y={labelY} /></ViewportPortal> : null}
     </>
   )
 }
@@ -54,9 +54,7 @@ export function ConnectorEdge({ id, sourceX, sourceY, targetX, targetY, sourcePo
 function EdgeToolbar({ id, look, x, y }: { id: string; look: EdgeLook; x: number; y: number }) {
   const { commit } = useCanvas()
   const flow = useReactFlow()
-  const alone = useStore((state) => !state.userSelectionActive && !state.nodes.some((node) => node.selected) && !state.edges.some((edge) => edge.id !== id && edge.selected))
-  const zoomStyle = useZoomStyle(alone)
-  if (!alone) return null
+  const zoomStyle = useZoomStyle()
   const set = (fields: Record<string, string | null>) => commit({ edges: [{ id, ...fields }] })
   const RouteIcon = ROUTE_ICONS[look.route]
   return (

@@ -310,9 +310,11 @@ export async function exerciseCanvasFormat(): Promise<void> {
       await window.smoke.pointer('mouseDown', corners[0], corners[1])
       await window.smoke.pointer('mouseMove', Math.round((corners[0] + corners[2]) / 2), Math.round((corners[1] + corners[3]) / 2))
       await window.smoke.pointer('mouseMove', corners[2], corners[3])
-      if (many() || element.querySelector('.canvas-edge-toolbar')) throw new Error('Selection controls covered the box while dragging')
+      const bothSelected = () => node('start').classList.contains('selected') && node('ship').classList.contains('selected')
+      await until(bothSelected, 'The selection box did not pick both items during the drag')
+      if (element.querySelector('.canvas-toolbar')) throw new Error('Selection controls covered the box while dragging')
       await window.smoke.pointer('mouseUp', corners[2], corners[3])
-      await until(() => node('start').classList.contains('selected') && node('ship').classList.contains('selected') && Boolean(many()), 'Two selected items did not show the selection controls')
+      await until(() => bothSelected() && Boolean(many()), 'Two selected items did not show the selection controls')
       if (element.querySelector('.canvas-edge-toolbar')) throw new Error('The group selection also opened connector controls')
     }
     await lasso()

@@ -11,17 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/acp"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
-
-type noLiveHydration struct{}
-
-func (noLiveHydration) HydrationJobs([]string) map[string]acp.HydrationView { return nil }
 
 func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store) {
 	t.Helper()

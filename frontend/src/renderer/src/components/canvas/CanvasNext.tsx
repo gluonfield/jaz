@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { styleOf } from './arrange'
 import { OPPOSITE, newId, nextTo, rectOfNode, rounded, type BoardEdge, type BoardNode, type Rect, type Side } from './board'
-import { useCanvas, useSingleSelection, useZoomStyle } from './canvasContext'
+import { useCanvas, useZoomStyle } from './canvasContext'
 import { Ghost } from './CanvasShapes'
 import { lookOf } from './format'
 
@@ -13,10 +13,8 @@ import { lookOf } from './format'
 export function NextDot({ id, side }: { id: string; side: Side }) {
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const { add } = useCanvas()
-  const alone = useSingleSelection(id)
   const [ghost, setGhost] = useState<Rect | null>(null)
-  const zoomStyle = useZoomStyle(alone)
-  if (!alone) return null
+  const zoomStyle = useZoomStyle()
   const node = flow.getNode(id)!
   const from = rectOfNode(node)
   const { shape } = lookOf(node.data.item)

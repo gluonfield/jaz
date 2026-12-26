@@ -107,7 +107,7 @@ const wheelBridgeScript = `
 })();
 `
 
-const canvasBridgeScript = `
+const canvasMediaScript = `
 (() => {
   const suspended = new WeakSet()
   const visibility = new IntersectionObserver((entries) => {
@@ -123,12 +123,19 @@ const canvasBridgeScript = `
   document.addEventListener('play', ({ target }) => {
     if (target instanceof HTMLVideoElement) visibility.observe(target)
   }, true)
+  document.addEventListener('pause', ({ target }) => {
+    if (target instanceof HTMLVideoElement && !suspended.has(target)) visibility.unobserve(target)
+  }, true)
   document.addEventListener('emptied', ({ target }) => {
     if (!(target instanceof HTMLVideoElement)) return
     suspended.delete(target)
     visibility.unobserve(target)
   }, true)
+})();
+`
 
+const canvasBridgeScript = `
+(() => {
   let mutationObserver = null
   const fit = () => {
     const body = document.body
@@ -213,7 +220,7 @@ const canvasBridgeScript = `
   window.addEventListener('resize', schedule)
   document.addEventListener('load', schedule, true)
 })();
-` + wheelBridgeScript
+` + wheelBridgeScript + canvasMediaScript
 
 type CanvasWheelPayload = Pick<WheelEvent, 'clientX' | 'clientY' | 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'shiftKey'>
 

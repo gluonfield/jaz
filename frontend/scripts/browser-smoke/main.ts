@@ -65,7 +65,7 @@ const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const enforceHidden = marketplace || wordDocuments || environmentPublish || googlePasskeys ||
-  ['markdown-documents', 'browser-visibility', 'browser-close'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
+  ['markdown-documents', 'browser-visibility', 'browser-close', 'canvas', 'app-navigation', 'layout', 'session-config'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
