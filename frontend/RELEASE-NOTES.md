@@ -1,7 +1,10 @@
-# v0.0.341
+# v0.0.342
 
 Changes since v0.0.340
 
+- Install Jaz on Intel Macs, Windows on Arm, and Linux on x64 or Arm64.
+- Choose Sonnet 5.6 alongside Opus 5.6 in the Claude model picker.
 - Send audio recordings to coding agents that support audio attachments.
 - Get official Jaz skills automatically on Desktop.
+- Click an image in Markdown or an attachment to see a larger preview.
 - Bug fixes and UI improvements.
