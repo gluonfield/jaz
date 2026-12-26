@@ -77,7 +77,7 @@ var (
 			modelWithoutProviderReasoning("opus[1m]", "Opus 5.6", "Recommended"),
 			openRouterBackedModel("fable[1m]", "Fable 5.2", "Most capable for the hardest tasks", "anthropic/claude-fable-5.2"),
 			openRouterBackedModel("claude-fable-5[1m]", "Fable 5", "Previous Fable model", "anthropic/claude-fable-5"),
-			openRouterBackedModel("sonnet", "Sonnet 5.5", "Efficient for routine tasks", "anthropic/claude-sonnet-5.5"),
+			openRouterBackedModel("sonnet", "Sonnet 5.6", "Efficient for routine tasks", "anthropic/claude-sonnet-5.6"),
 			openRouterBackedModel("haiku", "Haiku 5.5", "Fastest for quick answers", "anthropic/claude-haiku-5.5"),
 		},
 		"grok": {
