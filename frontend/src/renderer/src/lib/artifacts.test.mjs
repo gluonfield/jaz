@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hiddenElectron } from '../../../../scripts/fixtures/offscreen.mjs'
 import { buildArtifactCSP, buildArtifactDocument, forwardCanvasWheel } from './artifactDocument'
-import { artifactErrorForDisplay, artifactFrameHeight, canOpenFrameLink, createHeightThrottle, parseArtifactToolArgs, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
+import { artifactErrorForDisplay, artifactFrameHeight, canOpenFrameLink, createHeightThrottle, parseArtifactToolArgs, readHTMLFile, resolvePluginAssetRelpath, sanitizeAssetOrigin } from './artifacts'
 import bridgeScript from '../../../../../protocol/artifacthost/bridge.js?raw'
 import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?raw'
 import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
@@ -162,6 +162,14 @@ test('resolvePluginAssetRelpath resolves relative to view.file and blocks worksp
   }
   expect(() => resolvePluginAssetRelpath('../../etc/passwd', 'runs/scene.json')).toThrow()
   expect(() => resolvePluginAssetRelpath('a.glb', '../evil/scene.json')).toThrow()
+})
+
+test('an HTML file with leading whitespace can still have content beyond the preview sample', async () => {
+  const spaces = '\ufeff' + ' '.repeat(4092) + '\u3000\n'
+  expect((await readHTMLFile(new Blob([spaces]))).blank).toBe(true)
+  const file = await readHTMLFile(new Blob([spaces, '<p>Content</p>']))
+  expect(file.blank).toBe(false)
+  expect(await file.blob.text()).toBe(spaces.slice(1) + '<p>Content</p>')
 })
 
 test('page layout agrees with public shares across export comments, omitted tags and SVG doctypes', () => {

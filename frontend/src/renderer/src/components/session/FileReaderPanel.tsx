@@ -237,7 +237,7 @@ function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFi
     ? normalizeFilePath(`${fileRoot}/${file.path}`)
     : data?.path ?? file.path
   const title = path.split(/[\\/]/).at(-1) || 'Artifact'
-  const app: AppSource | undefined = data?.blob.size ? {
+  const app: AppSource | undefined = data && !data.blank ? {
     sourceKey: file.inputId ? `upload:${file.inputId}` : path,
     bundle: () => ({ title, kind: 'artifact', entry: 'index.html', html: data.blob }),
   } : undefined

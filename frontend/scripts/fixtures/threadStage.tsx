@@ -48,14 +48,7 @@ export function show(id: string, view: ReactNode) {
 
 export const unmount = () => root.render(null)
 
-export const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-export async function until(label: string, check: () => unknown) {
-  const deadline = performance.now() + 8000
-  while (!check()) {
-    if (performance.now() > deadline) throw new Error(`${label}: ${element.innerText.slice(-300)}`)
-    await frame()
-  }
-}
+export { frame, until } from './frames'
 
 const viewport = () => element.querySelector<HTMLElement>('.overflow-y-auto')!
 export const rowsOf = () => viewport().firstElementChild!.firstElementChild as HTMLElement

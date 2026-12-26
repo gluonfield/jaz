@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { SaveAsApp } from '@/components/apps/SaveAsApp'
 import { FileReaderLinkProvider, MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
+import { sessionFilePath } from '@/lib/api/sessions'
 import { buildAppSandboxDocument } from '@/lib/appBridge'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { keys } from '@/lib/query/keys'
@@ -186,20 +187,26 @@ if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
     await button('fail')
     await until(() => host.textContent?.includes('Expected artifact error') === true)
     const html = '/workspace/report.html'
+    const empty = '/workspace/empty.htm'
     const svg = '/workspace/chart.svg'
     const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="12"><rect width="40" height="12"/></svg>'
-    const page = counter('chart.svg')
+    const pages = new Map([
+      [sessionFilePath('artifacts', html), counter('chart.svg')],
+      [sessionFilePath('artifacts', empty), '   '],
+    ])
     const saves: Record<string, unknown>[] = []
     let finishSave: (() => void) | undefined
     window.fetch = async (input, init) => {
-      if (new URL(String(input), location.href).pathname !== '/v1/apps') return originalFetch(input, init)
+      const url = new URL(input instanceof Request ? input.url : input, location.href)
+      const page = pages.get(url.pathname + url.search)
+      if (page !== undefined) return new Response(page, { headers: { 'Content-Type': 'application/octet-stream' } })
+      if (url.pathname !== '/v1/apps') return originalFetch(input, init)
       if (init?.method !== 'POST') return Response.json({ apps: [] })
       const app = { ...JSON.parse(String(init.body)), id: 'saved', status: 'active' }
       saves.push(app)
       if (app.source_thread_id === 'first') await new Promise<void>((resolve) => { finishSave = resolve })
       return Response.json({ app })
     }
-    client.setQueryData(keys.sessionFile('artifacts', html), { path: html, content: page })
     client.setQueryData(keys.sessionFile('artifacts', svg), { path: svg, content: drawing })
     probe = undefined
     openFile({ path: html })
@@ -218,10 +225,8 @@ if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
     if (saves.length !== 1 || saved.entry !== 'index.svg' || saved.source_key !== svg || saved.source_thread_id !== 'artifacts' || saved.html !== drawing) throw new Error('Saved SVG differs from its preview')
 
     await until(() => client.isMutating() === 0)
-    const empty = '/workspace/empty.htm'
-    client.setQueryData(keys.sessionFile('artifacts', empty), { path: empty, content: '   ' })
     openFile({ path: empty })
-    await until(() => host.querySelector('[role="tab"]')?.getAttribute('title') === empty)
+    await until(() => host.querySelector('[role="tab"]')?.getAttribute('title') === empty && Boolean(frame()))
     if (!(await openTabMenu(host)).textContent?.includes('Download file')) throw new Error('A blank page lost its download action')
     if (save()) throw new Error('A blank page offered an unusable artifact save')
 

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ComposerCard } from '@/components/session/Composer'
 import { FileDropScope, installFileDropGuard, useFileDropTarget } from '@/components/ui/FileDrop'
 import { ToastProvider } from '@/components/ui/toast'
+import { frame, until } from './frames'
 
 // A chat with the real composer at its foot and a file uploader nested in it
 // as a region of its own, a sidebar outside every region, and a canvas chat
@@ -44,8 +45,6 @@ createRoot(document.body).render(
   </QueryClientProvider>,
 )
 
-const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 400))
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const files = new DataTransfer()
 files.items.add(new File(['notes'], 'notes.txt', { type: 'text/plain' }))
@@ -78,8 +77,14 @@ async function move(from: HTMLElement | null, to: HTMLElement) {
 }
 
 function overlay(scope: string) {
-  return [...element(scope).children].find((child) => child.textContent?.startsWith('Drop files')) as HTMLElement | undefined
+  return element(scope).querySelector(':scope > .z-file-drop')
 }
+
+const litUp = (scope: string) => until(`${scope} did not light up`, () => {
+  const node = overlay(scope)
+  return node && getComputedStyle(node).opacity === '1'
+})
+const cleared = (scope: string) => until(`${scope} stayed lit`, () => !overlay(scope))
 
 // The regions lit up, each as 'whole' when its overlay covers all of it.
 function lit() {
@@ -100,37 +105,43 @@ async function crossing(from: HTMLElement, to: HTMLElement) {
   let lowest = 1
   for (let index = 0; index < 12; index += 1) {
     await frame()
-    lowest = Math.min(lowest, Number(getComputedStyle(overlay('#chat') ?? document.body).opacity))
+    const node = overlay('#chat')
+    if (!node) return 0
+    lowest = Math.min(lowest, Number(getComputedStyle(node).opacity))
     drag('dragover', to)
   }
   return lowest
 }
 
 async function scenario() {
-  const textarea = element('#chat textarea')
+  const textarea = await until('chat composer did not mount', () => element('#chat textarea'))
+  const canvas = await until('canvas composer did not mount', () => element('#canvas textarea'))
   const effects: Record<string, string> = {}
   effects.sidebar = await move(null, element('#sidebar'))
   effects.message = await move(element('#sidebar'), element('#second'))
-  await settle()
+  await litUp('#chat')
   const overMessage = lit()
   const crossingMessages = await crossing(element('#second'), element('#first'))
   const crossingIntoComposer = await crossing(element('#first'), textarea)
   effects.nested = await move(textarea, element('#upload-row'))
-  await settle()
+  await Promise.all([cleared('#chat'), litUp('#uploads')])
   const overNested = lit()
   effects.outside = await move(element('#upload-row'), element('#sidebar'))
-  await settle()
+  await cleared('#uploads')
   const overSidebar = lit()
-  effects.canvas = await move(element('#sidebar'), element('#canvas textarea'))
-  await settle()
+  effects.canvas = await move(element('#sidebar'), canvas)
+  await frame()
   const overCanvas = lit()
-  await move(element('#canvas textarea'), element('#second'))
+  await move(canvas, element('#second'))
+  await litUp('#chat')
   drag('dragleave', element('#second'))
-  await settle()
+  await cleared('#chat')
   const leftWindow = lit()
   await move(null, element('#first'))
+  await litUp('#chat')
   drag('drop', element('#first'))
-  await settle()
+  await cleared('#chat')
+  await until('the dropped file did not attach', () => element('#chat').textContent?.includes('notes.txt'))
   return {
     effects,
     overMessage,
@@ -141,7 +152,6 @@ async function scenario() {
     overCanvas,
     leftWindow,
     afterDrop: lit(),
-    attached: element('#chat').textContent?.includes('notes.txt'),
     uploaded,
   }
 }
@@ -149,11 +159,10 @@ async function scenario() {
 // Whether the label rises into place as the chat lights up.
 async function entrance() {
   await move(null, element('#second'))
-  await frame()
-  const label = overlay('#chat')?.lastElementChild
-  const rising = label ? getComputedStyle(label).transform !== 'none' : null
+  const label = await until('the drop label did not appear', () => overlay('#chat')?.lastElementChild)
+  const rising = getComputedStyle(label).transform !== 'none'
   drag('dragleave', element('#second'))
-  await settle()
+  await cleared('#chat')
   return rising
 }
 

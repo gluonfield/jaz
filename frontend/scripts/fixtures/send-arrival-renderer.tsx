@@ -4,7 +4,7 @@ import type { Bot, ChatMessage, SessionEvent, SessionMessages } from '@/lib/api/
 import { outbox } from '@/lib/outbox'
 import { keys } from '@/lib/query/keys'
 import { historyPage } from '../historyPage'
-import { atRest, client, element, frame, mount, painted, pinned, rowsOf, rowWith, unmount, until } from './threadStage'
+import { atRest, client, element, inPaint, mount, pinned, rowsOf, rowWith, unmount, until } from './threadStage'
 
 // The real thread view, as a regular thread with a long history and as a bot's
 // short chat, over a backend that lives in the page: it records a send only
@@ -51,23 +51,33 @@ window.fetch = async (input, init) => {
 
 const open = (id: string) => mount(id, <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />)
 
-const moving = () => [rowsOf(), ...rowsOf().querySelectorAll('*')].filter((node) => node.getAnimations().length).length
+const moving = () => rowsOf().getAnimations({ subtree: true }).length
 const motionOf = (animation: Animation) => [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap((keyframe) => Object.keys(keyframe).filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))))].sort()
 
-// Opens a thread, pages in an older message, sends one with a file, follows
-// the message above it frame by frame while the send comes in, then lets the
-// send settle into its saved message and reopens the thread.
+// Sample the real glide at fixed points even when Electron paints only a
+// couple of frames during it. Let it play out before the receipt arrives.
+function glidePath(slide: Animation, anchor: HTMLElement, before: number) {
+  const time = slide.currentTime
+  const duration = Number(slide.effect!.getComputedTiming().activeDuration)
+  const path: number[] = []
+  for (let step = 0; step <= 12; step++) {
+    slide.currentTime = duration * step / 12
+    path.push(Math.round(before - anchor.getBoundingClientRect().top))
+  }
+  slide.currentTime = time
+  return path
+}
+
 async function exercise(id: string, earlier: string, previous: string) {
   open(id)
   await until('history did not open', () => rowWith(previous))
-  await frame()
-  await frame()
-  const opened = moving()
+  const opened = await inPaint(moving)
   const history = client.getQueryData<SessionMessages>(keys.sessionMessages(id))!
-  client.setQueryData(keys.sessionMessages(id), { ...history, messages: [said(1, 'user', earlier), ...history.messages] })
+  // Page in yesterday's chat so the first visible message keeps its group and spacing.
+  const older = { ...said(1, 'user', earlier), created_at: '2026-11-30T10:00:00Z' }
+  client.setQueryData(keys.sessionMessages(id), { ...history, messages: [older, ...history.messages] })
   await until('older history did not page in', () => rowWith(earlier))
-  await frame()
-  const paged = moving()
+  const paged = await inPaint(moving)
 
   const input = element.querySelector<HTMLTextAreaElement>('textarea')!
   const files = new DataTransfer()
@@ -76,41 +86,44 @@ async function exercise(id: string, earlier: string, previous: string) {
   const text = `Sent to ${id}`
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text)
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  const button = () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')
-  await until('the file did not upload', () => button() && !button()!.disabled)
+  const button = await until('the file did not upload', () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
   const anchor = rowWith(previous)!
   const before = await atRest(anchor, 3)
-  await new Promise((resolve) => setTimeout(resolve))
   receipt = Promise.withResolvers<void>()
-  button()!.click()
-  const path: number[] = []
-  let sent: HTMLElement | undefined
-  let entrance: string[][] = []
-  let glides = 0
-  const deadline = performance.now() + 3000
-  while (performance.now() < deadline) {
-    const top = await painted(anchor)
-    sent ??= rowWith(text)
-    if (!sent) continue
-    if (!path.length) entrance = sent.getAnimations().map(motionOf)
-    path.push(Math.round(before - top))
-    glides = Math.max(glides, rowsOf().getAnimations().length)
-    if (!sent.getAnimations().length && !rowsOf().getAnimations().length) break
-  }
-  const file = sent?.querySelector('[title="notes.txt"]')
-  const sending = { entrance, glides, pinned: pinned(), file: Boolean(file) }
+  // Observe the first layout with the new row, after the thread has pinned it.
+  const sent = await new Promise<HTMLElement>((resolve) => {
+    const observer = new ResizeObserver(() => {
+      const row = rowWith(text)
+      if (!row) return
+      observer.disconnect()
+      resolve(row)
+    })
+    observer.observe(rowsOf())
+    button.click()
+  })
+  const entrance = sent.getAnimations()
+  const glides = rowsOf().getAnimations()
+  const path = glides.length ? glidePath(glides[0], anchor, before) : []
+  await Promise.all([...entrance, ...glides].map((animation) => animation.finished))
+  const file = sent.querySelector('[title="notes.txt"]')
+  const sending = { entrance: entrance.map(motionOf), glides: glides.length, pinned: pinned(), file: Boolean(file) }
 
   receipt.resolve()
-  await until('the send never settled', () => !outbox(id).length && client.getQueryData<SessionMessages>(keys.sessionMessages(id))?.messages.some((message) => message.content === text))
-  await frame()
-  await frame()
-  const settled = { sameRow: rowWith(text) === sent, sameFile: Boolean(file?.isConnected), row: sent?.getAnimations().length, glides: rowsOf().getAnimations().length, pinned: pinned() }
+  await until('the send never settled', () => {
+    const saved = client.getQueryData<SessionMessages>(keys.sessionMessages(id))?.messages.some((message) => message.content === text)
+    return saved && !outbox(id).length && !sent.querySelector('[role="status"]')
+  })
+  const settled = await inPaint(() => ({
+    sameRow: rowWith(text) === sent,
+    sameFile: Boolean(file?.isConnected),
+    row: sent.getAnimations().length,
+    glides: rowsOf().getAnimations().length,
+    pinned: pinned(),
+  }))
 
   open(id)
   await until('the thread did not reopen', () => rowWith(text))
-  await frame()
-  await frame()
-  return { opened, paged, sending, path, settled, reopened: moving() }
+  return { opened, paged, sending, path, settled, reopened: await inPaint(moving) }
 }
 
 declare global {
