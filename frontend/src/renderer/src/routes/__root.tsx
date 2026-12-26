@@ -30,7 +30,7 @@ import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
 import { clientRuntime, isMacDesktop } from '@/lib/clientRuntime'
 import { SidebarVisibility } from '@/lib/sidebar'
-import { SidePanelSlot } from '@/lib/sidePanelSlot'
+import { SidePanelExpansion, SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { GlobalVoice } from '@/components/session/FloatingVoice'
 import { VoiceDesktopBridge } from '@/lib/voice/VoiceDesktopBridge'
@@ -135,6 +135,7 @@ function RootLayout() {
   const [resizing, setResizing] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
+  const [panelExpanded, setPanelExpanded] = useState(false)
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
   const sidePanelSlot = useMemo(() => ({ slot: panelSlot, row: panelRow }), [panelSlot, panelRow])
@@ -319,6 +320,7 @@ function RootLayout() {
       onNavigate={handleBrowserNavigation}
     />
   )
+  const expansion = isMobile || settingsOpen ? null : { expanded: panelExpanded, setExpanded: setPanelExpanded, navigation }
   // Settings covers the page, so the page's own title and actions go too.
   const titleRow = settingsOpen ? (
     <span className="ml-3 text-[13px] font-medium text-ink-2">Settings</span>
@@ -404,13 +406,14 @@ function RootLayout() {
               </div>
             </div>
 
-            <div ref={setPanelRow} className="flex min-w-0 flex-1 sm:pt-2">
+            <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-2">
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
               <motion.div
                 {...position}
                 layout
-                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
+                inert={expansion?.expanded}
+                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
               >
                 <SidebarLayout value={position}>
                   {!isMobile && (
@@ -418,7 +421,7 @@ function RootLayout() {
                       // Settings sits below the row, so nothing should show through it there.
                       className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
                     >
-                      {navigation}
+                      {expansion?.expanded ? null : navigation}
                       {titleRow}
                     </SidebarAnchor>
                   )}
@@ -431,7 +434,9 @@ function RootLayout() {
                   >
                     <SidebarVisibility value={setSidebarOpen}>
                       <SidePanelSlot value={sidePanelSlot}>
-                        <Outlet />
+                        <SidePanelExpansion value={expansion}>
+                          <Outlet />
+                        </SidePanelExpansion>
                       </SidePanelSlot>
                     </SidebarVisibility>
                   </motion.main>

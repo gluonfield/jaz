@@ -929,6 +929,15 @@ h3 {
   text-wrap: balance;
 }
 
+@keyframes expand-panel {
+  from {
+    clip-path: inset(0 0 0 calc(100% - var(--split-width)) round 13px);
+  }
+  to {
+    clip-path: inset(0 round 13px);
+  }
+}
+
 /* macOS hidden titlebar: the top strip drags the window */
 .titlebar-drag {
   -webkit-app-region: drag;

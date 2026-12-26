@@ -1,4 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { Maximize2, Minimize2 } from 'lucide-react'
+import { useContext, useState, type ReactNode } from 'react'
+import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
+import { IconButton } from '@/components/ui/IconButton'
+import { IconSwap } from '@/components/ui/IconSwap'
+import { SidePanelExpansion } from '@/lib/sidePanelSlot'
 import type { Attachment, Session, SessionEvent } from '@/lib/api/types'
 import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import type { BrowserAnnotation } from '@/lib/messageContext'
@@ -58,24 +63,8 @@ export function SidePanel({
   const isMobile = useIsMobile()
   const isCloudSession = Boolean(cloudRunId)
   return (
-    <div className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
-      {/* Desktop: the open panel's own header carries its tabs and the controls
-          that close it; phones keep both in the titlebar. */}
-      {!isMobile ? (
-        <div className="flex h-[46px] shrink-0 items-center justify-end gap-1 px-2">
-          {panel.mode === 'tabs' ? <SidePanelTabs
-            tabs={panel.tabs}
-            activeId={panel.activeTab?.id}
-            onSelect={panel.selectTab}
-            onReorder={panel.reorderTabs}
-            onClose={panel.closeTab}
-            onAdd={panel.addTab}
-            onDuplicate={panel.duplicateTab}
-            tabMenu={panel.tabMenu}
-          /> : null}
-          {panel.open ? <SidePanelControl open mode={panel.mode} overviewLabel={overviewLabel} onToggle={panel.toggleMode} /> : null}
-        </div>
-      ) : null}
+    <SidebarAnchor className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
+      {!isMobile && <PanelHeader panel={panel} overviewLabel={overviewLabel} />}
       {panel.open && panel.mode === 'overview' ? (
         <div className="min-h-0 flex-1">
           {overview ?? (
@@ -146,6 +135,36 @@ export function SidePanel({
           )
         })}
       </div>
+    </SidebarAnchor>
+  )
+}
+
+function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSidePanelState>; overviewLabel?: string }) {
+  const expansion = useContext(SidePanelExpansion)
+  const label = expansion?.expanded ? 'Return to split view' : 'Expand side panel'
+  return (
+    <div className="titlebar-drag flex h-[46px] shrink-0 items-center justify-end gap-1 px-2">
+      {expansion?.expanded && <div className="mr-auto pl-1.5">{expansion.navigation}</div>}
+      {panel.mode === 'tabs' ? <SidePanelTabs
+        tabs={panel.tabs}
+        activeId={panel.activeTab?.id}
+        onSelect={panel.selectTab}
+        onReorder={panel.reorderTabs}
+        onClose={panel.closeTab}
+        onAdd={panel.addTab}
+        onDuplicate={panel.duplicateTab}
+        tabMenu={panel.tabMenu}
+      /> : null}
+      {panel.open && (
+        <SidebarAnchor className="flex shrink-0 items-center gap-1">
+          {expansion && (
+            <IconButton size="sm" className="text-ink-2 pointer-coarse:size-10" aria-label={label} title={label} onClick={() => expansion.setExpanded(!expansion.expanded)}>
+              <IconSwap id={label}>{expansion.expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconSwap>
+            </IconButton>
+          )}
+          <SidePanelControl open mode={panel.mode} overviewLabel={overviewLabel} onToggle={panel.toggleMode} />
+        </SidebarAnchor>
+      )}
     </div>
   )
 }
