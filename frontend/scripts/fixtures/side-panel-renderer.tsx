@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
@@ -248,6 +249,17 @@ const models = async () => {
   return { connected: await shows(true), disconnected: await shows(false), reconnected: await shows(true) }
 }
 
+const videos = async () => {
+  await until(() => panel)
+  const sources = ['/work/Demo clip.MP4', '/work/demo.webm', '/work/demo.mov'].map((path) => {
+    flushSync(() => panel!.openFile(path))
+    const player = body(`file:${path}`).querySelector('video[controls]')
+    return player?.getAttribute('src')
+  })
+  await frame()
+  return { sources, reads: requests.filter(({ path }) => path.endsWith('/file')) }
+}
+
 const htmlPage = async () => {
   await until(() => panel)
   html = `\ufeff<!--${'x'.repeat(3 * 1024 * 1024)}--><!doctype html><script type="module">
@@ -295,6 +307,7 @@ Object.assign(window, {
   showTabs,
   closing,
   models,
+  videos,
   htmlPage,
   closeShortcut: () => closeShortcut!(),
   scenario: async () => {

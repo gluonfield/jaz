@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { sessionFileGrantQuery, sessionFileRawUrl } from '@/lib/api/sessions'
+import type { FileReference } from '@shared/fileReader'
+import { fileTarget, sessionFileGrantQuery, sessionFileRawUrl } from '@/lib/api/sessions'
 
-export function useSessionFileRawUrl(sessionId: string, path: string, cloudRunId?: string) {
+export function useSessionFileRawUrl(sessionId: string, file: FileReference | string, cloudRunId?: string) {
+  const { path } = fileTarget(file)
   const query = sessionFileGrantQuery(sessionId, path, cloudRunId)
   const { data, error, isPending, isStale, refetch } = useQuery(query)
   const renewExpired = () => {
@@ -10,7 +12,7 @@ export function useSessionFileRawUrl(sessionId: string, path: string, cloudRunId
     return true
   }
   return {
-    url: query.enabled ? (error ? undefined : data) : path ? sessionFileRawUrl(sessionId, path, cloudRunId) : undefined,
+    url: query.enabled ? (error ? undefined : data) : path ? sessionFileRawUrl(sessionId, file, cloudRunId) : undefined,
     error: query.enabled ? error : null,
     pending: query.enabled && isPending,
     refetch: query.enabled ? refetch : undefined,

@@ -95,6 +95,20 @@ func TestSessionFileRead(t *testing.T) {
 		t.Fatal("image must exceed the text preview limit")
 	}
 	rawHandler := (&Server{Store: store, AuthKey: "image-key"}).Handler()
+	for name, contentType := range map[string]string{"demo.MP4": "video/mp4", "clip.webm": "video/webm", "take.mov": "video/quicktime"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("0123456789"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/file?raw=1&path="+name, nil)
+		req.Header.Set("Authorization", "Bearer image-key")
+		req.Header.Set("Range", "bytes=4-7")
+		res := httptest.NewRecorder()
+		rawHandler.ServeHTTP(res, req)
+		if res.Code != http.StatusPartialContent || res.Body.String() != "4567" || res.Header().Get("Content-Range") != "bytes 4-7/10" ||
+			res.Header().Get("Content-Type") != contentType || !strings.HasPrefix(res.Header().Get("Content-Disposition"), "inline;") {
+			t.Errorf("%s range: %d %v %q", name, res.Code, res.Header(), res.Body)
+		}
+	}
 	for _, asset := range []struct {
 		name        string
 		contentType string

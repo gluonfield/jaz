@@ -18,7 +18,7 @@ import type { SendMessageHandler } from '@/lib/sendMessage'
 import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { useModelViewerConnected } from '@/lib/modelViewer'
 import { FileActions } from '@/components/session/FileActions'
-import { Button } from '@/components/ui/Button'
+import { MediaFileView } from '@/components/session/MediaFileView'
 import { documentFormat, isAbsoluteFilePath, isMarkdownPath, normalizeFilePath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
@@ -82,9 +82,9 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     reader = <ModelFileView load={loadBytes} path={filePath} />
   }
   const scrollsInternally = Boolean(reader) || spreadsheet
-  const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
+  const media = format === 'video' || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)
   const follows = (markdown || spreadsheet) && working && !inputId
-  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !image && format !== 'html', refetchInterval: follows ? 2000 : false })
+  const file = useQuery({ ...sessionFileQuery(sessionId, target, runId), enabled: visible && Boolean(filePath) && !reader && !media && format !== 'html', refetchInterval: follows ? 2000 : false })
   useRefetchAfterWork(follows, file.refetch)
   const health = useQuery({ ...healthQuery, enabled: visible && Boolean(filePath) && !runId })
   const [draft, setDraft] = useState('')
@@ -146,8 +146,8 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           <div className="flex h-full items-center justify-center p-4">
             <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
           </div>
-        ) : image || (format === 'svg' && !file.isPending) ? (
-          <SessionImageFileView key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} />
+        ) : media || (format === 'svg' && !file.isPending) ? (
+          <SessionMediaFileView key={readerKey} {...source} visible={visible} />
         ) : reader ? (
           <Suspense key={readerKey} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
             {reader}
@@ -291,22 +291,12 @@ function FileTextView({
   )
 }
 
-function SessionImageFileView({ sessionId, path, cloudRunId }: { sessionId: string; path: string; cloudRunId?: string }) {
-  const { url, error, refetch, renewExpired } = useSessionFileRawUrl(sessionId, path, cloudRunId)
-  const name = path.split(/[\\/]/).at(-1) ?? 'Image'
-  const [failedSource, setFailedSource] = useState('')
-  return error || failedSource === url ? <div className="flex items-center gap-2 px-3 py-4 text-[12px]">
-    <p className="text-danger">Couldn’t open this image.</p>
-    <Button size="sm" onClick={() => {
-      setFailedSource('')
-      void refetch?.()
-    }}>Retry</Button>
-  </div> : (
-    <div className="flex h-full items-center justify-center p-4">
-      <img src={url} alt={name} referrerPolicy="no-referrer" onError={() => {
-        if (!renewExpired()) setFailedSource(url ?? '')
-      }}
-        className="max-h-full max-w-full object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
-    </div>
-  )
+function SessionMediaFileView({ sessionId, file, cloudRunId, visible }: {
+  sessionId: string
+  file: FileReference
+  cloudRunId?: string
+  visible: boolean
+}) {
+  const source = useSessionFileRawUrl(sessionId, file, cloudRunId)
+  return <MediaFileView {...source} path={file.path} visible={visible} />
 }

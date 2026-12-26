@@ -5,13 +5,14 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"mime"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/gluonfield/jaz/backend/internal/media"
 )
 
 const FilesSubdir = "files"
@@ -285,9 +286,6 @@ func nodeFrom(clean string, info fs.FileInfo) Node {
 		node.SizeBytes = 0
 		return node
 	}
-	node.ContentType = mime.TypeByExtension(path.Ext(clean))
-	if node.ContentType == "" {
-		node.ContentType = "application/octet-stream"
-	}
+	node.ContentType = media.ContentType(path.Ext(clean))
 	return node
 }

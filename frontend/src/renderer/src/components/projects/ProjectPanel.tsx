@@ -1,10 +1,13 @@
+import { X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ProjectCoordinator } from '@/components/projects/ProjectCoordinator'
 import { ProjectOverviewTabs } from '@/components/projects/ProjectOverviewTabs'
 import { StatusCanvasFrame } from '@/components/projects/StatusCanvasFrame'
+import { MediaFileView } from '@/components/session/MediaFileView'
+import { IconButton } from '@/components/ui/IconButton'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import type { Project } from '@/lib/api/projects'
+import { projectFileUrl, type Project } from '@/lib/api/projects'
 import { useShown } from '@/lib/hooks/useShown'
 import { useProjectOverview } from '@/lib/hooks/useProjectOverview'
 import { threadProgress } from '@/lib/projectOverview'
@@ -19,19 +22,22 @@ const MIN_WIDTH = 320
 export function useProjectPanelLayout() {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
+  const [video, setVideo] = useState<string>()
   const [resizing, setResizing] = useState(false)
   useEffect(() => localStorage.setItem(OPEN_KEY, String(open)), [open])
   useEffect(() => {
     if (!resizing) localStorage.setItem(WIDTH_KEY, String(width))
   }, [resizing, width])
-  return { open, toggle: () => setOpen((value) => !value), width, setWidth, setResizing }
+  const toggle = () => video ? setVideo(undefined) : setOpen((value) => !value)
+  return { open, toggle, width, setWidth, setResizing, video, setVideo }
 }
 
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
+  const { video, setVideo } = layout
   const maxWidth = Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.55)))
   const width = Math.min(Math.max(layout.width, MIN_WIDTH), maxWidth)
   return (
-    <aside aria-label="Project overview" style={{ width }} className="relative h-full shrink-0 border-l border-border/70">
+    <aside aria-label={video ? 'Video preview' : 'Project overview'} style={{ width }} className="relative h-full shrink-0 border-l border-border/70 max-sm:fixed max-sm:inset-0 max-sm:z-shell max-sm:w-full! max-sm:bg-bg">
       <HorizontalResizeHandle
         label="Resize project panel"
         width={width}
@@ -42,14 +48,27 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         onResizeEnd={() => layout.setResizing(false)}
         onReset={() => layout.setWidth(DEFAULT_WIDTH)}
       />
-      <ProjectPanel project={project} />
+      {video ? (
+        <div className="flex h-full flex-col">
+          <header className="flex items-center gap-2 border-b border-border p-2">
+            <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
+            <IconButton aria-label="Close video" onClick={() => setVideo(undefined)}><X size={15} /></IconButton>
+          </header>
+          <div className="min-h-0 flex-1">
+            <MediaFileView key={video} path={video} url={projectFileUrl(project.id, video)} />
+          </div>
+        </div>
+      ) : null}
+      {layout.open ? <div hidden={Boolean(video)} className="h-full">
+        <ProjectPanel project={project} onOpenVideo={setVideo} />
+      </div> : null}
     </aside>
   )
 }
 
 // The live right-hand panel of a project: who runs it, the status canvas its
 // coordinator writes, and the work under way.
-function ProjectPanel({ project }: { project: Project }) {
+function ProjectPanel({ project, onOpenVideo }: { project: Project; onOpenVideo: (path: string) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const shown = useShown(root)
   const overview = useProjectOverview(project.id)
@@ -72,7 +91,7 @@ function ProjectPanel({ project }: { project: Project }) {
         </section>
       ) : null}
       {data ? (
-        <ProjectOverviewTabs overview={data} canEditMemory={project.role !== 'viewer'} />
+        <ProjectOverviewTabs overview={data} onOpenVideo={onOpenVideo} canEditMemory={project.role !== 'viewer'} />
       ) : overview.error ? (
         <p role="alert" className="text-[12.5px] text-danger">{overview.error.message}</p>
       ) : (

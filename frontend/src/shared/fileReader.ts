@@ -28,6 +28,7 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 export function documentFormat(path: string) {
+  if (/\.(mp4|webm|mov)$/i.test(path)) return 'video'
   if (isMarkdownPath(path)) return 'md'
   if (isSpreadsheetPath(path)) return 'spreadsheet'
   if (/\.html?$/i.test(path)) return 'html'

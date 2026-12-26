@@ -42,3 +42,15 @@ test('a STEP model opens in the 3D model viewer while it is connected, and as te
     result: { connected: viewer, disconnected: { controls: [], text: 'ISO-10303-21;' }, reconnected: viewer },
   })
 }, 30_000)
+
+test('file tabs give videos to the native player without fetching a text or blob preview', async () => {
+  const { seen, result } = await offscreen('side-panel', 'side-panel-videos')
+  expect(seen).toBe(false)
+  expect(result.reads).toEqual([])
+  const sources = result.sources.map((src) => new URL(src))
+  expect(sources.map((url) => url.pathname + url.search)).toEqual([
+    '/v1/sessions/thread/file?path=%2Fwork%2FDemo+clip.MP4&raw=1',
+    '/v1/sessions/thread/file?path=%2Fwork%2Fdemo.webm&raw=1',
+    '/v1/sessions/thread/file?path=%2Fwork%2Fdemo.mov&raw=1',
+  ])
+}, 30_000)

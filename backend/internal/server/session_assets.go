@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/media"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -239,10 +240,7 @@ func assetContentType(rel string) string {
 	if ctype, ok := assetExtensionTypes[ext]; ok {
 		return ctype
 	}
-	if ctype := mime.TypeByExtension(ext); ctype != "" {
-		return ctype
-	}
-	return "application/octet-stream"
+	return media.ContentType(ext)
 }
 
 func inlineAssetMediaType(mediaType string) bool {

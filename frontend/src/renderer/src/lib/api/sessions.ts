@@ -202,7 +202,7 @@ export function effectiveCloudRunId(sessionId: string, cloudRunId?: string): str
 // Plain paths still refer to live files.
 type FileTarget = string | FileReference
 
-function fileTarget(file: FileTarget): FileReference {
+export function fileTarget(file: FileTarget): FileReference {
   return typeof file === 'string' ? { path: file } : file
 }
 
@@ -264,10 +264,11 @@ export async function localSessionPDFBlob(sessionId: string, path: string, signa
   return blob.slice(0, blob.size, 'application/pdf')
 }
 
-export function sessionFileRawUrl(sessionId: string, path: string, cloudRunId?: string): string {
+export function sessionFileRawUrl(sessionId: string, file: FileTarget, cloudRunId?: string): string {
+  const { path, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(sessionId, cloudRunId)
   if (runId) {
-    return cloudRunFileUrl(runId, path)
+    return cloudRunFileUrl(runId, path, inputId)
   }
   if (!secureBackendConnection(apiBaseUrl())) throw new Error('Remote connections require HTTPS')
   return backendTransportUrl(apiUrl(sessionFilePath(sessionId, path)))

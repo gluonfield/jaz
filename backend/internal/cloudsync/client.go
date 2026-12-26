@@ -48,6 +48,7 @@ func newCloudClient() *cloudClient {
 
 func newSafeFileTransport() *http.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = 60 * time.Second
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
@@ -584,7 +585,6 @@ func (c *cloudClient) openRunFile(ctx context.Context, acc storage.CloudAccount,
 		ctx = context.WithValue(ctx, fileLoopbackHostKey{}, canonicalHostPort(baseParsed))
 	}
 	fileClient := &http.Client{
-		Timeout:   60 * time.Second,
 		Transport: c.fileTransport,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
 			if len(via) >= 2 {

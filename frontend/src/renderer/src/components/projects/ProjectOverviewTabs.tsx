@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { Download } from 'lucide-react'
+import { Download, Play } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { documentFormat } from '@shared/fileReader'
 import { loopTiming } from '@/components/loops/schedule'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import {
@@ -113,7 +114,7 @@ function summary(counts: ProjectOverview['counts']): string {
     .join(', ')
 }
 
-type PanelProps = { overview: ProjectOverview; canEditMemory: boolean }
+type PanelProps = { overview: ProjectOverview; canEditMemory: boolean; onOpenVideo: (path: string) => void }
 
 function OverviewPanel({ overview }: PanelProps) {
   const tree = live(overview.threads)
@@ -174,20 +175,30 @@ function ArtifactsPanel({ overview }: PanelProps) {
   )
 }
 
-function FilesPanel({ overview }: PanelProps) {
+function FilesPanel({ overview, onOpenVideo }: PanelProps) {
   const files = overview.files.filter((file) => file.kind === 'file')
   if (files.length === 0) return <p className={EMPTY}>No files in this project yet.</p>
   return (
     <ul>
-      {files.map((file) => (
-        <li key={file.path}>
-          <a href={projectFileUrl(overview.project.id, file.path)} download={file.name} className={ROW} title={file.path}>
-            <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{file.path}</span>
-            <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{size(file.size_bytes)}</span>
-            <Download size={12} className="shrink-0 text-ink-3" />
-          </a>
-        </li>
-      ))}
+      {files.map((file) => {
+        const video = documentFormat(file.name) === 'video'
+        return (
+          <li key={file.path} className={ROW}>
+            {video ? (
+              <button type="button" onClick={() => onOpenVideo(file.path)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[13px] text-ink" title={file.path}>
+                <Play size={12} className="shrink-0" />
+                <span className="truncate">{file.path}</span>
+              </button>
+            ) : null}
+            <a href={projectFileUrl(overview.project.id, file.path)} download={file.name} title={file.path} aria-label={`Download ${file.name}`}
+              className={`flex items-center gap-2.5 text-ink-3 ${video ? '' : 'min-w-0 flex-1'}`}>
+              {video ? null : <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{file.path}</span>}
+              <span className="shrink-0 text-[12px] tabular-nums">{size(file.size_bytes)}</span>
+              <Download size={12} className="shrink-0" />
+            </a>
+          </li>
+        )
+      })}
     </ul>
   )
 }
