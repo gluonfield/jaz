@@ -109,6 +109,26 @@ const wheelBridgeScript = `
 
 const canvasBridgeScript = `
 (() => {
+  const suspended = new WeakSet()
+  const visibility = new IntersectionObserver((entries) => {
+    for (const { target: video, isIntersecting } of entries) {
+      if (isIntersecting) {
+        if (suspended.delete(video) && video.muted) video.play().catch(() => {})
+      } else if (video.muted && !video.paused && video !== document.pictureInPictureElement) {
+        suspended.add(video)
+        video.pause()
+      }
+    }
+  })
+  document.addEventListener('play', ({ target }) => {
+    if (target instanceof HTMLVideoElement) visibility.observe(target)
+  }, true)
+  document.addEventListener('emptied', ({ target }) => {
+    if (!(target instanceof HTMLVideoElement)) return
+    suspended.delete(target)
+    visibility.unobserve(target)
+  }, true)
+
   let mutationObserver = null
   const fit = () => {
     const body = document.body

@@ -232,10 +232,14 @@ export async function exerciseSessionConfig(): Promise<void> {
     }
     panelButton().click()
     await until(() => panelButton().getAttribute('aria-pressed') === 'true')
-    element.querySelector<HTMLButtonElement>('button[aria-label="New tab"]')!.click()
-    await until(() => [...document.querySelectorAll<HTMLButtonElement>('button')].some((button) => button.textContent?.trim() === 'Browser'))
-    const browserOption = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Browser')!
-    browserOption.click()
+    const openNewTab = async () => {
+      element.querySelector<HTMLButtonElement>('button[aria-label="New tab"]')!.click()
+      const options = () => [...element.querySelectorAll<HTMLButtonElement>('[role="listbox"][aria-label="New tab"] [role="option"]')]
+      await until(() => options().some((option) => option.textContent === 'Browser'))
+      return options()
+    }
+    const choices = await openNewTab()
+    choices.find((option) => option.textContent === 'Browser')!.click()
     await until(() => Boolean(element.querySelector('input[placeholder="Website URL or file path"]')))
     const address = element.querySelector<HTMLInputElement>('input[placeholder="Website URL or file path"]')!
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, location.origin + '/target')
@@ -269,10 +273,9 @@ export async function exerciseSessionConfig(): Promise<void> {
       throw new Error('Opening the browser removed the canvas')
     }
     await window.smoke.capture('canvas-side-panel')
-    element.querySelector<HTMLButtonElement>('[aria-label="New tab"]')!.click()
-    await until(() => document.querySelector('[aria-label="New tab"][aria-expanded="true"]') !== null)
-    if ([...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Canvas' && !button.closest('[data-artifact-title]'))) throw new Error('Canvas is offered in the new-tab menu')
-    await window.smoke.key('Escape')
+    if ((await openNewTab()).some((option) => option.textContent === 'Canvas')) throw new Error('Canvas is offered in the new tab')
+    element.querySelector<HTMLButtonElement>('button[aria-label="Close New tab"]')!.click()
+    await until(() => webview.getBoundingClientRect().width > 200)
     if (element.querySelectorAll('.canvas').length !== 1 || !element.querySelector('.canvas-chat')) throw new Error('Selecting another panel changed the main canvas layout')
 
     await window.smoke.resize(390, 844)
@@ -280,14 +283,16 @@ export async function exerciseSessionConfig(): Promise<void> {
     if (resizeHandle() || chatWidth() > 390) {
       throw new Error('Desktop chat resizing leaked into the phone layout')
     }
-    const controlBounds = panelButton().getBoundingClientRect()
-    const x = Math.round(controlBounds.x + controlBounds.width / 2)
-    const y = Math.round(controlBounds.y + controlBounds.height / 2)
-    await window.smoke.pointer('mouseDown', x, y)
-    await window.smoke.pointer('mouseUp', x, y)
+    const togglePanel = async () => {
+      const control = panelButton().getBoundingClientRect()
+      const x = Math.round(control.x + control.width / 2)
+      const y = Math.round(control.y + control.height / 2)
+      await window.smoke.pointer('mouseDown', x, y)
+      await window.smoke.pointer('mouseUp', x, y)
+    }
+    await togglePanel()
     await until(() => panelButton().getAttribute('aria-pressed') === 'false' && drawer().getBoundingClientRect().left >= 389)
-    await window.smoke.pointer('mouseDown', x, y)
-    await window.smoke.pointer('mouseUp', x, y)
+    await togglePanel()
     await until(() => panelButton().getAttribute('aria-pressed') === 'true' && Math.abs(drawer().getBoundingClientRect().left) < 1)
     await window.smoke.capture('canvas-side-panel-mobile')
     await window.smoke.resize(1440, 900)

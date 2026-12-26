@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import tailwindcss from '@tailwindcss/vite'
 import { utils, write } from 'xlsx'
+import { defineReleaseEnv } from '../vite.release'
 import { rendererResolve } from '../vite.renderer'
 
 process.env.NODE_ENV = 'development'
@@ -79,7 +80,7 @@ await build({
   resolve: rendererResolve,
   // A development build, like the app in development, so StrictMode mounts
   // twice and bugs that only show then fail here too.
-  define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"development"' },
+  define: { ...defineReleaseEnv(), 'import.meta.env': '{}', 'process.env.NODE_ENV': '"development"' },
   build: {
     outDir: output,
     emptyOutDir: false,

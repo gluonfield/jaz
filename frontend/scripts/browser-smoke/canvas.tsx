@@ -34,9 +34,19 @@ export async function exerciseCanvas(): Promise<void> {
   const csv = Array.from({ length: 40 }, (_, i) => Array.from({ length: 12 }, (_, column) => `Part-${i}-${column}`).join(',')).join('\n')
   const header = Array.from({ length: 12 }, (_, column) => `Column-${column}`).join(',')
   client.setQueryData([...keys.sessionFile(sessionId, 'costs.csv'), '1'], { content: header + '\n' + csv })
-  client.setQueryData([...keys.sessionFile(sessionId, 'card.html'), '1'], { content: `
+  let card = `
 <button id="more">More</button><main>${Array.from({ length: 12 }, (_, i) => `<p>Card row ${i}</p>`).join('')}</main>
 <script>
+openLink('https://example.com/unprompted')
+const video = document.createElement('video')
+video.muted = true
+video.style.cssText = 'position:absolute;top:0;right:0;width:16px;height:16px'
+document.body.append(video)
+const canvas = document.createElement('canvas')
+video.srcObject = canvas.captureStream()
+video.onplay = video.onpause = () => parent.postMessage({ type: 'fixture:video', paused: video.paused }, '*')
+video.play()
+canvas.getContext('2d').fillRect(0, 0, 16, 16)
 let clicks = 0
 const report = () => requestAnimationFrame(() => requestAnimationFrame(() => {
   const last = document.querySelector('main').lastElementChild.getBoundingClientRect()
@@ -46,26 +56,36 @@ const report = () => requestAnimationFrame(() => requestAnimationFrame(() => {
 window.addEventListener('load', report)
 window.addEventListener('resize', report)
 document.querySelector('button').onclick = () => {
+  openLink('https://example.com/clicked')
   clicks++
   document.querySelector('main').insertAdjacentHTML('beforeend', '<p>Added row</p>')
   report()
 }
-</script>` })
+</script>`
+  let paused: boolean | undefined
   let artifactLayout: { clicks: number; bottom: number; height: number; button: { x: number; y: number; width: number; height: number } } | undefined
   let linkIdentity: { request: Record<string, string>; referrer: string; userAgent: string } | undefined
   const onArtifactMessage = (event: MessageEvent) => {
-    if (event.source === node('artifact')?.querySelector('iframe')?.contentWindow && event.data?.type === 'fixture:layout') {
-      artifactLayout = event.data
+    if (event.source === node('artifact')?.querySelector('iframe')?.contentWindow) {
+      if (event.data?.type === 'fixture:layout') artifactLayout = event.data
+      if (event.data?.type === 'fixture:video') paused = event.data.paused
     }
     if (event.source === node('page')?.querySelector('iframe')?.contentWindow && event.data?.type === 'fixture:canvas-link') {
       linkIdentity = event.data
     }
   }
   const originalFetch = window.fetch
+  const openedLinks: string[] = []
+  const originalOpen = window.open
+  window.open = ((url?: string | URL) => {
+    openedLinks.push(String(url ?? ''))
+    return null
+  }) as typeof window.open
   window.fetch = async (input, init) => {
     const url = new URL(String(input))
-    if (url.pathname === `/v1/sessions/${sessionId}/file` && url.searchParams.get('path') === 'broken.stl') {
-      return new Response('Invalid STL')
+    if (url.pathname === `/v1/sessions/${sessionId}/file`) {
+      if (url.searchParams.get('path') === 'card.html') return new Response(card)
+      if (url.searchParams.get('path') === 'broken.stl') return new Response('Invalid STL')
     }
     if (url.pathname !== `/v1/sessions/${sessionId}/canvas`) {
       return originalFetch(input, init)
@@ -199,13 +219,20 @@ document.querySelector('button').onclick = () => {
     if (hit !== iframe) {
       throw new Error('The card button is covered by ' + hit?.className)
     }
+    if (openedLinks.length) throw new Error('The sandbox opened a link without a user gesture')
     await drag(buttonX, buttonY, 0, 0)
+    await until(() => openedLinks.includes('https://example.com/clicked'), 'The sandbox did not open a user-activated link')
     try {
       await until(() => Boolean(artifactLayout && artifactLayout.clicks > 0 && artifactLayout.bottom <= artifactLayout.height + 1))
     } catch {
       await window.smoke.capture('canvas-fit-interaction')
       throw new Error('The card failed to fit after interaction: ' + JSON.stringify(artifactLayout))
     }
+    await until(() => paused === false, 'The muted video never started')
+    await window.smoke.wheel(100, 100, 2400)
+    await until(() => iframe.getBoundingClientRect().bottom < 0 && paused === true, 'The offscreen video kept playing')
+    await window.smoke.wheel(100, 100, -2400)
+    await until(() => iframe.isConnected && paused === false && !element.querySelector('.canvas-busy'), 'The video did not resume in the same frame')
     const beforeFramePinch = zoom()
     const frameAfter = iframe.getBoundingClientRect()
     await window.smoke.wheel(Math.round(frameAfter.x + frameAfter.width / 2), Math.round(frameAfter.y + frameAfter.height / 2), -30, true)
@@ -360,7 +387,7 @@ document.querySelector('button').onclick = () => {
     await until(() => {
       const card = node('brief')
       const embedded = card.querySelector<HTMLIFrameElement>('iframe')
-      return Boolean(embedded && embedded.clientHeight >= 180 && !card.querySelector('pre') && card.querySelector('figure'))
+      return Boolean(embedded && embedded.clientHeight >= 180 && Math.abs(embedded.clientHeight - embedded.clientWidth * 225 / 720) < 2 && !card.querySelector('pre') && card.querySelector('figure'))
     }, 'Canvas Markdown card did not render jaz-artifact as a live widget iframe and jaz-map as a figure')
     const embeddedFrame = node('brief').querySelector<HTMLIFrameElement>('iframe')!
     const beforeEmbeddedPinch = zoom()
@@ -380,8 +407,7 @@ document.querySelector('button').onclick = () => {
     }
     window.addEventListener('message', onCssom)
     try {
-      client.setQueryData([...keys.sessionFile(sessionId, 'card.html'), '2'], {
-        content: `<!doctype html><html><head><style id="dyn">html,body,#root{height:100%;margin:0}.tall{height:2400px}body.done .tall{height:120px}</style></head><body><div id="root"><div class="tall"><p>Settled text</p></div></div><script>
+      card = `<!doctype html><html><head><style id="dyn">html,body,#root{height:100%;margin:0}.tall{height:2400px}body.done .tall{height:120px}</style></head><body><div id="root"><div class="tall"><p>Settled text</p></div></div><script>
           setTimeout(() => {
             document.body.classList.add('done')
             const sheet = document.getElementById('dyn').sheet
@@ -390,8 +416,7 @@ document.querySelector('button').onclick = () => {
               parent.postMessage({ type: 'fixture:cssom', scale: new DOMMatrix(getComputedStyle(document.body).transform).a }, '*')
             }))
           }, 120)
-        </script></body></html>`,
-      })
+        </script></body></html>`
       view = { ...applyPatch(view, { nodes: [{ id: 'artifact', width: 420, height: 260 }] }), version: String(Number(view.version) + 1), files: { ...view.files, artifact: { path: 'card.html', version: '2' } } }
       await client.invalidateQueries({ queryKey: keys.sessionCanvas(sessionId) })
       await until(() => Math.abs(cssomScale - 1) < 0.01, `Component iframe stayed scaled (${cssomScale}) after CSSOM/body class settlement`)
@@ -432,6 +457,7 @@ document.querySelector('button').onclick = () => {
     root.unmount()
     client.clear()
     element.remove()
+    window.open = originalOpen
     window.fetch = originalFetch
   }
 }
@@ -440,10 +466,6 @@ async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number
   const sessionId = 'canvas-p2-regressions'
   const svgData = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="950" height="460"><rect width="950" height="460" fill="#f9a8d4"/></svg>')
   const responsiveWidget = '~~~jaz-artifact Metrics\n<style>main{display:grid;gap:12px}section{height:176px;background:#ddd}@media(min-width:600px){main{grid-template-columns:1fr 1fr}}</style><main><section>Revenue</section><section>Costs</section></main>\n~~~'
-  const linkCard = `<!doctype html><html><body style="margin:0"><button id="open-ext" style="display:block;width:100vw;height:100vh">Open</button><script>
-    openLink('https://example.com/unprompted')
-    document.getElementById('open-ext').onclick = () => openLink('https://example.com/clicked')
-  </script></body></html>`
   const longNote = 'The rain in Spain falls mainly on the plain. '.repeat(14)
   let view: CanvasView = {
     version: '1', dir: '/fixture', edges: [], components: {},
@@ -455,13 +477,11 @@ async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number
       { id: 'noteA', type: 'text', text: longNote, color: '3', x: 900, y: 0, width: 320, height: 210 },
       { id: 'noteB', type: 'text', text: longNote, color: '3', x: 1260, y: 0, width: 320, height: 210 },
       { id: 'noteC', type: 'text', text: longNote, color: '3', x: 1620, y: 0, width: 320, height: 210 },
-      { id: 'sandbox', type: 'file', file: 'link.html', x: 900, y: 280, width: 260, height: 140 },
     ],
     files: {
       resp: { path: 'resp.md', version: '1' },
       img120: { path: 'img120.md', version: '1' },
       img155: { path: 'img155.md', version: '1' },
-      sandbox: { path: 'link.html', version: '1' },
     },
   }
   const snapshot = () => ({ version: view.version, dir: view.dir, pages: [{ id: 'page-1', name: 'Page 1', nodes: view.nodes, edges: view.edges, files: view.files, components: view.components }] })
@@ -470,17 +490,10 @@ async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number
   client.setQueryData([...keys.sessionFile(sessionId, 'resp.md'), '1'], { content: responsiveWidget })
   client.setQueryData([...keys.sessionFile(sessionId, 'img120.md'), '1'], { content: `![sample](${svgData})\n\nConclusion.` })
   client.setQueryData([...keys.sessionFile(sessionId, 'img155.md'), '1'], { content: `![sample](${svgData})\n\nConclusion.` })
-  client.setQueryData([...keys.sessionFile(sessionId, 'link.html'), '1'], { content: linkCard })
 
   let placementPatches = 0
   let layoutWrites = 0
-  const openedLinks: string[] = []
   const originalFetch = window.fetch
-  const originalOpen = window.open
-  window.open = ((url?: string | URL) => {
-    openedLinks.push(String(url ?? ''))
-    return null
-  }) as typeof window.open
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
     if (url.pathname === `/v1/sessions/${sessionId}/canvas/layout`) {
@@ -550,20 +563,6 @@ async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number
         throw new Error(`Canvas P2 regression: ${id} caption clipped (box=${Math.round(box.top)}..${Math.round(box.bottom)}, text=${Math.round(textRect.top)}..${Math.round(textRect.bottom)})`)
       }
     }
-
-    // P2-5: SandboxFrame blocks unprompted jaz:artifact-link on load, allows user-activated click.
-    await until(() => Boolean(node('sandbox').querySelector('iframe')), 'SandboxFrame did not mount')
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    if (openedLinks.includes('https://example.com/unprompted')) {
-      throw new Error('Canvas P2 regression: SandboxFrame opened an unactivated jaz:artifact-link')
-    }
-    const sandboxRect = node('sandbox').getBoundingClientRect()
-    await drag(sandboxRect.x + sandboxRect.width / 2, sandboxRect.y + sandboxRect.height / 2, 0, 0)
-    await until(() => !host.querySelector('.canvas-busy') && node('sandbox').classList.contains('selected') && !node('sandbox').querySelector('.canvas-shield'), 'SandboxFrame did not unshield on select')
-    const sandboxIframe = node('sandbox').querySelector<HTMLIFrameElement>('iframe')!
-    const sandboxFrame = sandboxIframe.getBoundingClientRect()
-    await drag(sandboxFrame.x + sandboxFrame.width / 2, sandboxFrame.y + sandboxFrame.height / 2, 0, 0)
-    await until(() => openedLinks.includes('https://example.com/clicked'), `SandboxFrame did not open a user-activated link (${JSON.stringify({ openedLinks, active: document.activeElement?.tagName, hit: document.elementFromPoint(sandboxFrame.x + sandboxFrame.width / 2, sandboxFrame.y + sandboxFrame.height / 2)?.tagName })})`)
 
     // P2-3: switching selection between scaled sticky notes does not re-mutate .canvas-fit-content styles on unchanged notes.
     await until(() => {
@@ -639,7 +638,6 @@ async function exerciseCanvasRegressions(drag: (x: number, y: number, dx: number
       jumpHost.remove()
     }
   } finally {
-    window.open = originalOpen
     window.fetch = originalFetch
     root.unmount()
     client.clear()

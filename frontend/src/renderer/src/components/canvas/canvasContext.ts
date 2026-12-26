@@ -1,4 +1,5 @@
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import { useStore } from '@xyflow/react'
+import { createContext, useContext, useSyncExternalStore, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPatch, CanvasView } from '@/lib/api/canvas'
 import type { Rect } from './board'
 
@@ -79,4 +80,15 @@ export const useCanvas = () => useContext(CanvasContext)!
 export function useCanvasUI<T>(select: (state: CanvasUIState) => T): T {
   const store = useContext(CanvasUIContext)!
   return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()))
+}
+
+export function useSingleSelection(id: string): boolean {
+  return useStore((state) => !state.userSelectionActive && !!state.nodeLookup.get(id)?.selected && !state.nodes.some((node) => node.selected && node.id !== id))
+}
+
+// Only screen-sized controls need zoom. Inheriting it from the board would
+// invalidate every card's styles on every pinch frame.
+export function useZoomStyle(active = true): CSSProperties {
+  const zoom = useStore((state) => active ? state.transform[2] : 1)
+  return { '--canvas-zoom': zoom } as CSSProperties
 }

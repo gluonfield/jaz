@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { FitContent } from '@/components/canvas/FitContent'
 import type { BoardNode } from './board'
-import { useCanvas, useCanvasUI } from './canvasContext'
+import { useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
 import { Flash, Handles, Resizer } from './CanvasNodes'
 import { SizeMenu } from './CanvasTextToolbar'
 import { ToolButton } from './CanvasMenu'
@@ -16,6 +16,7 @@ type Cell = [row: number, column: number]
 export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
   const { commit } = useCanvas()
   const isConnectSource = useCanvasUI((ui) => ui.connectSource === id)
+  const zoomStyle = useZoomStyle(selected)
   const rows = tableRows(data.item)
   const header = data.item.header !== false
   const size = lookOf(data.item).size
@@ -77,8 +78,8 @@ export function TableNode({ id, data, selected }: NodeProps<BoardNode>) {
       </div>
       {selected ? (
         <>
-          <button type="button" className="canvas-table-add row nodrag" aria-label="Add row" onClick={() => change({ addRow: rows.length })}><Plus size={12} /></button>
-          <button type="button" className="canvas-table-add column nodrag" aria-label="Add column" onClick={() => change({ addColumn: rows[0].length })}><Plus size={12} /></button>
+          <button type="button" style={zoomStyle} className="canvas-table-add row nodrag" aria-label="Add row" onClick={() => change({ addRow: rows.length })}><Plus size={12} /></button>
+          <button type="button" style={zoomStyle} className="canvas-table-add column nodrag" aria-label="Add column" onClick={() => change({ addColumn: rows[0].length })}><Plus size={12} /></button>
         </>
       ) : null}
     </>

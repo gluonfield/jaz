@@ -28,7 +28,7 @@ export async function exerciseCanvasFormat(): Promise<void> {
   const snapshot = () => ({ version: view.version, dir: view.dir, pages: [{ id: 'page-1', name: 'Page 1', nodes: view.nodes, edges: view.edges, files: view.files, components: view.components }] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(keys.sessionCanvas(sessionId), snapshot())
-  client.setQueryData([...keys.sessionFile(sessionId, 'counter.html'), '1'], { content: `
+  const counter = `
     <button id="add" style="display:block;width:100%;height:100px"></button>
     <script>
       const add = document.getElementById('add')
@@ -37,22 +37,24 @@ export async function exerciseCanvasFormat(): Promise<void> {
       sendPrompt('loaded ' + window.data.count)
       onData((data) => { show(); sendPrompt('heard ' + data.count) })
       add.onclick = () => { saveData({ count: window.data.count + 1 }); show() }
-    </script>` })
+    </script>`
   const heard: string[] = []
   const originalFetch = window.fetch
   const uploads: string[] = []
   let layout: CanvasLayout = { page: '', items: [], issues: [] }
   window.fetch = async (input, init) => {
-    if (new URL(String(input)).pathname === `/v1/sessions/${sessionId}/canvas/layout`) {
+    const url = new URL(String(input))
+    if (url.pathname === `/v1/sessions/${sessionId}/file` && url.searchParams.get('path') === 'counter.html') return new Response(counter)
+    if (url.pathname === `/v1/sessions/${sessionId}/canvas/layout`) {
       layout = JSON.parse(String(init?.body))
       return new Response(null, { status: 204 })
     }
-    if (new URL(String(input)).pathname === `/v1/sessions/${sessionId}/canvas/files`) {
+    if (url.pathname === `/v1/sessions/${sessionId}/canvas/files`) {
       const sent = (init!.body as FormData).get('file') as File
       uploads.push(`${sent.name}:${sent.size}`)
       return Response.json({ file: `uploads/${sent.name}` })
     }
-    if (new URL(String(input)).pathname !== `/v1/sessions/${sessionId}/canvas`) {
+    if (url.pathname !== `/v1/sessions/${sessionId}/canvas`) {
       return originalFetch(input, init)
     }
     if (init?.method === 'PATCH') {
@@ -308,8 +310,10 @@ export async function exerciseCanvasFormat(): Promise<void> {
       await window.smoke.pointer('mouseDown', corners[0], corners[1])
       await window.smoke.pointer('mouseMove', Math.round((corners[0] + corners[2]) / 2), Math.round((corners[1] + corners[3]) / 2))
       await window.smoke.pointer('mouseMove', corners[2], corners[3])
+      if (many() || element.querySelector('.canvas-edge-toolbar')) throw new Error('Selection controls covered the box while dragging')
       await window.smoke.pointer('mouseUp', corners[2], corners[3])
       await until(() => node('start').classList.contains('selected') && node('ship').classList.contains('selected') && Boolean(many()), 'Two selected items did not show the selection controls')
+      if (element.querySelector('.canvas-edge-toolbar')) throw new Error('The group selection also opened connector controls')
     }
     await lasso()
     await press(many()!.querySelector('[aria-label="Align top"]'), 'Align top')

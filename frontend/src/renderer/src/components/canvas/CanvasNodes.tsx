@@ -4,7 +4,7 @@ import { memo, useRef, useState, type CSSProperties, type MouseEvent, type React
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { extension, flows, itemLabel, rounded, viewerFor, type BoardNode, type Side } from './board'
-import { useCanvas, useCanvasUI } from './canvasContext'
+import { useCanvas, useCanvasUI, useZoomStyle } from './canvasContext'
 import { CSS_SHAPES, ShapeOutline } from './CanvasShapes'
 import { RichEditor, SourceEditor, type TextEditorHandle } from './CanvasTextEditors'
 import { TextToolbar } from './CanvasTextToolbar'
@@ -30,6 +30,7 @@ export function Handles({ children }: { children?: (side: Side) => ReactNode }) 
 
 export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { item: CanvasItem; selected: boolean; minWidth?: number; minHeight?: number }) {
   const { commit } = useCanvas()
+  const zoomStyle = useZoomStyle(selected && !flows(item))
   if (!selected || item.locked === true) return null
   // Text, tables and documents are as tall as their content, so only their width is
   // set by hand, which also lifts the height limit their author gave them.
@@ -51,6 +52,7 @@ export function Resizer({ item, selected, minWidth = 120, minHeight = 60 }: { it
       minHeight={minHeight}
       handleClassName="canvas-resize-handle"
       lineClassName="canvas-resize-line"
+      lineStyle={zoomStyle}
       onResizeEnd={(_, params) => commit({ nodes: [{ id: item.id, ...rounded(params) }] })}
     />
   )
@@ -187,6 +189,7 @@ export function GroupNode({ id, data, selected }: NodeProps<BoardNode>) {
   const { commit } = useCanvas()
   const isDropTarget = useCanvasUI((ui) => ui.dropTarget === id)
   const label = typeof data.item.label === 'string' && data.item.label ? data.item.label : 'Section'
+  const zoomStyle = useZoomStyle()
   const [renaming, setRenaming] = useState(false)
   return (
     <>
@@ -198,6 +201,7 @@ export function GroupNode({ id, data, selected }: NodeProps<BoardNode>) {
       ) : null}
       <div
         className="canvas-section-label"
+        style={zoomStyle}
         onDoubleClick={(event) => {
           event.stopPropagation()
           setRenaming(true)
@@ -213,7 +217,7 @@ export function GroupNode({ id, data, selected }: NodeProps<BoardNode>) {
           />
         ) : label}
       </div>
-      <div className={`canvas-section${isDropTarget ? ' target' : ''}`}>
+      <div style={zoomStyle} className={`canvas-section${isDropTarget ? ' target' : ''}`}>
         <Flash id={id} />
       </div>
     </>

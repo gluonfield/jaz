@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react'
 import { useState } from 'react'
 import type { CanvasItem } from '@/lib/api/canvas'
 import { rectOfNode, type BoardNode } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useZoomStyle } from './canvasContext'
 import { Menu } from './CanvasMenu'
 
 export interface Comment {
@@ -18,11 +18,12 @@ export function commentsOf(item: CanvasItem): Comment[] {
 
 // How many comments each item carries, at its top right corner.
 export function CommentBadges({ nodes }: { nodes: BoardNode[] }) {
+  const zoomStyle = useZoomStyle(nodes.some((node) => Array.isArray(node.data.item.comments)))
   return (
     <ViewportPortal>
       {nodes.map((node) => {
         const count = commentsOf(node.data.item).length
-        return count ? <div key={node.id} className="canvas-comment-badge" title="Comments" style={{ left: node.position.x + rectOfNode(node).width, top: node.position.y }}>{count}</div> : null
+        return count ? <div key={node.id} className="canvas-comment-badge" title="Comments" style={{ ...zoomStyle, left: node.position.x + rectOfNode(node).width, top: node.position.y }}>{count}</div> : null
       })}
     </ViewportPortal>
   )

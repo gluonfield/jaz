@@ -320,8 +320,17 @@ export async function exerciseAppNavigation() {
         await until(() => router.state.location.pathname === '/sessions/sidebar-return' && toggle()?.getAttribute('aria-expanded') === 'true' && settled())
       }
     }
-    await click(toggle()!)
-    await until(() => sidebarWidth() === 0 && settled())
+    const main = element.querySelector('main')!
+    const widths = new Set([main.offsetWidth])
+    const observer = new ResizeObserver(() => widths.add(main.offsetWidth))
+    observer.observe(main)
+    try {
+      await click(toggle()!)
+      await until(() => sidebarWidth() === 0 && settled() && widths.size > 1)
+      if (widths.size !== 2) throw new Error('Sidebar relaid out the thread at intermediate widths: ' + [...widths])
+    } finally {
+      observer.disconnect()
+    }
     const workspace = () => element.querySelector<HTMLButtonElement>('button[aria-label="Workspace: Local"]')!
     const rail = element.querySelector('nav[aria-label="Sections"]')!
     if (workspace().textContent || workspace().getBoundingClientRect().width === 0 || rail.getBoundingClientRect().width > 60) {
@@ -394,7 +403,7 @@ export async function exerciseAppNavigation() {
     const promptCount = prompts.length
     const sessionCount = sessions.length
     root.render(<QueryClientProvider client={client}>{createElement(launcherRoute.options.component!)}</QueryClientProvider>)
-    const launcherTextarea = 'textarea[placeholder="What can I help you with today?"]'
+    const launcherTextarea = 'textarea[placeholder="Ask anything, or drag to capture the screen"]'
     await until(() => Boolean(element.querySelector(launcherTextarea)))
     const launcherInput = element.querySelector<HTMLTextAreaElement>(launcherTextarea)!
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(launcherInput, 'Launcher without project')

@@ -9,7 +9,7 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
-  useViewport,
+  useStore,
   type Connection,
   type OnSelectionChangeParams,
   type Viewport,
@@ -18,13 +18,15 @@ import '@xyflow/react/dist/base.css'
 import './canvas.css'
 import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { motion } from 'motion/react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPage, CanvasPatch } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
+import { SidebarLayout } from '@/lib/sidebar'
 import { layerItems } from './arrange'
 import {
   bounds,
@@ -89,6 +91,7 @@ interface Props {
 
 const nodeTypes = { text: TextNode, file: FileNode, link: LinkNode, group: GroupNode, table: TableNode, stroke: StrokeNode, timer: TimerNode }
 const edgeTypes = { connector: ConnectorEdge }
+const MapPanel = motion.create(Panel)
 const TOOL_KEYS: Record<string, Tool> = { V: 'select', H: 'hand', S: 'sticky', T: 'text', R: 'shape', B: 'table', X: 'connector', P: 'pen', K: 'sticker' }
 // Viewers that take the pointer for their own gestures, and how to use each. The
 // user focuses them first so dragging still moves the item.
@@ -109,12 +112,10 @@ function SessionCanvas({ storageKey, ...props }: Props & { storageKey: string })
   const selectedPage = sync.local?.pages.find((page) => page.id === location.page)
   const page = selectedPage ?? sync.local?.pages[0]
   useEffect(() => {
-    if (page) {
-      if (selectedPage || sync.refreshed) {
-        setLocation((current) => current.page === page.id ? current : { ...current, page: page.id })
-      }
+    if (page && !selectedPage && sync.refreshed) {
+      setLocation((current) => current.page === location.page ? { ...current, page: page.id } : current)
     }
-  }, [page, selectedPage, sync.refreshed])
+  }, [page, selectedPage, sync.refreshed, location.page])
   useEffect(() => {
     if (location.page) saveCanvasLocation(storageKey, location)
   }, [storageKey, location])
@@ -205,8 +206,8 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
   const replay = useCallback((from: 'undo' | 'redo') => replayPage(pageId, from), [replayPage, pageId])
   const [initialViewport] = useState(() => viewports.get(pageId))
   const flow = useReactFlow<BoardNode, BoardEdge>()
-  const { zoom } = useViewport()
   const theme = useArtifactThemeCSS()
+  const sidebarLayout = useContext(SidebarLayout)
   const container = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const toast = useToast()
@@ -254,7 +255,8 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
 
   const [tool, setTool] = useState<Tool>('select')
   const [shape, setShape] = useState<Shape>('rounded')
-  const [busy, setBusy] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const selecting = useStore((state) => state.userSelectionActive)
   useCanvasLayout({ sessionId, page: pageId, local, nodes, hold: dragging || isEditing, apply, container })
 
   const onSelectionChange = useCallback(({ nodes: picked }: OnSelectionChangeParams<BoardNode, BoardEdge>) => {
@@ -379,8 +381,8 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
   return (
     <div
       ref={container}
-      className={`canvas-board tool-${tool}${busy || dragging ? ' canvas-busy' : ''}${tool === 'connector' ? ' canvas-connecting' : ''}${opening ? ' canvas-opening' : ''}`}
-      style={{ '--canvas-zoom': zoom } as CSSProperties}
+      className={`canvas-board tool-${tool}${moving || selecting || dragging ? ' canvas-busy' : ''}${tool === 'connector' ? ' canvas-connecting' : ''}${opening ? ' canvas-opening' : ''}`}
+      data-moving={moving || undefined}
       onPointerDownCapture={touch}
       onWheelCapture={touch}
       onKeyDownCapture={touch}
@@ -442,13 +444,11 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
           onEdgeDoubleClick={(_event, edge) => setEditing(edge.id)}
           onPaneClick={() => setFocused(null)}
           onSelectionChange={onSelectionChange}
-          onMoveStart={(event) => event && setBusy(true)}
+          onMoveStart={(event) => event && setMoving(true)}
           onMoveEnd={(_event, viewport) => {
-            setBusy(false)
+            setMoving(false)
             viewports.set(pageId, viewport)
           }}
-          onSelectionStart={() => setBusy(true)}
-          onSelectionEnd={() => setBusy(false)}
           connectionMode={ConnectionMode.Loose}
           connectionLineStyle={{ stroke: 'var(--canvas-accent)', strokeWidth: 1.5 }}
           reconnectRadius={8}
@@ -467,10 +467,10 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
           maxZoom={4}
           proOptions={{ hideAttribution: true }}
         >
-          {picked.length > 1 ? <SelectionToolbar nodes={picked} /> : null}
+          {!selecting && picked.length > 1 ? <SelectionToolbar nodes={picked} /> : null}
           <CommentBadges nodes={nodes} />
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="var(--canvas-dot)" bgColor="var(--color-bg)" />
-          <Panel position="bottom-right" className="canvas-map canvas-overlay">
+          <MapPanel {...sidebarLayout} position="bottom-right" className="canvas-map canvas-overlay">
             <MiniMap
               pannable
               zoomable
@@ -485,13 +485,13 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
                 <Minus size={14} />
               </button>
               <button type="button" title="Fit everything" onClick={camera.fit}>
-                {Math.round(zoom * 100)}%
+                <ZoomLevel />
               </button>
               <button type="button" aria-label="Zoom in" onClick={camera.zoomIn}>
                 <Plus size={14} />
               </button>
             </div>
-          </Panel>
+          </MapPanel>
         </ReactFlow>
         <ToolLayer tool={tool} shape={shape} onDone={() => setTool('select')} />
         </CanvasUIContext.Provider>
@@ -520,4 +520,9 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
       ) : null}
     </div>
   )
+}
+
+function ZoomLevel() {
+  const percent = useStore((state) => Math.round(state.transform[2] * 100))
+  return `${percent}%`
 }

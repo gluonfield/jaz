@@ -1,9 +1,9 @@
-import { useReactFlow, useStore } from '@xyflow/react'
+import { useReactFlow } from '@xyflow/react'
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { styleOf } from './arrange'
 import { OPPOSITE, newId, nextTo, rectOfNode, rounded, type BoardEdge, type BoardNode, type Rect, type Side } from './board'
-import { useCanvas } from './canvasContext'
+import { useCanvas, useSingleSelection, useZoomStyle } from './canvasContext'
 import { Ghost } from './CanvasShapes'
 import { lookOf } from './format'
 
@@ -13,8 +13,9 @@ import { lookOf } from './format'
 export function NextDot({ id, side }: { id: string; side: Side }) {
   const flow = useReactFlow<BoardNode, BoardEdge>()
   const { add } = useCanvas()
-  const alone = useStore((state) => state.nodes.filter((node) => node.selected).length === 1)
+  const alone = useSingleSelection(id)
   const [ghost, setGhost] = useState<Rect | null>(null)
+  const zoomStyle = useZoomStyle(alone)
   if (!alone) return null
   const node = flow.getNode(id)!
   const from = rectOfNode(node)
@@ -30,7 +31,7 @@ export function NextDot({ id, side }: { id: string; side: Side }) {
   // The outline is placed from the middle of this side, where the dot hangs.
   const middle = { top: [from.width / 2, 0], right: [from.width, from.height / 2], bottom: [from.width / 2, from.height], left: [0, from.height / 2] }[side]
   return (
-    <span className={`canvas-next ${side}`}>
+    <span style={zoomStyle} className={`canvas-next ${side}`}>
       <button
         type="button"
         aria-label={`Add a part on the ${side}`}

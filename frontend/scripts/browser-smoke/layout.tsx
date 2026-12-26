@@ -7,7 +7,6 @@ import { SidePanelControl } from '@/components/session/SidePanelControl'
 import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { BrowserPanelSlot, BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { useBrowserSessions } from '@/lib/browserSessions'
-import { drawerSlide } from '@/lib/dom/drawer'
 import { keys } from '@/lib/query/keys'
 import { SidebarVisibility } from '@/lib/sidebar'
 import { setThemePref } from '@/lib/theme'
@@ -50,7 +49,7 @@ export async function exerciseBrowserLayout(): Promise<void> {
     }, [])
     return <QueryClientProvider client={queryClient}><BrowserWorkspace><SidePanelStateProvider><SidebarVisibility.Provider value={setSidebar}>
       <div className="app-chrome flex h-full">
-        <motion.div className="shrink-0 overflow-hidden" initial={false} animate={drawerSlide({ isMobile: false, open: sidebar, side: 'left', width: sidebarWidth })} transition={{ type: 'spring', stiffness: 400, damping: 36 }}>
+        <motion.div className="shrink-0 overflow-hidden" initial={false} animate={{ width: sidebar ? sidebarWidth : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 36 }}>
           <nav style={{ width: sidebarWidth }} className="h-full bg-surface p-6 text-ink" aria-hidden={!sidebar} aria-label="Main navigation">Jaz</nav>
         </motion.div>
         <button className="absolute left-3 top-3 text-ink" aria-label="Toggle navigation" onClick={() => setSidebar((value) => !value)}>☰</button>

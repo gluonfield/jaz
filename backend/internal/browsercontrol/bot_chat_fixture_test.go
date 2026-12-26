@@ -19,9 +19,9 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/transcript"
 )
 
-type botChatLive struct{}
+type noLiveHydration struct{}
 
-func (botChatLive) HydrationJobs([]string) map[string]acp.HydrationView { return nil }
+func (noLiveHydration) HydrationJobs([]string) map[string]acp.HydrationView { return nil }
 
 func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store) {
 	t.Helper()
@@ -57,7 +57,7 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 	}
 	var mu sync.Mutex
 	var reads []int64
-	handler := sessionsapi.NewMessagesHandler(transcript.NewService(store, botChatLive{}))
+	handler := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveHydration{}))
 	earlier := make(chan struct{})
 	var release sync.Once
 	mux.HandleFunc("GET /v1/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {

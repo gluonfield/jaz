@@ -16,12 +16,13 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/canvas"
+	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	serverapi "github.com/gluonfield/jaz/backend/internal/server"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
-	"github.com/gluonfield/jaz/backend/internal/sessionview"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/backend/internal/transcript"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -41,18 +42,10 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 	mux.Handle("/mcp/canvas", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 	shell := (&serverapi.Server{Store: store, Events: bus}).Handler()
 	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
-	mux.HandleFunc("GET /v1/threads/canvas-agent/messages", func(w http.ResponseWriter, _ *http.Request) {
-		current, err := store.LoadSession(thread.ID)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		events, err := store.LoadSessionEvents(thread.ID)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		json.NewEncoder(w).Encode(map[string]any{"session": sessionview.Public(current), "messages": []any{}, "events": sessionview.Events(events), "latest_event_seq": 0})
+	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveHydration{}))
+	mux.HandleFunc("GET /v1/threads/canvas-agent/messages", func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("id", thread.ID)
+		messages.ServeHTTP(w, r)
 	})
 	mux.Handle("PUT /v1/threads/canvas-agent/user-state", shell)
 	mux.HandleFunc("GET /v1/sessions/canvas-agent/overview", func(w http.ResponseWriter, _ *http.Request) {
@@ -114,7 +107,7 @@ func presentCanvasFixture(ctx context.Context, endpoint, session string) error {
 		return fmt.Errorf("canvas guide: %+v, %v", guide, err)
 	}
 	text := guide.Content[0].(*mcp.TextContent).Text
-	match := regexp.MustCompile("The canvas is `([^`]+)`").FindStringSubmatch(text)
+	match := regexp.MustCompile(`(?m)^Canvas file: (.+)$`).FindStringSubmatch(text)
 	if len(match) != 2 {
 		return fmt.Errorf("guide did not supply a canvas path")
 	}
