@@ -527,6 +527,27 @@ test('a file with no content length stops streaming at the preview limit', async
   expect(cancelled).toBe(true)
 })
 
+test('an HTML attachment reads the full signed object instead of the text preview range', async () => {
+  const api = fixture()
+  const path = '/workspace/reports/page.HTM'
+  const html = new Blob(['<!doctype html><!--', 'x'.repeat(2 << 20), '--><p>End</p>'])
+  replace('fetch', async (url, init) => {
+    const parsed = new URL(url)
+    expect(parsed.pathname).toBe('/v1/runs/run/files/reports/page.HTM')
+    expect(parsed.searchParams.get('ticket')).toBe('rt_signed_abc')
+    expect(parsed.searchParams.get('input_id')).toBe('original')
+    expect(new Headers(init.headers).has('Range')).toBe(false)
+    return new Response(html, { headers: { 'Content-Type': 'application/octet-stream' } })
+  })
+  const page = await api.readSessionFile('thread', { path, inputId: 'original' }, undefined, 'run')
+  expect(page.path).toBe('reports/page.HTM')
+  expect(page.content).toBeUndefined()
+  expect(await page.html.blob.slice(-10).text()).toBe('<p>End</p>')
+
+  replace('fetch', async () => new Response(html.slice(0, 256), { status: 206, headers: { 'Content-Range': `bytes 0-255/${html.size}` } }))
+  await expect(api.readSessionFile('thread', path, undefined, 'run')).rejects.toThrow('incomplete HTML')
+})
+
 test('same-path Cloud attachments keep distinct bytes, grants, downloads and caches', async () => {
   const api = fixture()
   const client = new QueryClient()

@@ -118,7 +118,7 @@ export function SidePanel({
                 <TerminalPanel session={session} visible={visible} />
               ) : tab.kind === 'file' ? (
                 <SidePanelTabBody value={panel.tabBody(tab.id)}>
-                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
+                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRoot={session.runtime_ref?.cwd} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
                 </SidePanelTabBody>
               ) : tab.kind === 'diff' ? (
                 <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />

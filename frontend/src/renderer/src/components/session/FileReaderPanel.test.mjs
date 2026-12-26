@@ -7,6 +7,18 @@ import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 import { viteSuffixes } from '../../../../../scripts/fixtures/vite-suffixes.mjs'
 import { electron } from '../../../../../scripts/test-electron.mjs'
 
+test('a multi-MiB HTML file runs through its last module in the artifact sandbox and saves the original page', async () => {
+  expect(await offscreen('side-panel', 'side-panel-html')).toEqual({
+    seen: false,
+    result: {
+      loaded: { blocked: 'base-uri', opaqueURL: true, referrer: '', bridge: 'function', assets: 'undefined' },
+      isolated: true,
+      sandbox: 'allow-scripts allow-forms',
+      saved: true,
+    },
+  })
+}, 30_000)
+
 test('a file tab shows only its file, and its tab menu carries the file actions', async () => {
   const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
   const runs = join(frontend, '../runs/')

@@ -113,7 +113,7 @@ function decoded(value: string): string {
   }
 }
 
-function normalizeFilePath(path: string): string {
+export function normalizeFilePath(path: string): string {
   const prefix = /^(?:[a-z]:[\\/]|[\\/]{1,2})/i.exec(path)?.[0] ?? ''
   const separator = path.includes('\\') ? '\\' : '/'
   const parts: string[] = []

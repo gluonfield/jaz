@@ -225,7 +225,7 @@ export interface AppBundleInput {
   description?: string
   kind?: BundleKind
   entry?: string
-  html?: string
+  html?: string | Blob
   markdown?: string
 }
 
@@ -248,7 +248,12 @@ export function savedApp(apps: JazApp[], threadId: string | undefined, sourceKey
 // sandboxed storage and nothing that needs approval. appId is the app its
 // source is already saved as, which gets the next version.
 export async function saveApp(input: AppBundleInput, appId?: string): Promise<BundledApp> {
-  const body = { ...input, capabilities: ['storage:personal'] }
+  let { html } = input
+  if (html instanceof Blob) {
+    if (html.size > 10 * 1024 * 1024) throw new Error('Artifact files cannot exceed 10 MiB.')
+    html = await html.text()
+  }
+  const body = { ...input, html, capabilities: ['storage:personal'] }
   const saved = appId ? put<{ app: BundledApp }>(`/v1/apps/${encodeURIComponent(appId)}`, body) : post<{ app: BundledApp }>('/v1/apps', body)
   return (await saved).app
 }

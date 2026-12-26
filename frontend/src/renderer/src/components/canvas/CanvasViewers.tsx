@@ -1,14 +1,14 @@
 import { canOpenFrameLink, isWebLink } from '@/lib/artifacts'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildArtifactDocument, buildComponentDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
+import { buildComponentDocument, buildHTMLFileDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
+import { SandboxedFrame } from '@/components/artifacts/SandboxedFrame'
 import type { CanvasFile } from '@/lib/api/canvas'
 import { apiRequestRevision } from '@/lib/api/client'
-import { effectiveCloudRunId, localSessionPDFBlob, readSessionFile, sessionFileBytes } from '@/lib/api/sessions'
+import { effectiveCloudRunId, localSessionPDFBlob, sessionFileBytes, sessionFileQuery } from '@/lib/api/sessions'
 import { useObjectUrl } from '@/lib/hooks/useObjectUrl'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useModelViewerConnected } from '@/lib/modelViewer'
-import { keys } from '@/lib/query/keys'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { FileReaderLinkProvider, useFileLinks } from '@/lib/fileLinks'
 import { extension, fileName, viewerFor, type Viewer } from './board'
@@ -118,11 +118,8 @@ const NOOP_OPEN_FILE = () => {}
 function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data: unknown }) {
   const { sessionId, cloudRunId, theme } = useCanvas()
   const files = useFileLinks()
-  const read = useQuery({
-    queryKey: [...keys.sessionFile(sessionId, file.path), ...(cloudRunId ? ['cloud', cloudRunId] : []), file.version],
-    queryFn: ({ signal }) => readSessionFile(sessionId, file.path, signal, cloudRunId),
-    staleTime: Infinity,
-  })
+  const query = sessionFileQuery(sessionId, file.path, cloudRunId)
+  const read = useQuery({ ...query, queryKey: [...query.queryKey, file.version ?? ''], staleTime: Infinity })
   const viewer = viewerFor(file.path)
   const text = read.data?.content ?? ''
   const openFile = files?.onOpen ?? NOOP_OPEN_FILE
@@ -138,9 +135,11 @@ function TextFileViewer({ id, file, data }: { id: string; file: CanvasFile; data
   }, [viewer, text, sessionId, cloudRunId, file.path, openFile])
   if (read.isError) return <ViewerFrame id={id}><div className="canvas-viewer-empty">{read.error.message}</div></ViewerFrame>
   if (viewer === 'html') {
+    const html = read.data?.html
     return (
       <ViewerFrame id={id}>
-        <SandboxFrame id={id} title={fileName(file.path)} source={text + theme} data={data} build={(saved) => buildArtifactDocument({ title: fileName(file.path), code: text, loadingMessages: [] }, theme, { canvas: true, data: saved })} />
+        {html ? <CanvasFrame key={file.version + theme} id={id} title={fileName(file.path)} data={data} build={() => buildHTMLFileDocument(html, theme, { canvas: true, data })} />
+          : <div className="canvas-viewer-empty">{read.isPending ? 'Opening…' : 'Binary file — no text preview.'}</div>}
       </ViewerFrame>
     )
   }
@@ -196,7 +195,7 @@ function ComponentFrame({ id, code, error, data }: { id: string; code?: string; 
   }
   return (
     <ViewerFrame id={id}>
-      <SandboxFrame key={id} id={id} title={id} source={code + theme} data={data} build={(saved) => buildComponentDocument(code, theme, saved)} />
+      <CanvasFrame key={code + theme} id={id} title={id} data={data} build={() => buildComponentDocument(code, theme, data)} />
     </ViewerFrame>
   )
 }
@@ -216,15 +215,11 @@ const MOST_DATA = 200_000
 // talking back only through the artifact bridge's messages. Its document is
 // rebuilt when its source changes; a change to the item's saved data reaches
 // the running frame as a message instead.
-function SandboxFrame({ id, title, source, data, build }: { id: string; title: string; source: string; data: unknown; build: (data: unknown) => string }) {
+function CanvasFrame({ id, title, data, build }: { id: string; title: string; data: unknown; build: () => string | Blob }) {
   const { prompt, commit } = useCanvas()
   const frame = useRef<HTMLIFrameElement>(null)
   const [error, setError] = useState('')
-  const [built, setBuilt] = useState(() => ({ source, document: build(data) }))
-  if (built.source !== source) {
-    setBuilt({ source, document: build(data) })
-    setError('')
-  }
+  const [doc] = useState(build)
   const tell = useCallback(() => {
     frame.current?.contentWindow?.postMessage({ type: 'jaz:canvas-data', data: data ?? null }, '*')
   }, [data])
@@ -253,7 +248,7 @@ function SandboxFrame({ id, title, source, data, build }: { id: string; title: s
   }, [id, data, prompt, commit])
   return (
     <>
-      <iframe ref={frame} className="canvas-frame" title={title} sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" srcDoc={built.document} onLoad={tell} />
+      <SandboxedFrame ref={frame} className="canvas-frame" title={title} document={doc} onLoad={tell} />
       {error ? <div className="canvas-component-error overlay">{error}</div> : null}
     </>
   )

@@ -3,7 +3,7 @@ import scrollbarCSS from '../../../../../protocol/artifacthost/scrollbars.css?ra
 import scrollbarScript from '../../../../../protocol/artifacthost/scrollbars.js?raw'
 import tokensCSS from '../../../../../protocol/artifacthost/tokens.css?raw'
 import widgetCSS from '../../../../../protocol/artifacthost/widget.css?raw'
-import { sanitizeAssetOrigin, type AgentState, type ArtifactInput } from './artifacts'
+import { sanitizeAssetOrigin, type AgentState, type ArtifactInput, type HTMLFile } from './artifacts'
 
 // The sandboxed document an artifact runs in: the shared host stylesheet and
 // bridge, the app's theme, the CSP, and each surface's own scripts.
@@ -372,22 +372,30 @@ export function artifactThemeCSS({ scheme, vars }: ArtifactTheme): string {
 
 // Inline artifacts, board tiles and canvas HTML share the theme and CSP.
 // Each surface adds its own layout and interaction bridge.
-export function buildArtifactDocument(
-  input: ArtifactInput,
-  theme: string,
-  opts: {
-    measureLayout?: boolean
-    canvas?: boolean
-    forwardWheel?: boolean
-    data?: unknown
-    agentState?: AgentState
-    viewState?: unknown
-    pluginView?: boolean
-    assetOrigin?: string
-    resolveAsset?: boolean
-    hostScript?: string
-  } = {},
-): string {
+type HostOptions = {
+  measureLayout?: boolean
+  canvas?: boolean
+  forwardWheel?: boolean
+  data?: unknown
+  agentState?: AgentState
+  viewState?: unknown
+  pluginView?: boolean
+  assetOrigin?: string
+  resolveAsset?: boolean
+  hostScript?: string
+}
+
+export function buildArtifactDocument(input: ArtifactInput, theme: string, opts: HostOptions = {}): string {
+  const page = isFullHTMLDocument(input.code)
+  return artifactHead(page, theme, opts) + input.code + (page ? '' : '</body></html>')
+}
+
+export function buildHTMLFileDocument(file: HTMLFile, theme: string, opts: HostOptions = {}): Blob {
+  const page = isFullHTMLDocument(file.prefix)
+  return new Blob([artifactHead(page, theme, opts), file.blob, page ? '' : '</body></html>'], { type: 'text/html;charset=utf-8' })
+}
+
+function artifactHead(page: boolean, theme: string, opts: HostOptions) {
   const csp = buildArtifactCSP(opts.pluginView, opts.assetOrigin)
   const data = opts.canvas || opts.data !== undefined ? dataScript(opts.data, opts.agentState) : ''
   const viewState = opts.viewState !== undefined ? viewStateScript(opts.viewState) : ''
@@ -395,13 +403,11 @@ export function buildArtifactDocument(
   const canvasBridge = opts.canvas ? canvasBridgeScript : opts.forwardWheel ? wheelBridgeScript : ''
   const bridge = hostBridge + (opts.measureLayout ? tileBridgeScript : '') + canvasBridge + data + viewState + assets + (opts.hostScript ?? '')
   const tokens = theme + hostTokens + (opts.canvas ? canvasCSS : '')
-  const page = isFullHTMLDocument(input.code)
   // A board tile fills a fixed cell, so the document height must resolve to the
   // viewport — then a fragment using height:100% fills the tile. Inline
   // widgets grow to their content instead, so they must NOT get this.
   const css = page ? tokens : tokens + widgetCSS + (opts.measureLayout ? 'html,body{height:100%}' : '')
-  const code = page ? input.code : `</head><body>${input.code}</body></html>`
-  return injectArtifactHost(code, css, bridge, csp)
+  return injectArtifactHost(page ? '' : '</head><body>', css, bridge, csp)
 }
 
 // A canvas component is CommonJS compiled from the agent's TSX. React and any

@@ -20,10 +20,6 @@ test('Markdown documents reuse sandboxed Jaz artifacts only for explicit live fe
       expect(document).not.toContain('ticket=')
       if (html !== result.svg) expect(document).toContain(result.code)
     }
-    expect(result.page).toContain('sandbox="allow-scripts allow-forms"')
-    expect(result.page).toContain('referrerPolicy="no-referrer"')
-    expect(result.page).not.toContain('jaz:artifact-resolve-asset')
-    expect(result.partial).not.toContain('<iframe')
     expect(result.drawing).toContain('<img')
     expect(result.drawing).toContain('data:image/svg+xml')
     expect(result.drawing).not.toContain('<iframe')

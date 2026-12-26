@@ -1,4 +1,4 @@
-import type { FileReference } from '@shared/fileReader'
+import { documentFormat, type FileReference } from '@shared/fileReader'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
@@ -9,7 +9,7 @@ import { ApiError, readAPIResponse } from '@/lib/api/response'
 import { queryOptions } from '@tanstack/react-query'
 import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
 import { request } from '@/lib/api/client'
-import { sanitizeAssetOrigin, type ResolvedAsset } from '@/lib/artifacts'
+import { sanitizeAssetOrigin, type HTMLFile, type ResolvedAsset } from '@/lib/artifacts'
 import { backendTransportUrl } from '@/lib/clientRuntime'
 import type { MessageContextInput } from '@/lib/messageContext'
 import { telemetry } from '@/lib/telemetry'
@@ -39,6 +39,7 @@ import {
   cloudRunFileUrl,
   grantCloudRunAsset,
   normalizeAssetGrant,
+  normalizeCloudRunRelpath,
   readCloudRunFile,
   sha256Hex,
   uploadCloudFile,
@@ -510,17 +511,35 @@ export const sessionFileQuery = (id: string, file: FileTarget, cloudRunId?: stri
     queryKey: sessionFileKey(id, file, runId),
     queryFn: ({ signal }) => readSessionFile(id, file, signal, runId),
     staleTime: 15_000,
+    gcTime: documentFormat(fileTarget(file).path) === 'html' ? 0 : undefined,
   })
 }
 
-export function readSessionFile(
+export async function readSessionFile(
   id: string,
   file: FileTarget,
   signal?: AbortSignal,
   cloudRunId?: string,
-): Promise<SessionFileRead> {
+): Promise<SessionFileRead & { html?: HTMLFile }> {
   const { path, inputId } = fileTarget(file)
   const runId = effectiveCloudRunId(id, cloudRunId)
+  if (documentFormat(path) === 'html') {
+    const response = await sessionFileResponse(id, file, signal, runId)
+    if (response.status === 206) {
+      await response.body?.cancel()
+      throw new Error('The server returned an incomplete HTML page.')
+    }
+    const blob = await response.blob()
+    const prefix = await blob.slice(0, 4096).text()
+    const binary = prefix.includes('\0')
+    return {
+      path: runId ? normalizeCloudRunRelpath(path) : path,
+      size: blob.size,
+      binary,
+      html: binary ? undefined : { blob, prefix },
+      version: response.headers.get('ETag') ?? undefined,
+    }
+  }
   if (runId) {
     return readCloudRunFile(runId, path, signal, inputId)
   }

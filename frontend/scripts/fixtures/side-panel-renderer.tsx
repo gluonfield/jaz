@@ -245,6 +245,43 @@ const models = async () => {
   return { connected: await shows(true), disconnected: await shows(false), reconnected: await shows(true) }
 }
 
+const htmlPage = async () => {
+  await until(() => panel)
+  const path = 'docs/preview.html'
+  const source = `<!doctype html><!--${'x'.repeat(3 * 1024 * 1024)}--><script type="module">
+    addEventListener('securitypolicyviolation', event => {
+      parent.postMessage({
+        blocked: event.effectiveDirective, opaqueURL: location.href.startsWith('blob:null/'),
+        referrer: document.referrer, bridge: typeof openLink, assets: typeof window.jaz?.resolveAsset
+      }, '*')
+    })
+    const base = document.createElement('base')
+    base.href = 'https://example.invalid/'
+    document.head.append(base)
+  </script>`
+  const fetch = window.fetch
+  window.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+    if (url.pathname.endsWith('/file') && url.searchParams.get('path') === path) {
+      if (url.searchParams.get('raw') === '1') return new Response(source)
+      return Response.json({ path, size: source.length, truncated: true, content: source.slice(0, 1024 * 1024) })
+    }
+    return fetch(input, init)
+  }
+  let loaded
+  window.addEventListener('message', (event) => {
+    if (event.data?.blocked && event.source === body(`file:${path}`)?.querySelector('iframe')?.contentWindow) loaded = event.data
+  })
+  panel!.openFile(path)
+  await until(() => loaded)
+  const frame = body(`file:${path}`).querySelector('iframe')!
+  await openMenu(path)
+  await choose('Save as artifact')
+  await until(() => writes().length)
+  const saved = JSON.parse(writes()[0].body)
+  return { loaded, isolated: frame.contentDocument === null, sandbox: frame.sandbox.value, saved: saved.html === source && saved.source_key === '/work/docs/preview.html' }
+}
+
 // Opens a source file and an editable document, reading what each shows around
 // its content and what each tab's menu offers, then saves an unsaved edit as an
 // artifact from the menu and recovers from the failed save.
@@ -252,6 +289,7 @@ Object.assign(window, {
   showTabs,
   closing,
   models,
+  htmlPage,
   closeShortcut: () => closeShortcut!(),
   scenario: async () => {
     await until(() => panel)

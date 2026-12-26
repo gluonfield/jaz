@@ -1,5 +1,7 @@
 import type { ArtifactEvent } from './api/types'
 
+export type HTMLFile = { blob: Blob; prefix: string }
+
 export interface ArtifactInput {
   title: string
   code: string

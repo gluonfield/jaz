@@ -8,6 +8,7 @@ import { DocumentEditor, isEditableDocument } from '@/components/document/Docume
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { ApiError } from '@/lib/api/client'
 import { effectiveCloudRunId, grantSessionAsset, healthQuery, sessionFileBytes, sessionFileQuery } from '@/lib/api/sessions'
+import type { HTMLFile } from '@/lib/artifacts'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { useFileLocation } from '@/lib/hooks/useFileLocation'
 import { useRefetchAfterWork } from '@/lib/hooks/useRefetchAfterWork'
@@ -17,7 +18,7 @@ import { markdownDocumentTitle } from '@/lib/markdownDocuments'
 import { useModelViewerConnected } from '@/lib/modelViewer'
 import { FileActions } from '@/components/session/FileActions'
 import { Button } from '@/components/ui/Button'
-import { documentFormat, isMarkdownPath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
+import { documentFormat, isAbsoluteFilePath, isMarkdownPath, normalizeFilePath, resolveFileLink, resolvePageLink, type FileLocation, type FileReference } from '@shared/fileReader'
 
 const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetFileView'))
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
@@ -28,6 +29,7 @@ const ModelFileView = lazy(() => import('@/components/session/ModelFileView'))
 export const FileReaderPanel = memo(function FileReaderPanel({
   sessionId,
   cloudRunId,
+  fileRoot,
   fileRef,
   visible,
   working = false,
@@ -36,6 +38,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 }: {
   sessionId: string
   cloudRunId?: string
+  fileRoot?: string
   fileRef: FileReference | null
   visible: boolean
   working?: boolean
@@ -100,12 +103,18 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     return <DocumentEditor key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
-  const app: AppSource | undefined = (markdown || format === 'html' || format === 'svg') && file.data && content?.trim() ? {
-    sourceKey: inputId ? `upload:${inputId}` : file.data.path,
-    bundle: () => markdown
-      ? { title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }
-      : { title: filePath.split(/[\\/]/).at(-1) || 'Artifact', kind: 'artifact', entry: `index.${format}`, html: content },
-  } : undefined
+  const html = file.data?.html
+  const path = html && !runId && fileRoot && !isAbsoluteFilePath(filePath)
+    ? normalizeFilePath(`${fileRoot}/${filePath}`)
+    : file.data?.path ?? filePath
+  const sourceKey = inputId ? `upload:${inputId}` : path
+  let app: AppSource | undefined
+  if (markdown && content?.trim()) {
+    app = { sourceKey, bundle: () => ({ title: markdownDocumentTitle(content, filePath), kind: 'document', entry: 'index.md', markdown: content }) }
+  } else if (html?.blob.size || (format === 'svg' && content?.trim())) {
+    const title = filePath.split(/[\\/]/).at(-1) || 'Artifact'
+    app = { sourceKey, bundle: () => ({ title, kind: 'artifact', entry: `index.${format}`, html: html?.blob ?? content }) }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -167,12 +176,10 @@ export const FileReaderPanel = memo(function FileReaderPanel({
           ) : (
             <p className="px-3 py-4 text-[12px] text-danger">{markdown ? 'Couldn’t open this document. Try opening it again.' : <>Couldn&apos;t open the file: {file.error.message}</>}</p>
           )
-        ) : format === 'html' && file.data.truncated ? (
-          <p className="p-3 text-[12px] text-ink-3">This page is too large to preview. Download the file to view it in full.</p>
         ) : file.data.binary ? (
           <p className="px-3 py-4 text-[12px] text-ink-3">Binary file — no text preview.</p>
-        ) : format === 'html' ? (
-          <HTMLFileView key={file.data.path} path={file.data.path} content={file.data.content ?? ''} onOpenFile={onOpenFile} />
+        ) : html ? (
+          <HTMLFileView key={readerKey + (file.data.version ?? file.dataUpdatedAt)} path={path} file={html} onOpenFile={onOpenFile} />
         ) : (
           <FilePreview
             sessionId={sessionId}
@@ -220,8 +227,8 @@ function FilePreview({
 
 // A local page runs in the artifact sandbox, filling the reader, and its
 // links to workspace files open beside it.
-function HTMLFileView({ path, content, onOpenFile }: { path: string; content: string; onOpenFile: (file: FileReference) => void }) {
-  const input = useMemo(() => ({ title: path.split(/[\\/]/).at(-1) ?? path, code: content, loadingMessages: [] }), [path, content])
+function HTMLFileView({ path, file, onOpenFile }: { path: string; file: HTMLFile; onOpenFile: (file: FileReference) => void }) {
+  const input = useMemo(() => ({ title: path.split(/[\\/]/).at(-1) ?? path, file }), [path, file])
   const openLink = useCallback((href: string) => {
     const file = resolvePageLink(href, path)
     if (file) onOpenFile(file)

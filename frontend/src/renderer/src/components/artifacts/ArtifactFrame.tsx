@@ -1,8 +1,9 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildArtifactDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
-import { ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactSourceKey, canOpenFrameLink, createHeightThrottle, isWebLink, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
+import { buildArtifactDocument, buildHTMLFileDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
+import { ARTIFACT_START_HEIGHT, artifactErrorForDisplay, artifactSourceKey, canOpenFrameLink, createHeightThrottle, isWebLink, type AgentState, type ArtifactInput, type HTMLFile, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
+import { SandboxedFrame } from './SandboxedFrame'
 
 interface ArtifactMessage {
   type?: string
@@ -24,7 +25,7 @@ interface ArtifactMessage {
 const drawnHeights = new Map<string, number>()
 
 export function ArtifactFrame({ input, data, agentState, viewState, pluginView = false, fill = false, forwardWheel = false, assetOrigin, pending = false, executionError = '', onSendPrompt, onOpenLink, onOpenView, onViewState, onResolveAsset }: {
-  input: ArtifactInput
+  input: ArtifactInput | { title: string; file: HTMLFile; loadingMessages?: never }
   // A page fills its container and scrolls inside itself, instead of growing to its content.
   fill?: boolean
   forwardWheel?: boolean
@@ -44,13 +45,14 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   const theme = useArtifactThemeCSS()
   const frameRef = useRef<HTMLIFrameElement>(null)
   const savedViewState = useRef(viewState)
-  const key = useMemo(() => artifactSourceKey(input), [input])
+  const key = useMemo(() => 'file' in input ? input.title : artifactSourceKey(input), [input])
   const [height, setHeight] = useState(() => drawnHeights.get(key) ?? ARTIFACT_START_HEIGHT)
   const [error, setError] = useState('')
   const [built] = useState({ data, agentState })
   const hasResolveAsset = Boolean(onResolveAsset)
   const doc = useMemo(() => {
     if (executionError) return ''
+    if ('file' in input) return buildHTMLFileDocument(input.file, theme)
     return buildArtifactDocument(input, theme, {
       ...built,
       viewState: savedViewState.current,
@@ -155,17 +157,15 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
       ) : pending ? (
         <div className="flex min-h-10 items-center gap-1.5 px-3 py-2 text-[11px] text-ink-3">
           <LoaderCircle className="size-3 animate-spin text-running" aria-hidden />
-          {input.loadingMessages[0] ?? 'Rendering'}
+          {input.loadingMessages?.[0] ?? 'Rendering'}
         </div>
       ) : (
         // A replacement document must not inherit focus or queued messages from the previous one.
-        <iframe
-          key={doc}
+        <SandboxedFrame
+          key={typeof doc === 'string' ? doc : theme}
           ref={frameRef}
           title={input.title}
-          sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer"
-          srcDoc={doc}
+          document={doc}
           onLoad={sendData}
           style={fill ? undefined : { height }}
           className={`block w-full border-0 bg-transparent ${fill ? 'h-full' : ''}`}
