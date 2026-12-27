@@ -762,6 +762,40 @@ func TestProcessEnvUsesSplitOpenCodeProviderModel(t *testing.T) {
 	}
 }
 
+func TestProcessEnvWritesTrustedRouterProviderConfig(t *testing.T) {
+	env, err := NewManager(nil, Config{
+		Root: t.TempDir(),
+		Providers: map[string]modelprovider.ModelProviderConfig{
+			modelprovider.ProviderOpenRouter:    {APIKey: "openrouter-key"},
+			modelprovider.ProviderTrustedRouter: {APIKey: "trustedrouter-key"},
+		},
+	}, nil).openCodeTestEnv(t, AgentConfig{
+		ProviderMode:  AgentProviderModeAgentDefaults,
+		ModelProvider: modelprovider.ProviderTrustedRouter,
+		Model:         "z-ai/glm-5.2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["TRUSTEDROUTER_API_KEY"] != "trustedrouter-key" || env["OPENROUTER_API_KEY"] != "" {
+		t.Fatalf("OpenCode must get only the selected provider's key: %#v", env)
+	}
+	var content openCodeConfigContent
+	if err := json.Unmarshal([]byte(env["OPENCODE_CONFIG_CONTENT"]), &content); err != nil {
+		t.Fatal(err)
+	}
+	got := content.Provider[modelprovider.ProviderTrustedRouter]
+	if content.Model != "trustedrouter/z-ai/glm-5.2" || got.API != "https://api.trustedrouter.com/v1" || got.NPM != openCodeOpenAICompatibleNPM {
+		t.Fatalf("TrustedRouter config = %#v", content)
+	}
+	if _, ok := got.Models["z-ai/glm-5.2"]; !ok {
+		t.Fatalf("TrustedRouter models = %#v", got.Models)
+	}
+	if got.Options == nil || got.Options.APIKey != "{env:TRUSTEDROUTER_API_KEY}" || got.Options.Headers["X-Title"] != "Jaz" {
+		t.Fatalf("TrustedRouter options = %#v", got.Options)
+	}
+}
+
 func TestProcessEnvWritesQwenRegionalCustomProviderConfig(t *testing.T) {
 	root := t.TempDir()
 	env, err := NewManager(nil, Config{

@@ -122,13 +122,13 @@ Jaz runs eight coding agents over [ACP](https://agentclientprotocol.com), and yo
 
 | Agent | Provider | Sign in with |
 |---|---|---|
-| **Codex** | OpenAI | ChatGPT plan, or OpenAI or OpenRouter API key |
+| **Codex** | OpenAI | ChatGPT plan, or OpenAI, OpenRouter or [TrustedRouter](https://trustedrouter.com/?utm_source=jaz) API key |
 | **Claude Code** | Anthropic | Claude Pro/Max plan, or Anthropic API key |
 | **Kimi Code** | Moonshot AI | kimi.ai account |
 | **Antigravity** | Google | Google account |
 | **Grok** | xAI | Grok account, or xAI API key |
 | **Muse Code** | Meta | Meta account, or Meta API key |
-| **OpenCode** | Open source | OpenRouter or OpenAI API key |
+| **OpenCode** | Open source | OpenRouter, OpenAI or TrustedRouter API key |
 | **GitHub Copilot** | GitHub | GitHub account with Copilot access |
 
 Codex advertises GPT-6.3 Astra and its account-specific reasoning modes through its model catalog. The live Codex 0.177.1 catalog reports medium by default and a 272,000-token default window. The public API model ID is `gpt-6.3-astra`. [OpenAI model reference](https://developers.openai.com/api/docs/models/gpt-6.3-astra)

@@ -138,6 +138,9 @@ func codexLaunchProvider(
 	if envKey := strings.TrimSpace(meta.APIKeyEnv); envKey != "" {
 		provider["env_key"] = envKey
 	}
+	if len(meta.Headers) > 0 {
+		provider["http_headers"] = meta.Headers
+	}
 	return meta.ID, provider
 }
 

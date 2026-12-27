@@ -116,6 +116,11 @@ func TestCodexLaunchProvider(t *testing.T) {
 			"name": "Acme", "base_url": "https://acme.test/v1",
 			"env_key": "ACME_KEY", "wire_api": "responses",
 		}},
+		{modelprovider.ProviderTrustedRouter, modelprovider.ProviderTrustedRouter, map[string]any{
+			"name": "TrustedRouter", "base_url": "https://api.trustedrouter.com/v1",
+			"env_key": "TRUSTEDROUTER_API_KEY", "wire_api": "responses",
+			"http_headers": map[string]string{"X-Title": "Jaz"},
+		}},
 	} {
 		id, config := codexLaunchProvider(AgentConfig{ModelProvider: test.id}, providers)
 		if id != test.wantID || !reflect.DeepEqual(config, test.wantConfig) {
