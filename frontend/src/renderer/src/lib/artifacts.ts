@@ -1,20 +1,25 @@
 import type { ArtifactEvent } from './api/types'
 
-export type HTMLFile = { blob: Blob; page: boolean; blank: boolean }
+export type HTMLFile = { blob: Blob; kind: 'page' | 'fragment' | 'blank' }
 
-export async function readHTMLFile(blob: Blob): Promise<HTMLFile | null> {
-  const sample = blob.slice(0, 4096)
+export async function readHTMLFile(source: Blob): Promise<HTMLFile | null> {
+  let blob = source
   const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
-  const prefix = decoder.decode(await sample.arrayBuffer(), { stream: sample.size < blob.size })
-  if (prefix.includes('\0')) return null
-  const page = isFullHTMLDocument(prefix, sample.size < blob.size)
-  let blank = !prefix.trim()
-  for (let offset = sample.size; blank && offset < blob.size; offset += sample.size) {
-    const end = offset + sample.size
-    blank = !decoder.decode(await blob.slice(offset, end).arrayBuffer(), { stream: end < blob.size }).trim()
+  const chunk = 4096
+  let prefix = ''
+  for (let start = 0; start < source.size; start += chunk) {
+    const end = start + chunk
+    const partial = end < source.size
+    const text = decoder.decode(await source.slice(start, end).arrayBuffer(), { stream: partial })
+    if (text.includes('\0')) return null
+    // After the host script a leading BOM would be body text and close the head.
+    if (start === 0 && text.startsWith('\ufeff')) blob = source.slice(3)
+    prefix = (prefix + text).trimStart()
+    if (prefix && (!partial || prefix.length >= chunk)) {
+      return { blob, kind: isFullHTMLDocument(prefix, partial) ? 'page' : 'fragment' }
+    }
   }
-  // After the host script a leading BOM would be body text and close the head.
-  return { blob: prefix.startsWith('\ufeff') ? blob.slice(3) : blob, page, blank }
+  return { blob, kind: 'blank' }
 }
 
 // A full document lays out its own page; a fragment is laid out by its host.

@@ -249,7 +249,7 @@ if (policy?.content.includes("default-src 'none'") && jaz.version === 2 &&
     bookmark()!.click()
     bookmark()!.click()
     await until(() => opened.length > 0 && client.isMutating() === 0)
-    if (opened.join() !== 'second' || saves.length !== 3) throw new Error('A widget must save and open exactly once in the active thread')
+    if (opened.join() !== 'second' || saves.map(app => app.source_thread_id).join() !== 'artifacts,first,second') throw new Error('A widget must save and open exactly once in the active thread')
   } finally {
     window.fetch = originalFetch
     root.unmount()

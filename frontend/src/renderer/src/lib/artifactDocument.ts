@@ -417,7 +417,8 @@ export function buildArtifactDocument(input: ArtifactInput, theme: string, opts:
   return artifactHead(page, theme, opts) + input.code + (page ? '' : '</body></html>')
 }
 
-export function buildHTMLFileDocument({ blob, page }: HTMLFile, theme: string, opts: HostOptions = {}): Blob {
+export function buildHTMLFileDocument({ blob, kind }: HTMLFile, theme: string, opts: HostOptions = {}): Blob {
+  const page = kind === 'page'
   return new Blob([artifactHead(page, theme, opts), blob, page ? '' : '</body></html>'], { type: 'text/html;charset=utf-8' })
 }
 

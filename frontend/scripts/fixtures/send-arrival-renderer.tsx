@@ -16,7 +16,7 @@ const said = (seq: number, role: 'user' | 'assistant', content: string): ChatMes
 })
 const histories = new Map<string, SessionMessages>()
 function store(id: string, messages: ChatMessage[], events: SessionEvent[] = []) {
-  const head = Math.max(...messages.map(({ seq }) => seq), ...events.map(({ seq }) => seq))
+  const head = Math.max(...messages.map(({ seq }) => seq), ...events.map(({ seq = 0 }) => seq))
   const { history_view: _view, ...page } = historyPage(head, 1)
   histories.set(id, {
     session: { id, slug: id, runtime: 'acp', status: 'idle', created_at: at(0), updated_at: at(head) },
@@ -59,10 +59,11 @@ const motionOf = (animation: Animation) => [...new Set((animation.effect as Keyf
 function glidePath(slide: Animation, anchor: HTMLElement, before: number) {
   const time = slide.currentTime
   const duration = Number(slide.effect!.getComputedTiming().activeDuration)
-  const path: number[] = []
-  for (let step = 0; step <= 12; step++) {
+  const displacement = () => Math.round(before - anchor.getBoundingClientRect().top)
+  const path = [displacement()]
+  for (let step = 1; step <= 12; step++) {
     slide.currentTime = duration * step / 12
-    path.push(Math.round(before - anchor.getBoundingClientRect().top))
+    path.push(displacement())
   }
   slide.currentTime = time
   return path

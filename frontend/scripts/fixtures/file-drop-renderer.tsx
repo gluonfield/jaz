@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ComposerCard } from '@/components/session/Composer'
 import { FileDropScope, installFileDropGuard, useFileDropTarget } from '@/components/ui/FileDrop'
@@ -80,10 +81,12 @@ function overlay(scope: string) {
   return element(scope).querySelector(':scope > .z-file-drop')
 }
 
-const litUp = (scope: string) => until(`${scope} did not light up`, () => {
+function fullyLit(scope: string) {
   const node = overlay(scope)
-  return node && getComputedStyle(node).opacity === '1'
-})
+  return node && getComputedStyle(node).opacity === '1' && !node.getAnimations().length
+}
+
+const litUp = (scope: string) => until(`${scope} did not light up`, () => fullyLit(scope))
 const cleared = (scope: string) => until(`${scope} stayed lit`, () => !overlay(scope))
 
 // The regions lit up, each as 'whole' when its overlay covers all of it.
@@ -134,7 +137,10 @@ async function scenario() {
   const overCanvas = lit()
   await move(canvas, element('#second'))
   await litUp('#chat')
-  drag('dragleave', element('#second'))
+  // The leave itself must start dismissal, before the lost-drag watchdog can help.
+  flushSync(() => drag('dragleave', element('#second')))
+  await frame()
+  if (fullyLit('#chat')) throw new Error('The chat stayed lit on dragleave')
   await cleared('#chat')
   const leftWindow = lit()
   await move(null, element('#first'))

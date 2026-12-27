@@ -164,11 +164,14 @@ test('resolvePluginAssetRelpath resolves relative to view.file and blocks worksp
   expect(() => resolvePluginAssetRelpath('a.glb', '../evil/scene.json')).toThrow()
 })
 
-test('an HTML file with leading whitespace can still have content beyond the preview sample', async () => {
+test('HTML classification follows leading whitespace across a split UTF-8 character', async () => {
   const spaces = '\ufeff' + ' '.repeat(4092) + '\u3000\n'
-  expect((await readHTMLFile(new Blob([spaces]))).blank).toBe(true)
+  expect((await readHTMLFile(new Blob([spaces]))).kind).toBe('blank')
+  expect((await readHTMLFile(new Blob([spaces, '<!doctype html>']))).kind).toBe('page')
+  expect((await readHTMLFile(new Blob([' '.repeat(4095), '<html>']))).kind).toBe('page')
+  expect(await readHTMLFile(new Blob([spaces, '\0binary']))).toBeNull()
   const file = await readHTMLFile(new Blob([spaces, '<p>Content</p>']))
-  expect(file.blank).toBe(false)
+  expect(file.kind).toBe('fragment')
   expect(await file.blob.text()).toBe(spaces.slice(1) + '<p>Content</p>')
 })
 
