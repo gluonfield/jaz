@@ -1,0 +1,1 @@
+[Make Interfaces Feel Better](https://github.com/jakubkrehel/make-interfaces-feel-better/tree/384562064fcdd99778fcbafd8729626fe6aab02f) © 2026 Jakub Krehel. The [MIT licence](LICENSE.txt) named in the upstream README is [reproduced from the author’s licence file](https://github.com/jakubkrehel/make-interfaces-feel-better/blob/366f0f86efcb2811c26e2cf386d09cf2ddc35fcb/LICENSE).

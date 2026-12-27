@@ -1,0 +1,1 @@
+[Design Engineering](https://github.com/emilkowalski/skills/tree/85e8e2363b713506e1d5b6e07a0eb2da66be1bc3/skills/emil-design-eng) © 2026 Emil Kowalski. [MIT licence](LICENSE.txt). Jaz omitted the fixed opening response.
