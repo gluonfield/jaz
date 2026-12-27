@@ -18,6 +18,10 @@
 A personal AI on machines you own — any agent, loops that run overnight, boards,
 memory, and git control. Client/server split, always-on, open source end to end.
 
+[Download](#download) · [Examples](#examples) · [Run from source](#development)
+
+![Choose an agent, model and reasoning effort on the Jaz home screen](docs/images/readme/01-agents.webp)
+
 ## Guiding Principles
 
 - Use the major coding agents. Frontier labs are investing heavily in coding agents and benchmarks. Jaz should reuse that work, not reinvent it.
@@ -56,65 +60,62 @@ memory, and git control. Client/server split, always-on, open source end to end.
 
 ## Examples
 
-**Every coding agent, one composer.** Codex, Claude, Kimi, Grok, OpenCode, Antigravity, Muse or GitHub Copilot per thread, on the plans you already pay for.
+**Add euro pricing.** Review the diff, queue a follow-up while tests run and check the page in the side browser.
 
-![Agent picker on the Jaz home screen](docs/images/readme/01-agents.webp)
+<p align="center">
+  <img width="400" alt="Checkout changes in a worktree with the option to queue a request to round euro prices" src="docs/images/readme/06-ship-from-thread.webp">
+  <img width="400" alt="An agent using the browser beside the coding thread" src="docs/images/readme/05-browser.webp">
+</p>
+
+**Build a calculator.** Change the seat count and billing period in chat, then save the calculator to Artifacts.
+
+<p align="center">
+  <img width="400" alt="Interactive seat pricing calculator with monthly and annual billing" src="docs/images/readme/13-inline-artifacts.webp">
+  <img width="400" alt="The saved calculator alongside dashboards and a release checklist in Artifacts" src="docs/images/readme/14-artifacts-library.webp">
+</p>
+
+**Plan a release.** Sketch the architecture on Canvas and track the team's issues in Jaz Tasks.
+
+<p align="center">
+  <img width="400" alt="Canvas diagram connecting coding agents, the Jaz runtime and apps" src="docs/images/readme/02-canvas.webp">
+  <img width="400" alt="Engineering issues grouped by status in Jaz Tasks" src="docs/images/readme/10-tasks.webp">
+</p>
+
+**Talk to a bot.** Ask about launch blockers by voice on desktop or check a live chart on your iPhone.
+
+<p align="center">
+  <img width="400" alt="A floating voice transcript of a launch checklist review with Prime" src="docs/images/readme/03-voice.webp">
+  <img width="400" alt="Jaz on iPhone showing bots, a webhook delivery chart and a voice call" src="docs/images/readme/04-iphone.webp">
+</p>
+
+**Work from the keyboard.** On macOS, use <kbd>⌘K</kbd> to find commands or <kbd>⌥Space</kbd> to ask Jaz from another app.
+
+<p align="center">
+  <img width="400" alt="Command menu filtered to workspace and settings actions" src="docs/images/readme/15-command-menu.webp">
+  <img width="400" alt="Floating launcher with a model picker and screen capture" src="docs/images/readme/16-launcher.webp">
+</p>
+
+**Settings.** Compare token usage across agents or choose a new scene for the home screen.
+
+<p align="center">
+  <img width="400" alt="Daily token usage broken down by activity, agent and model" src="docs/images/readme/08-usage.webp">
+  <img width="400" alt="Four home screens with a sunset, lanterns, koi and a night train" src="docs/images/readme/12-sceneries.webp">
+</p>
+
+<details>
+<summary>More examples</summary>
+
+[Agent settings](docs/images/readme/07-connect-every-agent.webp) · [CRM pipeline](docs/images/readme/09-crm.webp) · [Theme editor](docs/images/readme/11-colour-theme.webp)
 
 **Ultrathink.**
 
 https://github.com/user-attachments/assets/16062e29-f4ae-4484-87ca-3a5977fac88b
 
-**Canvas.** The agent keeps a live board of charts, tables and notes beside the chat.
-
-![Canvas with live charts beside the chat](docs/images/readme/02-canvas.webp)
-
 **Interactive visualisations.**
 
-<img width="1280" height="864" alt="Interactive visualisation in a thread" src="https://github.com/user-attachments/assets/16ef73b3-5525-45f3-86d1-7c16c07cc412" />
+<img width="1280" height="864" alt="Interactive globe in a thread" src="https://github.com/user-attachments/assets/16ef73b3-5525-45f3-86d1-7c16c07cc412" />
 
-**Talk to your bots.** Voice mode in the chat, and a floating pill with a live transcript once the app is minimised.
-
-![Voice mode in a bot chat and the floating voice pill](docs/images/readme/03-voice.webp)
-
-**Bots hand off work.** A bot delegates a fix to Codex, reviews it, merges it and reports back. Its tasks, routines and memory live in its panel.
-
-![A bot delegating a fix to Codex, with its task panel](docs/images/readme/04-bot-hands-off-work.webp)
-
-**Routines with real output.** A bot wakes every morning, checks sources and keeps a living document up to date.
-
-![A routine bot and the events document it maintains](docs/images/readme/05-bot-routines.webp)
-
-**Ship from the thread.** Inline diffs, commands and checks, on a worktree.
-
-![Inline diffs in a coding thread](docs/images/readme/06-ship-from-thread.webp)
-
-**Side panel.**
-
-https://github.com/user-attachments/assets/de550dc1-75cc-43bb-aca0-f34c99573d47
-
-**Connect every coding agent.** Sign in once per agent with your own account; Jaz runs them natively.
-
-![Agents settings with all seven agents connected](docs/images/readme/07-connect-every-agent.webp)
-
-**Integrations.** Gmail, Calendar, Drive, Slack, Granola, WhatsApp and Telegram as agent tools and memory.
-
-![Connections settings](docs/images/readme/08-integrations.webp)
-
-**CRM, built in.** Pipeline, people, companies and follow-ups that every agent can read and update.
-
-![CRM deals pipeline inside Jaz](docs/images/readme/09-crm.webp)
-
-**Tasks, built in.** Issues, projects and cycles that every agent can plan and update.
-
-![Tasks issue list inside Jaz](docs/images/readme/10-tasks.webp)
-
-**Colour theme.** Up to three linked hues on a wheel, eight presets, film grain.
-
-![Appearance settings with the colour wheel](docs/images/readme/11-colour-theme.webp)
-
-**Every colour, light and dark.** The window wash and the dithered home follow your hue.
-
-![Four colour themes in light and dark](docs/images/readme/12-every-colour.webp)
+</details>
 
 ## Get Started
 
