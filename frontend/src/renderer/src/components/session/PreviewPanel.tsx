@@ -47,6 +47,7 @@ export function PreviewPanel({
   target,
   reloads,
   onTargetChange,
+  onPageClose,
   onOpenTab,
   onAddBrowserAnnotation,
   onUploadAttachment,
@@ -57,6 +58,7 @@ export function PreviewPanel({
   target: PreviewTarget
   reloads?: number
   onTargetChange: (target: PreviewTarget) => void
+  onPageClose?: () => void
   onOpenTab?: (url: string) => void
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
@@ -133,14 +135,6 @@ export function PreviewPanel({
       })
   }, [reports, target])
 
-  const resetWebview = useCallback(() => {
-    readyRef.current = null
-    setReadyWebview(null)
-    setCanGoBack(false)
-    setCanGoForward(false)
-    setLoading(false)
-  }, [])
-
   const bindWebview = useCallback((element: Element | null) => {
     // React omits this Electron boolean JSX attribute; set it before the guest loads.
     element?.setAttribute('allowpopups', '')
@@ -167,7 +161,10 @@ export function PreviewPanel({
           setCanGoBack(webview.canGoBack())
           setCanGoForward(webview.canGoForward())
         } catch (err) {
-          resetWebview()
+          readyRef.current = null
+          setReadyWebview(null)
+          setCanGoBack(false)
+          setCanGoForward(false)
           if (!isPreviewWebviewPending(err)) setError(previewWebviewErrorMessage(err))
         }
       }
@@ -208,11 +205,7 @@ export function PreviewPanel({
       setError(event.errorDescription || 'Preview failed to load.')
       sync(event)
     }
-    const close = () => {
-      resetWebview()
-      onTargetChange({ displayUrl: '', sourceUrl: '' })
-    }
-    webview.addEventListener('close', close)
+    if (onPageClose) webview.addEventListener('close', onPageClose)
     webview.addEventListener('did-start-loading', start)
     webview.addEventListener('did-start-navigation', navigate as EventListener)
     webview.addEventListener('page-favicon-updated', favicon)
@@ -226,7 +219,7 @@ export function PreviewPanel({
       sync()
     }
     return () => {
-      webview.removeEventListener('close', close)
+      if (onPageClose) webview.removeEventListener('close', onPageClose)
       webview.removeEventListener('did-start-loading', start)
       webview.removeEventListener('did-start-navigation', navigate as EventListener)
       webview.removeEventListener('page-favicon-updated', favicon)
@@ -237,7 +230,7 @@ export function PreviewPanel({
       webview.removeEventListener('dom-ready', ready)
       webview.removeEventListener('page-title-updated', sync)
     }
-  }, [onTargetChange, reports, resetWebview, webview])
+  }, [onPageClose, onTargetChange, reports, webview])
 
   useEffect(() => {
     if (!webview || !request.source) {
@@ -265,7 +258,10 @@ export function PreviewPanel({
     try {
       action(webview)
     } catch (err) {
-      resetWebview()
+      readyRef.current = null
+      setReadyWebview(null)
+      setCanGoBack(false)
+      setCanGoForward(false)
       if (!isPreviewWebviewPending(err)) setError(previewWebviewErrorMessage(err))
     }
   }

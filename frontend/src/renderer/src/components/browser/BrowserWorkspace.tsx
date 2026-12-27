@@ -26,6 +26,7 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
   const sessions = useBrowserSessions()
   const update = useCallback((target: PreviewTarget) => sessions.update(entry.id, { target }), [sessions, entry.id])
   const openTab = useCallback((url: string) => sessions.openFrom(entry.id, url), [sessions, entry.id])
+  const closePage = useCallback(() => sessions.close(entry.id), [sessions, entry.id])
   const visible = Boolean(entry.presentation)
   const { browser, resident } = useSideBrowser({ sessionId: entry.id, visible, url: entry.target.sourceUrl, idleMs, controlled })
   const host = useRef<HTMLDivElement>(null)
@@ -63,6 +64,7 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
         target={entry.target}
         reloads={entry.reloads}
         onTargetChange={update}
+        onPageClose={closePage}
         onOpenTab={openTab}
         visible={visible}
         onClose={entry.presentation?.onClose}

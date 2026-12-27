@@ -72,11 +72,18 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     }
     return response.json()
   }
+  const currentChat = () => element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat
   const shown = (id: string) => {
     const host = document.querySelector<HTMLElement>(`[data-browser-session="${id}"]`)
-    return element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === id && panel?.open && panel.mode === 'tabs' && panel.activeTab?.id === id && host && !host.inert && host.getBoundingClientRect().width > 240
+    return currentChat() === id && panel?.open && panel.mode === 'tabs' && panel.activeTab?.id === id && host && !host.inert && host.getBoundingClientRect().width > 240
   }
   const view = (id: string) => document.querySelector<PreviewWebviewElement>(`[data-browser-session="${id}"] webview`)
+  const closePage = async (id: string) => {
+    const page = view(id)!
+    const contents = page.getWebContentsId()
+    await page.executeJavaScript('setTimeout(() => window.close(), 0)')
+    await until(async () => !await window.smoke.browserExists(contents))
+  }
   const pageURL = (id: string) => {
     try {
       return view(id)?.getURL()
@@ -93,7 +100,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
       throw new Error('Browser fixture did not start closed')
     }
     await router.navigate({ to: '/$id', params: { id: 'cloud-only' } })
-    await until(() => element.querySelector('[data-visibility-chat]')?.getAttribute('data-visibility-chat') === 'cloud-only')
+    await until(() => currentChat() === 'cloud-only')
     panel!.openPreview(`${location.origin}/target?manual`)
     await until(() => Boolean(shown('cloud-only') && pageURL('cloud-only')?.includes('manual')))
     await panel!.closeTab('cloud-only')
@@ -171,7 +178,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await until(() => !panel!.open)
     followBrowser = false
     await router.navigate({ to: '/$id', params: { id: background } })
-    await until(() => element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === background)
+    await until(() => currentChat() === background)
     await action(background, { action: 'navigate', url: `${location.origin}/target?canvas` })
     await action(background, { action: 'state' })
     if (!view(background)!.getURL().includes('canvas') || view(background)!.getWebContentsId() !== backgroundPage) {
@@ -182,7 +189,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     }
     followBrowser = true
     await router.navigate({ to: '/$id', params: { id: primary } })
-    await until(() => element.querySelector<HTMLElement>('[data-visibility-chat]')?.dataset.visibilityChat === primary)
+    await until(() => currentChat() === primary)
     const newTab = `${location.origin}/target?background-new-tab`
     const pages = () => document.querySelectorAll('[data-browser-session]').length
     const pagesBefore = pages()
@@ -200,8 +207,18 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     const besideTab = `${location.origin}/target?beside-tab`
     await view(panel!.activeTab!.id)!.executeJavaScript(`window.open(${JSON.stringify(besideTab)}, '_blank')`, true)
     await until(() => Boolean(panel!.open && activeURL() === besideTab))
+    await closePage(panel!.activeTab!.id)
+    await until(() => activeURL() === newTab && pages() === pagesBefore + 1)
+    const child = panel!.activeTab!.id
     if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
 
+    await router.navigate({ to: '/$id', params: { id: primary } })
+    await until(() => currentChat() === primary)
+    await closePage(child)
+    if (panel!.open) throw new Error('Closing a background tab opened the current conversation’s panel')
+    await router.navigate({ to: '/$id', params: { id: background } })
+    await until(() => Boolean(shown(background) && !panel!.tabs.some((tab) => tab.id === child)))
+    if (view(background)!.getWebContentsId() !== backgroundPage) throw new Error('Closing a background tab replaced its opener')
     await router.navigate({ to: '/$id', params: { id: primary } })
     await action(primary, { action: 'script', code: `await tab.getAXState()
 const scratch = new ArrayBuffer(32 * 1024 * 1024)` })
@@ -228,11 +245,10 @@ const scratch = new ArrayBuffer(32 * 1024 * 1024)` })
     await action(primary, { action: 'script', code: 'const beforeClose = true' })
     panel!.close()
     await until(() => !panel!.open)
-    const callback = view(primary)!
-    const callbackId = callback.getWebContentsId()
-    await callback.executeJavaScript('setTimeout(() => window.close(), 0)')
-    await until(async () => !await window.smoke.browserExists(callbackId))
-    const nextURL = location.origin + '/target?after-self-close'
+    await closePage(primary)
+    await until(() => !panel!.tabs.some((tab) => tab.id === primary))
+    if (panel!.open) throw new Error('Closing a hidden page revealed its panel')
+    const nextURL = `${location.origin}/target?after-self-close`
     await action(primary, { action: 'navigate', url: nextURL })
     await until(() => Boolean(shown(primary) && pageURL(primary) === nextURL))
     await action(primary, { action: 'state' })

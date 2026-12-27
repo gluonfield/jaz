@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useBackendChange } from '@/lib/connection'
@@ -78,6 +78,12 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
       .map((entry) => ({ id: entry.id, kind: 'preview' }))
     return { tabs, activeId: tabs[0]?.id ?? null }
   })
+  // A web page can close its own tab even while this thread is off screen.
+  const closedTab = useSyncExternalStore(browsers.subscribe, () =>
+    state.tabs.find((tab) => tab.kind === 'preview' && !browsers.hasTab(sessionId, tab.id)))
+  useLayoutEffect(() => {
+    if (closedTab) dispatch({ type: 'close', id: closedTab.id })
+  }, [closedTab])
   const [containerWidth, setContainerWidth] = useState(0)
   const container = useRef<HTMLDivElement | null>(null)
   const containerRef = useCallback((element: HTMLDivElement | null) => {

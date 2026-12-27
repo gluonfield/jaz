@@ -48,6 +48,10 @@ export class BrowserSessions {
     }
   }
 
+  hasTab(ownerId: string, id: string): boolean {
+    return this.sessions.some((entry) => entry.id === id && entry.ownerId === ownerId)
+  }
+
   open(id: string, url: string): void {
     this.update(id, { ownerId: id, target: { displayUrl: url, sourceUrl: url } })
     this.show(id)
@@ -55,13 +59,16 @@ export class BrowserSessions {
 
   show(id: string): void | Promise<void> {
     this.pendingReveals.delete(id)
-    if (!this.sessions.find((session) => session.id === id)?.presentation) {
-      const show = this.viewers.get(this.ownerOf(id))
-      if (show) {
-        return show(id)
-      }
+    const entry = this.sessions.find((session) => session.id === id)
+    if (entry?.presentation) return
+    const show = this.viewers.get(entry?.ownerId ?? id)
+    if (!show) {
       this.pendingReveals.add(id)
+      return
     }
+    // Agent commands can reveal the primary tab before its first navigation.
+    if (!entry?.ownerId) this.update(id, { ownerId: id })
+    return show(id)
   }
 
   // A page's new tab belongs to the conversation that owns the page: it opens
