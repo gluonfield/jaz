@@ -130,25 +130,29 @@ func writeFile(t *testing.T, path, content string) {
 func TestBuiltinSkills(t *testing.T) {
 	root := t.TempDir()
 	workspace := t.TempDir()
-	load := func(name string) Skill {
+	load := func() map[string]Skill {
 		t.Helper()
 		catalog, err := LoadForWorkspace(root, workspace)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var matches []Skill
+		byName := make(map[string]Skill)
+		prompt := catalog.Prompt()
 		for _, sk := range catalog.Skills {
-			if sk.Name == name {
-				matches = append(matches, sk)
+			if _, found := byName[sk.Name]; found || !strings.Contains(prompt, sk.Path) {
+				t.Fatalf("duplicate or inaccessible skill %q at %s", sk.Name, sk.Path)
 			}
+			byName[sk.Name] = sk
 		}
-		if len(matches) != 1 || !strings.Contains(catalog.Prompt(), matches[0].Path) {
-			t.Fatalf("expected one accessible %s skill, got %v", name, matches)
-		}
-		return matches[0]
+		return byName
 	}
-	load("pptx")
-	anatomy := load("anatomy")
+	bundled := load()
+	for _, name := range []string{"anatomy", "emil-design-eng", "impeccable", "make-interfaces-feel-better", "no-ai-slop", "pptx", "web-artifacts-builder"} {
+		if _, found := bundled[name]; !found {
+			t.Errorf("missing built-in skill %q", name)
+		}
+	}
+	anatomy := bundled["anatomy"]
 	dir := filepath.Dir(filepath.Dir(anatomy.Path))
 	if err := fs.WalkDir(builtinskills.Files, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -170,18 +174,18 @@ func TestBuiltinSkills(t *testing.T) {
 	if err := os.WriteFile(resource, want[:len(want)/2], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if load("anatomy").Path != anatomy.Path {
+	if load()["anatomy"].Path != anatomy.Path {
 		t.Fatal("unstable skill path")
 	}
 	if got, err := os.ReadFile(resource); err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("truncated resource was not repaired: %v", err)
 	}
 	writeSkill(t, root, "pptx", "pptx", "Personal workflow")
-	if load("pptx").Description != "Personal workflow" {
+	if load()["pptx"].Description != "Personal workflow" {
 		t.Fatal("built-in shadowed personal skill")
 	}
 	writeWorkspaceSkill(t, workspace, ".jaz", "pptx", "pptx", "Custom workflow")
-	if load("pptx").Description != "Custom workflow" {
+	if load()["pptx"].Description != "Custom workflow" {
 		t.Fatal("built-in shadowed workspace skill")
 	}
 }
