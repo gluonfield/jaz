@@ -3,7 +3,6 @@ import { ArrowLeft, ChevronDown, Layers, ListChecks, Search } from 'lucide-react
 import { useContext, useEffect, useMemo, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
 import { FrameBridge } from '@/components/artifacts/SandboxedFrame'
-import { pinchBridge } from './gestures'
 import { AtlasContent } from '@/components/atlas/AtlasContent'
 import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 import { PaletteScope } from '@/components/search/useCommandPaletteItems'
@@ -55,7 +54,7 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
   const root = snapshot?.root ?? ''
   const reader = useMemo(() => ({ sessionId, root, onOpenFile }), [sessionId, root, onOpenFile])
   const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), topic), [snapshot?.nodes, topic])
-  const { stage, view, jump, next, outgoing, incoming } = useAtlasCamera(tree)
+  const { stage, view, jump, next, outgoing, incoming, bridge } = useAtlasCamera(tree)
   const { id } = view
   const { open, menu } = useAtlasMenu(tree, sessionId, topic, onComment)
   const [ink, setInk] = useState(100)
@@ -123,7 +122,7 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
       <motion.div key={key} className="atlas-scene" inert={key !== view.key} style={layout}>
         {target && target.kind !== 'branch' ? (
           <div className="atlas-reader" data-atlas-node={id}>
-            <FrameBridge value={pinchBridge}>
+            <FrameBridge value={bridge}>
               <AtlasContent detail={target} reader={reader} working={working} />
             </FrameBridge>
             <Cursors id={id} />

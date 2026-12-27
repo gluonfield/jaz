@@ -63,7 +63,8 @@ function sample() {
   const path = get('.atlas-path')
   const total = Array.from(document.querySelectorAll('.atlas-scene')).reduce((sum, node) => sum + opacity(node), 0)
   return {
-    layout: [header.top, stage.top, stage.bottom],
+    time: performance.now(),
+    layout: [header.top, header.bottom, stage.top, stage.bottom],
     total,
     opacity: detail ? opacity(detail.parentElement!) : 0,
     path: path ? opacity(path) : 0,

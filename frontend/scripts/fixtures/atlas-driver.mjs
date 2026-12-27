@@ -4,6 +4,7 @@ export default async function drive({ webContents: page }) {
   const run = (code) => page.executeJavaScript(code)
   const wait = (condition) => run(`until(${JSON.stringify(condition)}, () => Boolean(${condition}))`)
   const inside = (code) => page.mainFrame.frames[0].executeJavaScript(code)
+  const jump = (label) => run(`get('.atlas-map g[aria-label="${label}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
   await run('start()')
   const opened = await run(`navigate('[data-atlas-node="chart0"] .atlas-enter', 'chart0')`)
   const closed = await run(`navigate('.atlas-path button')`)
@@ -21,7 +22,7 @@ export default async function drive({ webContents: page }) {
   assert.equal(await inside('scrollY'), 320)
   const wheel = (deltaY, ctrlKey) =>
     inside(
-      `document.querySelector('div').dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: ${deltaY}, ctrlKey: ${ctrlKey} }))`,
+      `document.body.firstElementChild.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: ${deltaY}, ctrlKey: ${ctrlKey} }))`,
     )
   assert.equal(await wheel(90, false), true)
   assert.equal(await wheel(8, true), false)
@@ -39,6 +40,13 @@ export default async function drive({ webContents: page }) {
   await run('frame().then(frame)')
   const offset = await run('get(".atlas-scene").scrollTop')
   assert.ok(offset > 0)
+  // Returning to the same note after scrolling away must reveal it again.
+  for (let visit = 0; visit < 2; visit++) {
+    await run('get(".atlas-scene").scrollTop = 0')
+    await run('frame().then(frame)')
+    await jump('About these estimates')
+    await wait('get(".atlas-scene").scrollTop === ' + offset)
+  }
   const narrow = await run(`navigate('[data-atlas-node="log"] .atlas-enter', 'log')`)
   await inside(`
     const target = document.body
@@ -56,10 +64,13 @@ export default async function drive({ webContents: page }) {
   await wait('!get(".atlas-plan")')
   assert.deepEqual(await run('sample().layout'), layout)
 
-  await run(`get('.atlas-map g[aria-label="Activity across the week"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
+  await jump('Activity across the week')
   await wait('pending() && sample().opacity > 0')
   await run('revise()')
-  await wait('pending() && reader() && sample().opacity > 0 && sample().opacity < 1')
+  // The old SVG frame disappears before the partial pinch ends.
+  await wait('pending() && reader() && sample().opacity > 0 && sample().opacity < 0.55')
+  assert.equal(await wheel(8, true), false)
+  await wait('reader() && pending() && !pending().querySelector(".atlas-reader") && sample().opacity < 1')
   await wait('!pending() && reader()')
   await run('remove()')
   await wait('pending() && reader() && sample().opacity < 1')
