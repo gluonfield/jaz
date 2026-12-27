@@ -146,14 +146,13 @@ func TestBuiltinSkills(t *testing.T) {
 			}
 			byName[sk.Name] = sk
 		}
+		wantNames := []string{"anatomy", "impeccable", "make-interfaces-feel-better", "pptx", "web-artifacts-builder"}
+		if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, wantNames) {
+			t.Fatalf("skill names = %q, want %q", got, wantNames)
+		}
 		return byName
 	}
-	bundled := load()
-	wantNames := []string{"anatomy", "impeccable", "make-interfaces-feel-better", "pptx", "web-artifacts-builder"}
-	if got := slices.Sorted(maps.Keys(bundled)); !slices.Equal(got, wantNames) {
-		t.Fatalf("built-in skills = %q, want %q", got, wantNames)
-	}
-	anatomy := bundled["anatomy"]
+	anatomy := load()["anatomy"]
 	dir := filepath.Dir(filepath.Dir(anatomy.Path))
 	if err := fs.WalkDir(builtinskills.Files, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
