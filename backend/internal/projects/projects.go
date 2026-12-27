@@ -87,8 +87,9 @@ type Store interface {
 }
 
 type Service struct {
-	atlases map[string]*projectAtlas
+	atlases map[string]*atlasStore
 	root    string
+	chats   string
 	store   Store
 	events  *sessionevents.Bus
 	mu      sync.Mutex
@@ -98,7 +99,7 @@ type Service struct {
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
-	return &Service{atlases: make(map[string]*projectAtlas), root: layout.Projects, store: store, events: events}
+	return &Service{atlases: make(map[string]*atlasStore), root: layout.Projects, chats: layout.Chats, store: store, events: events}
 }
 
 func ValidID(id string) bool {
@@ -150,7 +151,10 @@ func (s *Service) all() ([]Project, error) {
 	return out, nil
 }
 
-func (s *Service) resolveSelector(selector string) (string, error) {
+func (s *Service) ResolveProject(session storage.Session, selector string) (string, error) {
+	if selector == "" {
+		return s.ProjectOf(session)
+	}
 	if project, err := s.Get(selector); !errors.Is(err, ErrNotFound) {
 		return project.ID, err
 	}

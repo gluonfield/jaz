@@ -9,7 +9,7 @@ type Target = { x: number; y: number; title: string; path: string; annotation: B
 
 export type Annotate = (note: BrowserAnnotation, draft?: string) => void
 
-export function useAtlasMenu(tree: Tree, project: string, annotate?: Annotate) {
+export function useAtlasMenu(tree: Tree, scope: string, annotate?: Annotate) {
   const [target, setTarget] = useState<Target>()
   const [editing, setEditing] = useState(false)
   function open(event: MouseEvent) {
@@ -27,7 +27,7 @@ export function useAtlasMenu(tree: Tree, project: string, annotate?: Annotate) {
       title: node.title,
       path,
       annotation: {
-        url: `jaz://atlas/${project}/${node.id}`,
+        url: `jaz://atlas/${scope}/${node.id}`,
         target: quote || node.title,
         path: node.file ? `${path} · ${node.file}` : path,
         selector: `[data-atlas-node="${node.id}"]`,

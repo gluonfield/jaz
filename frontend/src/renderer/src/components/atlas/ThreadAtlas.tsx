@@ -8,7 +8,7 @@ import { PaletteScope } from '@/components/search/useCommandPaletteItems'
 import { MenuButton } from '@/components/ui/ActionMenu'
 import { MenuRow } from '@/components/ui/Popover'
 import { watchAtlas, type AtlasSnapshot } from '@/lib/api/atlas'
-import { projectsQuery, type Project } from '@/lib/api/projects'
+import { projectsQuery } from '@/lib/api/projects'
 import type { Session } from '@/lib/api/types'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { modalDialogOpen } from '@/lib/dom/modal'
@@ -30,19 +30,21 @@ interface Props {
 
 export function ThreadAtlas(props: Props) {
   const projects = useQuery(projectsQuery)
-  const [selected, select] = useState(props.session.space_id)
-  const all = projects.data ?? []
-  const project = all.find((item) => item.id === selected) ?? (all.length === 1 ? all[0] : undefined)
+  const [selected, select] = useState<string>()
+  const home = props.session.space_id ?? ''
+  const list = projects.data ?? []
+  const all = home ? list : [{ id: '', name: 'No project' }, ...list]
+  const project = all.find((item) => item.id === selected) ?? all.find((item) => item.id === home)
   return (
     <section className="atlas" style={{ paddingLeft: props.inset }} aria-label="Atlas">
       <div className="atlas-space">
         {project ? (
           <Board key={project.id} {...props} project={project} all={all} select={select} />
-        ) : all.length > 1 ? (
+        ) : all.length ? (
           <AtlasHeader all={all} select={select} />
         ) : (
           <div className="atlas-empty">
-            {projects.isPending ? 'Opening Atlas…' : projects.isError ? 'Could not load projects.' : 'Create a project to start an Atlas.'}
+            {projects.isPending ? 'Opening Atlas…' : projects.isError ? 'Could not load projects.' : 'Project unavailable.'}
           </div>
         )}
       </div>
@@ -50,12 +52,14 @@ export function ThreadAtlas(props: Props) {
   )
 }
 
+type AtlasChoice = { id: string; name: string }
+
 interface ProjectChoice {
-  all: Project[]
+  all: AtlasChoice[]
   select: (id: string) => void
 }
 
-type ProjectProps = Props & ProjectChoice & { project: Project }
+type ProjectProps = Props & ProjectChoice & { project: AtlasChoice }
 
 function Board({ project, all, select, session, working, onComment, onOpenFile, onReport }: ProjectProps) {
   const client = useQueryClient()
@@ -64,6 +68,7 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   useEffect(
     () =>
       watchAtlas(
+        session.id,
         project.id,
         (next) => {
           receive(next)
@@ -71,11 +76,11 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
         },
         setConnected,
       ),
-    [client, project.id],
+    [client, session.id, project.id],
   )
   const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), project.name), [snapshot?.nodes, project.name])
   const { stage, id, jump, next, outgoing, incoming } = useAtlasCamera(tree)
-  const { open, menu } = useAtlasMenu(tree, project.id, onComment)
+  const { open, menu } = useAtlasMenu(tree, project.id || `thread/${session.id}`, onComment)
   const [ink, setInk] = useState(100)
   const register = useContext(PaletteScope)?.register
   const path = tree.path(id)
@@ -97,7 +102,7 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   }, [tree, jump, register])
   const title = tree.nodes.get(id)?.title
   useEffect(() => {
-    const state = id || session.space_id !== project.id ? JSON.stringify({ project: project.id, node: id || undefined, title }) : ''
+    const state = id || (session.space_id ?? '') !== project.id ? JSON.stringify({ project: project.id || undefined, node: id || undefined, title }) : ''
     onReport('atlas', 'Atlas', state)
     return () => onReport('atlas', 'Atlas', '')
   }, [id, title, project.id, session.space_id, onReport])
@@ -137,12 +142,12 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
           </div>
         ) : tiles.length ? (
           tiles.map((tile) => (
-            <AtlasTile key={tile.id} node={tile} project={project.id} branch={tree.children.get(tile.id)} jump={jump} cursors={snapshot.cursors} />
+            <AtlasTile key={tile.id} node={tile} sessionId={session.id} root={snapshot.root} branch={tree.children.get(tile.id)} jump={jump} cursors={snapshot.cursors} />
           ))
         ) : (
           <div className="atlas-empty" data-atlas-node={focus}>
             <h2>{node?.title ?? project.name}</h2>
-            <p>{node?.description ?? 'Ask Jaz to organise the project files into Atlas.'}</p>
+            <p>{node?.description ?? 'Ask Jaz to organise files into Atlas.'}</p>
             {node?.label && <small>{node.label}</small>}
             <Cursors id={focus} cursors={snapshot.cursors} />
           </div>
@@ -189,7 +194,7 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   )
 }
 
-function AtlasHeader({ project, all, select, home }: ProjectChoice & { project?: Project; home?: () => void }) {
+function AtlasHeader({ project, all, select, home }: ProjectChoice & { project?: AtlasChoice; home?: () => void }) {
   const palette = useContext(PaletteScope)
   return (
     <header className="atlas-head">
@@ -199,7 +204,7 @@ function AtlasHeader({ project, all, select, home }: ProjectChoice & { project?:
           <path d="M5 16H23M8 19H20M11 22H17M8 14a6 6 0 0 1 12 0" fill="none" stroke="#F5F0E6" strokeWidth="1.45" strokeLinecap="round" />
         </svg>
       </button>
-      {all.length > 1 && (
+      {(all.length > 1 || !project) && (
         <MenuButton
           label="Projects"
           face={

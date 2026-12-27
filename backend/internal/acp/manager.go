@@ -170,6 +170,7 @@ type SpawnRequest struct {
 	// SpaceID files the thread in a project, whose instructions and memory
 	// its agent then receives.
 	SpaceID                  string
+	projectSelector          string
 	CloudCredentialProfileID string
 	ArtifactSurface          string
 	MCPServerPolicy          string

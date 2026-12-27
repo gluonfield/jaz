@@ -248,8 +248,8 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 	if res := create("canvas"); res.Code != http.StatusCreated || manager.created.ArtifactSurface != "canvas" {
 		t.Fatalf("status = %d, surface = %q, body = %s", res.Code, manager.created.ArtifactSurface, res.Body.String())
 	}
-	if res := create("atlas"); res.Code != http.StatusBadRequest {
-		t.Fatalf("projectless Atlas returned %d", res.Code)
+	if res := create("atlas"); res.Code != http.StatusCreated || manager.created.ArtifactSurface != "atlas" || manager.created.SpaceID != "" {
+		t.Fatalf("standalone Atlas: %d %s", res.Code, res.Body)
 	}
 	if res := create("widget"); res.Code != http.StatusBadRequest {
 		t.Fatalf("widget surface status = %d, want 400: loop widgets are not a thread mode", res.Code)

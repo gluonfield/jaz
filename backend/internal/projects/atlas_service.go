@@ -1,7 +1,10 @@
 package projects
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
 type AtlasView struct {
@@ -18,33 +22,86 @@ type AtlasView struct {
 	Cursors []AtlasCursor `json:"cursors,omitempty"`
 }
 
-type projectAtlas struct {
+type AtlasScope struct {
+	ProjectID string
+	threadID  string
+	cwd       string
+}
+
+func (scope AtlasScope) key() string {
+	if scope.threadID != "" {
+		return "thread:" + scope.threadID
+	}
+	return scope.ProjectID
+}
+
+func (s *Service) ThreadAtlas(ref string) (AtlasScope, error) {
+	session, err := s.store.LoadSession(ref)
+	if errors.Is(err, storage.ErrSessionNotFound) {
+		return AtlasScope{}, fs.ErrNotExist
+	}
+	if err != nil {
+		return AtlasScope{}, err
+	}
+	return s.atlasScope(session, "")
+}
+
+func (s *Service) atlasScope(session storage.Session, selector string) (AtlasScope, error) {
+	if cloudSession(session) {
+		return AtlasScope{}, fs.ErrNotExist
+	}
+	id, err := s.ResolveProject(session, selector)
+	if err != nil || id != "" {
+		return AtlasScope{ProjectID: id}, err
+	}
+	if !filepath.IsLocal(session.ID) || filepath.Base(session.ID) != session.ID || session.ID == "." {
+		return AtlasScope{}, fs.ErrNotExist
+	}
+	scope := AtlasScope{threadID: session.ID}
+	if session.RuntimeRef != nil {
+		scope.cwd = session.RuntimeRef.Cwd
+	}
+	return scope, nil
+}
+
+type atlasStore struct {
 	mu      sync.Mutex
 	dir     string
+	root    string
 	cursors map[string]*activeCursor
 	atlasIndex
 }
 
-func (s *Service) atlas(id string) (*projectAtlas, error) {
+func (s *Service) atlas(scope AtlasScope) (*atlasStore, error) {
+	if scope.threadID == "" && !ValidID(scope.ProjectID) {
+		return nil, ErrNotFound
+	}
+	key := scope.key()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if a := s.atlases[id]; a != nil {
+	if a := s.atlases[key]; a != nil {
 		return a, nil
 	}
-	dir, err := s.Dir(id)
-	if err != nil {
-		return nil, err
+	dir := filepath.Join(s.chats, scope.threadID)
+	root := dir
+	if scope.threadID == "" {
+		var err error
+		dir, err = s.Dir(scope.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		root = filepath.Join(dir, FilesSubdir)
 	}
-	a := &projectAtlas{dir: filepath.Join(dir, "atlas"), cursors: map[string]*activeCursor{}}
+	a := &atlasStore{dir: filepath.Join(dir, "atlas"), root: root, cursors: map[string]*activeCursor{}}
 	if err := os.MkdirAll(filepath.Join(a.dir, "nodes"), 0o700); err != nil {
 		return nil, err
 	}
-	s.atlases[id] = a
+	s.atlases[key] = a
 	return a, nil
 }
 
-func (s *Service) Atlas(id string, after int64) (AtlasView, error) {
-	a, err := s.atlas(id)
+func (s *Service) Atlas(scope AtlasScope, after int64) (AtlasView, error) {
+	a, err := s.atlas(scope)
 	if err != nil {
 		return AtlasView{}, err
 	}
@@ -58,7 +115,7 @@ func (s *Service) Atlas(id string, after int64) (AtlasView, error) {
 		after = 0
 	}
 	if after == 0 {
-		view.Root = filepath.ToSlash(filepath.Join(s.root, id, FilesSubdir))
+		view.Root = filepath.ToSlash(cmp.Or(scope.cwd, a.root))
 	}
 	if after < view.Seq {
 		for _, n := range a.nodes {
@@ -78,8 +135,8 @@ func (s *Service) Atlas(id string, after int64) (AtlasView, error) {
 	return view, nil
 }
 
-func (s *Service) UpdateAtlas(id string, edit AtlasEdit) (int64, error) {
-	a, err := s.atlas(id)
+func (s *Service) UpdateAtlas(scope AtlasScope, edit AtlasEdit) (int64, error) {
+	a, err := s.atlas(scope)
 	if err != nil {
 		return 0, err
 	}
@@ -90,15 +147,15 @@ func (s *Service) UpdateAtlas(id string, edit AtlasEdit) (int64, error) {
 		return 0, err
 	}
 	if a.offset != before {
-		s.atlasChanged(id)
+		s.atlasChanged(scope)
 	}
 	return a.ops[edit.Op].seq, nil
 }
 
-func (s *Service) WatchAtlas(ctx context.Context, id string) <-chan sessionevents.Event {
-	return s.events.Watch(ctx, id, "atlas", sessionevents.TypeProject)
+func (s *Service) WatchAtlas(ctx context.Context, scope AtlasScope) <-chan sessionevents.Event {
+	return s.events.Watch(ctx, scope.key(), "atlas", sessionevents.TypeProject)
 }
 
-func (s *Service) atlasChanged(id string) {
-	s.events.Publish(sessionevents.Event{SessionID: id, Type: "atlas"})
+func (s *Service) atlasChanged(scope AtlasScope) {
+	s.events.Publish(sessionevents.Event{SessionID: scope.key(), Type: "atlas"})
 }

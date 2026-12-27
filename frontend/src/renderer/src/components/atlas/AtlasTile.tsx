@@ -1,7 +1,7 @@
 import { Layers, MousePointer2 } from 'lucide-react'
 import { memo, useState } from 'react'
 import type { AtlasCursor, AtlasNode } from '@/lib/api/atlas'
-import { projectFileUrl } from '@/lib/api/projects'
+import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { illustration } from './illustrations'
 import { metricPoints } from './tree'
 
@@ -29,20 +29,23 @@ export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string })
 
 export const AtlasTile = memo(function AtlasTile({
   node,
-  project,
+  sessionId,
+  root,
   branch,
   jump,
   cursors,
 }: {
   node: AtlasNode
-  project: string
+  sessionId: string
+  root: string
   branch?: AtlasNode[]
   jump: (id: string) => void
   cursors: AtlasCursor[]
 }) {
   const [peek, setPeek] = useState(false)
   const [failed, setFailed] = useState('')
-  const src = node.image && failed !== node.image ? projectFileUrl(project, node.image) : illustration(node.icon ?? (node.file ? 'pages' : 'folder'))
+  const { url, renewExpired } = useSessionFileRawUrl(sessionId, node.image ? { path: `${root}/${node.image}` } : undefined)
+  const src = url && failed !== node.image ? url : illustration(node.icon ?? (node.file ? 'pages' : 'folder'))
   return (
     <div
       className="atlas-tile"
@@ -53,7 +56,7 @@ export const AtlasTile = memo(function AtlasTile({
       onPointerLeave={() => setPeek(false)}
     >
       <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title}>
-        <img draggable={false} src={src} alt="" onError={() => setFailed(node.image ?? '')} />
+        <img draggable={false} src={src} alt="" onError={() => { if (!renewExpired()) setFailed(node.image ?? '') }} />
         <span className="atlas-title">{node.title}</span>
         {node.description && <span className="atlas-desc">{node.description}</span>}
         {(node.label || node.metric) && (

@@ -29,8 +29,8 @@ func (s *Server) acpSpawnRequest(ctx context.Context, req sessionsapi.CreateRequ
 	switch visualize.Surface(surface) {
 	case "", visualize.SurfaceChat, visualize.SurfaceCanvas:
 	case visualize.SurfaceAtlas:
-		if !local || spaceID == "" {
-			return acp.SpawnRequest{}, fmt.Errorf("Atlas requires a local project")
+		if !local {
+			return acp.SpawnRequest{}, fmt.Errorf("Atlas requires a local workspace")
 		}
 	default:
 		return acp.SpawnRequest{}, fmt.Errorf("unsupported artifact surface %q", surface)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 // PlaceInProject runs a project's new chat in the project's folders on this
@@ -57,24 +58,33 @@ func applyProjectFolders(ctx context.Context, service *projects.Service, id stri
 }
 
 func (m *Manager) placeDelegatedThread(ctx context.Context, req *SpawnRequest) error {
-	if req.Directory != "" || req.Home != "" {
-		return nil
+	pinProject := req.projectSelector != "" || req.ArtifactSurface == string(visualize.SurfaceAtlas)
+	local := req.WorkspaceID == storage.LocalWorkspaceID
+	if pinProject && !local {
+		return errors.New("Atlas and project selection require a local workspace")
 	}
+	if req.projectSelector != "" && m.Projects == nil {
+		return errors.New("local projects are unavailable")
+	}
+	hasDirectory := req.Directory != "" || req.Home != ""
 	session := storage.Session{
 		SpaceID: req.SpaceID, ParentID: req.ParentID, WorkspaceID: req.WorkspaceID,
 		SourceType: req.SourceType, SourceID: req.SourceID,
 	}
 	owner := session.Owner()
-	if req.WorkspaceID == storage.LocalWorkspaceID && m.Projects != nil && (req.SpaceID != "" || req.ParentID != "" || owner != "") {
-		id, err := m.Projects.ProjectOf(session)
+	if local && m.Projects != nil && (pinProject || !hasDirectory) {
+		id, err := m.Projects.ResolveProject(session, req.projectSelector)
 		if err != nil {
 			return err
 		}
-		if id != "" {
+		if pinProject {
+			req.SpaceID = id
+		}
+		if id != "" && !hasDirectory {
 			return applyProjectFolders(ctx, m.Projects, id, req, true)
 		}
 	}
-	if owner == "" || req.Worktree {
+	if hasDirectory || owner == "" || req.Worktree {
 		return nil
 	}
 	bot, err := m.store.LoadSession(owner)

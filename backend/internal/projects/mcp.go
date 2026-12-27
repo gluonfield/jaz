@@ -184,10 +184,7 @@ func (s *Service) listRefs() ([]projectRef, error) {
 }
 
 func (t *MCPTools) project(session storage.Session, selector string) (string, error) {
-	if selector != "" {
-		return t.Projects.resolveSelector(selector)
-	}
-	id, err := t.Projects.ProjectOf(session)
+	id, err := t.Projects.ResolveProject(session, selector)
 	if err == nil && id == "" {
 		err = errors.New("this chat is not in a project")
 	}

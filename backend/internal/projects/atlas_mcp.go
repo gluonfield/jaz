@@ -32,11 +32,11 @@ type atlasReceipt struct {
 func (t *MCPTools) AddAtlas(server *mcp.Server) {
 	addProjectTool(server, &mcp.Tool{
 		Name:        "read_atlas",
-		Description: "Read the project's Atlas tree, revisions and project files root. Optionally supply a project ID or name, and after_seq for changes since a prior read.",
+		Description: "Read the current project or standalone thread Atlas, revisions and files root. Optionally specify a project ID or name and after_seq for changes.",
 	}, t, t.readAtlas)
 	addProjectTool(server, &mcp.Tool{
 		Name:        "edit_atlas",
-		Description: "Atomically replace project Atlas nodes. Read first. Use a unique op and stable IDs (letters, digits, _ or -), rev 0 for new nodes or current rev for edits. Omit parent for top level. Include a title, short description, factual label and optional project-relative file or illustration image. Built-in icons: folder, pages, desktop, cloud, harness, mobile, plugins, releases, specs. File nodes are leaves. Only use metric for dated readings. Delete with id, rev and delete=true. Move or delete children in the same edit. On conflict reread and reconcile.",
+		Description: "Atomically replace Atlas nodes. Read first. Use a unique op and stable IDs (letters, digits, _ or -), rev 0 for new nodes or current rev for edits. Omit parent for top level. Include a title, short description, factual label and optional file or illustration image relative to the returned root. Built-in icons: folder, pages, desktop, cloud, harness, mobile, plugins, releases, specs. File nodes are leaves. Only use metric for dated readings. Delete with id, rev and delete=true. Move or delete children in the same edit. On conflict reread and reconcile.",
 	}, t, t.editAtlas)
 	addProjectTool(server, &mcp.Tool{
 		Name:        "atlas_presence",
@@ -45,24 +45,24 @@ func (t *MCPTools) AddAtlas(server *mcp.Server) {
 }
 
 func (t *MCPTools) readAtlas(_ context.Context, session storage.Session, in atlasRead) (AtlasView, error) {
-	id, err := t.project(session, strings.TrimSpace(in.Project))
+	scope, err := t.Projects.atlasScope(session, strings.TrimSpace(in.Project))
 	if err != nil {
 		return AtlasView{}, err
 	}
-	return t.Projects.Atlas(id, in.After)
+	return t.Projects.Atlas(scope, in.After)
 }
 
 func (t *MCPTools) editAtlas(_ context.Context, session storage.Session, in atlasWrite) (atlasReceipt, error) {
-	id, err := t.project(session, strings.TrimSpace(in.Project))
+	scope, err := t.Projects.atlasScope(session, strings.TrimSpace(in.Project))
 	if err != nil {
 		return atlasReceipt{}, err
 	}
-	seq, err := t.Projects.UpdateAtlas(id, in.AtlasEdit)
+	seq, err := t.Projects.UpdateAtlas(scope, in.AtlasEdit)
 	return atlasReceipt{seq}, err
 }
 
 func (t *MCPTools) pointAtlas(_ context.Context, session storage.Session, in atlasPresence) (struct{}, error) {
-	id, err := t.project(session, strings.TrimSpace(in.Project))
+	scope, err := t.Projects.atlasScope(session, strings.TrimSpace(in.Project))
 	if err != nil {
 		return struct{}{}, err
 	}
@@ -76,5 +76,5 @@ func (t *MCPTools) pointAtlas(_ context.Context, session storage.Session, in atl
 	} else if session.ParentID != "" || session.SourceType == storage.SourceBotWorker {
 		cursor.Kind = "child"
 	}
-	return struct{}{}, t.Projects.pointAtlas(id, cursor)
+	return struct{}{}, t.Projects.pointAtlas(scope, cursor)
 }

@@ -12,19 +12,16 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
 	"github.com/gluonfield/jaz/protocol/protocoltest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
-	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
-	bot := jaz.newBot("Gimli")
-	jaz.write(bot.ID, "Compare the supplier quotes.")
-	jaz.settles(bot.ID, 0, 0)
-	legacy := owe(t, store, bot.ID)
+func botToolCaller(t *testing.T, jaz *jazProcess, botID string) func(string, map[string]any, bool) *mcp.CallToolResult {
+	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "jaztools", Version: "1"}, nil)
 	bots.NewMCPTools(jaz.bots).AddBotTo(server)
 	acp.NewMCPTools(jaz.manager).AddTo(server)
@@ -32,16 +29,16 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 		return server
 	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
 	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set(mcpsession.HeaderName, bot.ID)
+		r.Header.Set(mcpsession.HeaderName, botID)
 		handler.ServeHTTP(w, r)
 	}))
-	defer httpServer.Close()
+	t.Cleanup(httpServer.Close)
 	client, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "1"}, nil).Connect(jaz.ctx, &mcp.StreamableClientTransport{Endpoint: httpServer.URL}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
-	call := func(name string, args map[string]any, fails bool) *mcp.CallToolResult {
+	t.Cleanup(func() { client.Close() })
+	return func(name string, args map[string]any, fails bool) *mcp.CallToolResult {
 		t.Helper()
 		result, err := client.CallTool(jaz.ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil {
@@ -52,6 +49,58 @@ func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
 		}
 		return result
 	}
+}
+
+func TestBotStartsAtlasThreads(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
+	service := projects.New(runtimefiles.New(root), store, jaz.events)
+	jaz.manager.Projects = service
+	bot := jaz.newBot("Planner")
+	call := botToolCaller(t, jaz, bot.ID)
+	project, err := service.Create(t.Context(), projects.Project{Name: "Quotes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := service.FilesDir(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	start := func(projectName, directory, wantProject, wantDir string) {
+		t.Helper()
+		args := map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas"}
+		if directory != "" {
+			args["directory"] = directory
+		}
+		if projectName != "" {
+			args["project"] = projectName
+		}
+		var thread acp.ThreadSnapshot
+		decodeMCPTaskResult(t, call("create_thread", args, false), &thread)
+		jaz.idle(thread.ThreadID)
+		saved, err := store.LoadSession(thread.ThreadID)
+		if err != nil || saved.SpaceID != wantProject || saved.RuntimeRef == nil || saved.RuntimeRef.ArtifactSurface != "atlas" || saved.RuntimeRef.Cwd != wantDir {
+			t.Fatalf("bot Atlas worker: %+v, %v", saved, err)
+		}
+	}
+	start("", dir, "", dir)
+	start(project.Name, "", project.ID, files)
+	if _, err := service.Update(jaz.ctx, project.ID, projects.Patch{CoordinatorBotID: &bot.ID}); err != nil {
+		t.Fatal(err)
+	}
+	start("", dir, project.ID, dir)
+	call("create_thread", map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas", "project": "missing", "directory": dir}, true)
+}
+
+func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {
+	store, root := newTestStore(t)
+	jaz := startJaz(t, testContext(t), store, root, map[string]string{})
+	bot := jaz.newBot("Gimli")
+	jaz.write(bot.ID, "Compare the supplier quotes.")
+	jaz.settles(bot.ID, 0, 0)
+	legacy := owe(t, store, bot.ID)
+	call := botToolCaller(t, jaz, bot.ID)
 	peer := jaz.newBot("Peer")
 	protocoltest.BotDocuments(t, peer.ID, func(name string, args map[string]any, fails bool) []byte {
 		result := call(name, args, fails)

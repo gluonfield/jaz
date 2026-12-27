@@ -77,7 +77,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const [creating, setCreating] = useState(false)
   const [missingSecrets, setMissingSecrets] = useState<{ id: string; slots: EnvironmentUserSecret[] }>()
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const [chosenSpace, setSpaceId] = useState(() => search.space ?? '')
+  const [spaceId, setSpaceId] = useState(() => search.space ?? '')
   const [repoOverride, setRepoOverride] = useState<CloudGitRepoSpec[]>()
 
   const [execution, setExecution] = useState<{ location: ExecutionLocation; environmentId?: string }>()
@@ -104,9 +104,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const [mode, setMode] = useState<ThreadMode>('chat')
   const atlas = !cloud.active && mode === 'atlas'
   const writableProjects = (projects.data ?? []).filter((item) => item.role !== 'viewer')
-  const onlyProject = atlas && writableProjects.length === 1 ? writableProjects[0] : undefined
-  const spaceId = onlyProject?.id ?? chosenSpace
-  const selectedProject = (atlas ? writableProjects : projects.data)?.find((item) => item.id === spaceId)
+  const selectedProject = projects.data?.find((item) => item.id === spaceId)
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
@@ -123,7 +121,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
     setSpaceId(search.space ?? '')
   }, [search.space])
 
-  const canStart = (!atlas || Boolean(selectedProject)) && (!access || Boolean(access.execution))
+  const canStart = !access || Boolean(access.execution)
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     execution?.environmentId ?? search.environment,
@@ -257,7 +255,6 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || isViewer} />
   // The thread's setup sits on a row above the composer: where it runs, and
   // which surface it opens.
-  const atlasPlaceholder = selectedProject ? 'What should we map in Atlas?' : 'Choose or create a project for Atlas'
   const setupControls = (
     <fieldset className="contents" disabled={creating || isViewer}>
       {cloud.active && (
@@ -271,13 +268,10 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
           disabled={creating || isViewer}
         />
       )}
-      {onlyProject ? (
-        <span className="truncate text-xs text-ink-2">{onlyProject.name}</span>
-      ) : controls.showProjectPicker || atlas ? (
+      {controls.showProjectPicker ? (
         <ProjectPicker
           value={spaceId}
           projects={writableProjects}
-          required={atlas}
           placement={controlPlacement}
           disabled={creating || isViewer}
           onChange={(next) => {
@@ -324,7 +318,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       <NewSessionHome
         creating={creating}
         disabled={isViewer || !runtimeAvailable || !canStart}
-        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? atlasPlaceholder : undefined}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? 'What should we map in Atlas?' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         model={isMobile ? null : agentControls}

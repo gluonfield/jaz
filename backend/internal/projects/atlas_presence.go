@@ -23,8 +23,8 @@ type activeCursor struct {
 	timer *time.Timer
 }
 
-func (s *Service) pointAtlas(id string, c AtlasCursor) error {
-	a, err := s.atlas(id)
+func (s *Service) pointAtlas(scope AtlasScope, c AtlasCursor) error {
+	a, err := s.atlas(scope)
 	if err != nil {
 		return err
 	}
@@ -45,10 +45,10 @@ func (s *Service) pointAtlas(id string, c AtlasCursor) error {
 		defer a.mu.Unlock()
 		if a.cursors[c.ID] == active {
 			delete(a.cursors, c.ID)
-			s.atlasChanged(id)
+			s.atlasChanged(scope)
 		}
 	})
 	a.cursors[c.ID] = active
-	s.atlasChanged(id)
+	s.atlasChanged(scope)
 	return nil
 }

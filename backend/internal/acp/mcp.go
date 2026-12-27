@@ -8,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -54,18 +55,20 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 }
 
 type MCPCreateInput struct {
-	Prompt        string `json:"prompt"`
-	Agent         string `json:"agent,omitempty"`
-	Slug          string `json:"slug,omitempty"`
-	Title         string `json:"title,omitempty" jsonschema:"Two to five plain words."`
-	Directory     string `json:"directory,omitempty" jsonschema:"Server path; relative to workspace."`
-	Worktree      bool   `json:"worktree,omitempty"`
-	Branch        string `json:"branch,omitempty"`
-	ModelProvider string `json:"modelProvider,omitempty"`
-	Model         string `json:"model,omitempty"`
-	Thinking      string `json:"thinking,omitempty"`
-	Plan          bool   `json:"plan,omitempty"`
-	Commitment    int64  `json:"task,omitempty" jsonschema:"Bot task id."`
+	Prompt          string `json:"prompt"`
+	Agent           string `json:"agent,omitempty"`
+	Slug            string `json:"slug,omitempty"`
+	Title           string `json:"title,omitempty" jsonschema:"Two to five plain words."`
+	Project         string `json:"project,omitempty" jsonschema:"Local project ID or exact name. Omit to inherit the current project."`
+	ArtifactSurface string `json:"artifact_surface,omitempty" jsonschema:"Thread view. Defaults to chat. Atlas is local only."`
+	Directory       string `json:"directory,omitempty" jsonschema:"Server path; relative to workspace."`
+	Worktree        bool   `json:"worktree,omitempty"`
+	Branch          string `json:"branch,omitempty"`
+	ModelProvider   string `json:"modelProvider,omitempty"`
+	Model           string `json:"model,omitempty"`
+	Thinking        string `json:"thinking,omitempty"`
+	Plan            bool   `json:"plan,omitempty"`
+	Commitment      int64  `json:"task,omitempty" jsonschema:"Bot task id."`
 }
 
 func (t *MCPTools) AskUser(ctx context.Context, req *mcp.CallToolRequest, input AskUserInput) (*mcp.CallToolResult, AskUserOutput, error) {
@@ -78,6 +81,7 @@ func (t *MCPTools) CreateDefinition() *mcp.Tool {
 	if err != nil {
 		panic(err)
 	}
+	schema.Properties["artifact_surface"].Enum = []any{visualize.SurfaceChat, visualize.SurfaceCanvas, visualize.SurfaceAtlas}
 	return &mcp.Tool{
 		Name:        ToolCreateThread,
 		Description: "Start an authorized saved thread; reuse work. Omit model unless requested. Returns after dispatch.",
@@ -97,6 +101,8 @@ func (t *MCPTools) Create(ctx context.Context, req *mcp.CallToolRequest, input M
 		Title:           input.Title,
 		TitleLocked:     input.Title != "",
 		Directory:       input.Directory,
+		projectSelector: strings.TrimSpace(input.Project),
+		ArtifactSurface: input.ArtifactSurface,
 		Worktree:        input.Worktree,
 		Branch:          input.Branch,
 		ModelProvider:   input.ModelProvider,

@@ -8,14 +8,12 @@ import type { Project } from '@/lib/api/projects'
 export function ProjectPicker({
   value,
   projects,
-  required = false,
   placement,
   disabled,
   onChange,
 }: {
   value: string
   projects: Project[]
-  required?: boolean
   placement?: 'above' | 'below'
   disabled?: boolean
   onChange: (value: string) => void
@@ -24,8 +22,8 @@ export function ProjectPicker({
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const selected = value ? projects.find((project) => project.id === value) : undefined
-  const label = selected?.name ?? (required ? 'Choose a project' : 'No project')
-  const clearable = !required && value !== '' && !disabled
+  const label = selected?.name ?? 'No project'
+  const clearable = value !== '' && !disabled
   const select = (next: string) => {
     setOpen(false)
     onChange(next)
@@ -78,11 +76,9 @@ export function ProjectPicker({
       >
         <div role="menu" aria-label="Project" className="max-w-[280px]">
           <div className="max-h-[240px] overflow-y-auto">
-            {!required && (
-              <MenuRow role="menuitemradio" selected={value === ''} onClick={() => select('')}>
-                No project
-              </MenuRow>
-            )}
+            <MenuRow role="menuitemradio" selected={value === ''} onClick={() => select('')}>
+              No project
+            </MenuRow>
             {projects.map((project) => (
               <MenuRow
                 key={project.id}

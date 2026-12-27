@@ -97,7 +97,7 @@ func (a *atlasIndex) replay(file *os.File, dir string) error {
 	return nil
 }
 
-func (a *projectAtlas) sync(edit *AtlasEdit) error {
+func (a *atlasStore) sync(edit *AtlasEdit) error {
 	log := filepath.Join(a.dir, "events.jsonl")
 	if edit == nil && a.ops != nil {
 		if info, err := os.Stat(log); err == nil && info.Size() == a.offset {

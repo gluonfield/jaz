@@ -1,9 +1,9 @@
-import { exerciseAtlas } from './atlas'
+import { exerciseAtlas, exerciseStandaloneAtlas } from './atlas'
+import { Route as newRoute } from '@/routes/new'
 import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { useState } from 'react'
 import { apiBaseUrl, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
 import { CommandPalette } from '@/components/search/CommandPalette'
 import { PaletteScope, usePaletteScope } from '@/components/search/useCommandPaletteItems'
@@ -22,7 +22,6 @@ export async function exerciseSessionConfig(): Promise<void> {
   const originalBackend = apiBaseUrl()
   const backend = await window.smoke.backend()
   const token = cachedApiAuthToken(backend)
-  let changeThread: (id: string) => void
   const originalSize = { width: window.innerWidth, height: window.innerHeight }
   const savedChatWidth = localStorage.getItem('jaz.canvasChatWidth')
   localStorage.setItem('jaz.canvasChatWidth', '420')
@@ -41,6 +40,10 @@ export async function exerciseSessionConfig(): Promise<void> {
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = String(input)
+    if (url.includes('/v1/settings/agents')) {
+      return Response.json({ agents: ['fixture'], acp: { fixture: { enabled: true } }, acp_auth: { fixture: { ready: true } }, providers: [] })
+    }
+    if (url.endsWith('/turns') && init?.method === 'POST') return Response.json({ queued: true })
     if (url.includes('/v1/sessions/config-smoke/agent/config')) {
       const body = JSON.parse(String(init?.body))
       if (body.id !== fast.id || body.value !== 'on') {
@@ -86,8 +89,6 @@ export async function exerciseSessionConfig(): Promise<void> {
   const root = createRoot(content)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const route = createRootRoute({ component: () => {
-    const [threadId, setThreadId] = useState(session.id)
-    changeThread = setThreadId
     const palette = usePaletteScope()
     return (
       <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider><PaletteScope value={palette}>
@@ -96,13 +97,27 @@ export async function exerciseSessionConfig(): Promise<void> {
             <TitlebarSlotOutlet />
             <div className="ml-auto"><TitlebarActionsOutlet /></div>
           </header>
-          <div className="min-h-0 flex-1"><ThreadView key={threadId} sessionId={threadId} /></div>
+          <div className="min-h-0 flex-1"><Outlet /></div>
         </div>
       <CommandPalette open={palette.open} onOpenChange={palette.show} onOpenConnect={() => {}} onOpenSettings={() => {}} />
       </PaletteScope></SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
     )
   } })
-  const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })
+  const sessionRoute = createRoute({
+    getParentRoute: () => route,
+    path: '/sessions/$sessionId',
+    component: () => {
+      const { sessionId } = sessionRoute.useParams()
+      return <ThreadView key={sessionId} sessionId={sessionId} />
+    },
+  })
+  const router = createRouter({
+    routeTree: route.addChildren([
+      createRoute({ getParentRoute: () => route, path: '/new', component: newRoute.options.component, validateSearch: newRoute.options.validateSearch }),
+      sessionRoute,
+    ]),
+    history: createMemoryHistory({ initialEntries: [`/sessions/${session.id}`] }),
+  })
   const until = async (check: () => boolean | Promise<boolean>) => {
     const deadline = Date.now() + 5000
     while (!await check()) {
@@ -304,7 +319,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     await window.smoke.capture('canvas-side-panel-mobile')
     await window.smoke.resize(1440, 900)
     setApiBaseUrl(await window.smoke.backend())
-    changeThread('canvas-agent')
+    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'canvas-agent' } })
     await until(() => element.querySelector('textarea') !== null && !element.querySelector('.canvas'))
     await new Promise((resolve) => setTimeout(resolve, 200))
     const presented = await fetch(`${apiBaseUrl()}/exercise-canvas-present`, { method: 'POST' })
@@ -314,8 +329,11 @@ export async function exerciseSessionConfig(): Promise<void> {
     await window.smoke.capture('agent-presented-canvas-tab')
     console.log('CANVAS_AGENT_AUTOMATIC_TAB_PASSED')
     setApiAuthToken(backend, 'browser-smoke-credential')
-    changeThread('atlas-view')
+    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'atlas-view' } })
     await exerciseAtlas(element, backend, until, chatToggle)
+    await window.smoke.resize(1440, 900)
+    await router.navigate({ to: '/new' })
+    await exerciseStandaloneAtlas(element, backend, until, () => router.state.location.pathname.split('/').at(-1)!)
   } finally {
     save.resolve()
     refresh.resolve()

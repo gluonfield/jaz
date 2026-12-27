@@ -1,4 +1,5 @@
-import { projectPath } from './projects'
+import { threadPath } from '@/lib/api/canonicalThreads'
+import { projectPath } from '@/lib/api/projects'
 import { openEventStream } from '@/lib/api/eventStream'
 
 export interface AtlasNode {
@@ -45,10 +46,10 @@ export function applyAtlasDelta(last: AtlasSnapshot | undefined, delta: AtlasDel
   return { root: delta.root ?? last?.root ?? '', nodes, cursors: delta.cursors ?? [] }
 }
 
-export function watchAtlas(project: string, receive: (snapshot?: AtlasSnapshot) => void, connected: (open: boolean) => void) {
+export function watchAtlas(thread: string, project: string, receive: (snapshot?: AtlasSnapshot) => void, connected: (open: boolean) => void) {
   let snapshot: AtlasSnapshot | undefined
   const close = openEventStream(
-    projectPath(project, '/atlas/events'),
+    (project ? projectPath(project) : threadPath(thread)) + '/atlas/events',
     {
       atlas: (event) => {
         snapshot = applyAtlasDelta(snapshot, JSON.parse(event.data))
