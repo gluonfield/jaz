@@ -314,7 +314,7 @@ export type Citation = {
 
 export type CreateThread = {
   agent?: string
-  artifact_surface?: "chat" | "canvas"
+  artifact_surface?: "chat" | "canvas" | "atlas"
   backend?: "cloud"
   client_message_id?: string
   cloud_credential_profile_id?: string
@@ -720,7 +720,7 @@ export type RoomMessageEvent = {
 
 export type RuntimeRef = {
   agent?: string
-  artifact_surface?: "chat" | "widget" | "canvas"
+  artifact_surface?: "chat" | "widget" | "canvas" | "atlas"
   cwd?: string
   project_path?: string
   session_id?: string

@@ -27,11 +27,12 @@ const (
 	SurfaceChat   Surface = "chat"
 	SurfaceWidget Surface = "widget"
 	SurfaceCanvas Surface = "canvas"
+	SurfaceAtlas  Surface = "atlas"
 )
 
 func NormalizeSurface(surface string) Surface {
 	switch Surface(strings.TrimSpace(surface)) {
-	case SurfaceWidget, SurfaceCanvas:
+	case SurfaceWidget, SurfaceCanvas, SurfaceAtlas:
 		return Surface(strings.TrimSpace(surface))
 	default:
 		return SurfaceChat

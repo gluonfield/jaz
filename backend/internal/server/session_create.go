@@ -26,8 +26,14 @@ func (s *Server) acpSpawnRequest(ctx context.Context, req sessionsapi.CreateRequ
 		return acp.SpawnRequest{}, fmt.Errorf("worktree requires a directory pointing at a git repository")
 	}
 	surface := strings.TrimSpace(req.ArtifactSurface)
-	if surface != "" && surface != string(visualize.SurfaceChat) && surface != string(visualize.SurfaceCanvas) {
-		return acp.SpawnRequest{}, fmt.Errorf("unsupported artifact surface %q; use chat or canvas", surface)
+	switch visualize.Surface(surface) {
+	case "", visualize.SurfaceChat, visualize.SurfaceCanvas:
+	case visualize.SurfaceAtlas:
+		if !local || spaceID == "" {
+			return acp.SpawnRequest{}, fmt.Errorf("Atlas requires a local project")
+		}
+	default:
+		return acp.SpawnRequest{}, fmt.Errorf("unsupported artifact surface %q", surface)
 	}
 	spawn := acp.SpawnRequest{
 		ACPAgent:                 strings.TrimSpace(req.Agent),

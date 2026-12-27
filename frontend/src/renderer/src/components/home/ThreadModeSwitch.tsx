@@ -1,4 +1,5 @@
-import { MessageSquare } from 'lucide-react'
+import { Map as AtlasIcon, MessageSquare } from 'lucide-react'
+import type { CreateThread } from '@/lib/api/canonicalThreadTypes'
 import { Segmented } from '@/components/ui/Segmented'
 
 function DotsIcon() {
@@ -9,18 +10,20 @@ function DotsIcon() {
   )
 }
 
-// A thread starts as a chat or a canvas and keeps that mode for life.
-export function ThreadModeSwitch({ canvas, disabled, onChange }: { canvas: boolean; disabled?: boolean; onChange: (canvas: boolean) => void }) {
+export type ThreadMode = NonNullable<CreateThread['artifact_surface']>
+
+export function ThreadModeSwitch({ mode, disabled, onChange }: { mode: ThreadMode; disabled?: boolean; onChange: (value: ThreadMode) => void }) {
   return (
     <Segmented
       layoutId="thread-mode"
       compact
-      value={canvas ? 'canvas' : 'chat'}
+      value={mode}
       disabled={disabled}
-      onChange={(value) => onChange(value === 'canvas')}
+      onChange={onChange}
       options={[
         { value: 'chat', label: 'Chat', icon: <MessageSquare size={14} /> },
         { value: 'canvas', label: 'Canvas', icon: <DotsIcon /> },
+        { value: 'atlas', label: 'Atlas', icon: <AtlasIcon size={14} /> },
       ]}
     />
   )

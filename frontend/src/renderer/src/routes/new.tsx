@@ -7,7 +7,7 @@ import { useThreadEnvironment } from '@/components/environments/useThreadEnviron
 import { ExecutionLocationPicker, type ExecutionLocation } from '@/components/home/ExecutionLocationPicker'
 import { NewSessionHome } from '@/components/home/NewSessionHome'
 import { NewThreadOptions } from '@/components/home/NewThreadOptions'
-import { ThreadModeSwitch } from '@/components/home/ThreadModeSwitch'
+import { ThreadModeSwitch, type ThreadMode } from '@/components/home/ThreadModeSwitch'
 import { ProjectPicker } from '@/components/home/ProjectPicker'
 import { useMachineAccess } from '@/components/home/useMachineAccess'
 import { useProjectWorktree } from '@/components/home/useProjectWorktree'
@@ -77,7 +77,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const [creating, setCreating] = useState(false)
   const [missingSecrets, setMissingSecrets] = useState<{ id: string; slots: EnvironmentUserSecret[] }>()
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const [spaceId, setSpaceId] = useState(() => search.space ?? '')
+  const [chosenSpace, setSpaceId] = useState(() => search.space ?? '')
   const [repoOverride, setRepoOverride] = useState<CloudGitRepoSpec[]>()
 
   const [execution, setExecution] = useState<{ location: ExecutionLocation; environmentId?: string }>()
@@ -101,14 +101,15 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
 
   const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
+  const [mode, setMode] = useState<ThreadMode>('chat')
+  const atlas = !cloud.active && mode === 'atlas'
+  const spaceId = atlas && projects.data?.length === 1 ? projects.data[0].id : chosenSpace
   const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
   const { setDraft } = useComposerDraft({ storageKey: draftKey })
   const { runtimeAvailable, runtime } = controls
-  // Canvas threads show a board instead of a transcript; fixed at creation.
-  const [canvas, setCanvas] = useState(false)
   // The backend places a project's chats in its folders; the default folder here
   // roots file mentions and, for a Cloud model on this machine, needs a grant.
   const { path, worktree, control: worktreeControl } = useProjectWorktree(!cloud.active && !targetIsCloud ? spaceId : '', creating)
@@ -120,7 +121,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
     setSpaceId(search.space ?? '')
   }, [search.space])
 
-  const canStart = !access || Boolean(access.execution)
+  const canStart = (!atlas || Boolean(spaceId)) && (!access || Boolean(access.execution))
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     execution?.environmentId ?? search.environment,
@@ -161,7 +162,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       const input = {
         ...controls.sessionConfig(),
         worktree,
-        ...(!cloud.active && canvas ? { artifact_surface: 'canvas' as const } : {}),
+        ...(!cloud.active && mode !== 'chat' ? { artifact_surface: mode } : {}),
         ...(spaceId ? { space_id: spaceId } : {}),
         ...(cloud.active ? {
           environment_id: targetIsCloud ? environment.requestId : undefined,
@@ -253,7 +254,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
 
   const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || isViewer} />
   // The thread's setup sits on a row above the composer: where it runs, and
-  // whether it is a chat or a canvas.
+  // which surface it opens.
   const setupControls = (
     <fieldset className="contents" disabled={creating || isViewer}>
       {cloud.active && (
@@ -267,7 +268,9 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
           disabled={creating || isViewer}
         />
       )}
-      {controls.showProjectPicker ? (
+      {atlas && selectedProject && projects.data?.length === 1 ? (
+        <span className="truncate text-xs text-ink-2">{selectedProject.name}</span>
+      ) : controls.showProjectPicker || atlas ? (
         <ProjectPicker
           value={spaceId}
           projects={(projects.data ?? []).filter((item) => item.role !== 'viewer')}
@@ -296,7 +299,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
         <>
           {access?.control ?? worktreeControl}
           <span className="flex-1" />
-          {!cloud.active && <ThreadModeSwitch canvas={canvas} onChange={setCanvas} disabled={creating} />}
+          {!cloud.active && <ThreadModeSwitch mode={mode} disabled={creating} onChange={setMode} />}
         </>
       )}
     </fieldset>
@@ -317,13 +320,13 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       <NewSessionHome
         creating={creating}
         disabled={isViewer || !runtimeAvailable || !canStart}
-        placeholder={isViewer ? 'Viewers cannot start new chats' : undefined}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? spaceId ? 'What should we map in Atlas?' : 'Choose or create a project for Atlas' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         model={isMobile ? null : agentControls}
         setup={isMobile ? null : setupControls}
         banner={controls.isCloudTarget ? <CloudSpendBanner capError={spendCapError} onClearError={() => setSpendCapError(null)} /> : null}
-        canvas={!cloud.active && canvas}
+        canvas={!cloud.active && mode === 'canvas'}
         optionsSlot={controls.fastMode ? <FastModeOption {...controls.fastMode} disabled={creating || isViewer} /> : null}
         draftStorageKey={draftKey}
         // Tokens freeze their absolute expansion at insert time, so re-picking

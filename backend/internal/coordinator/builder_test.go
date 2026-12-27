@@ -289,6 +289,21 @@ func (failingAgentNames) EnabledAgentNames() ([]string, error) {
 	return nil, errors.New("agent settings unavailable")
 }
 
+func TestAtlasToolGuideIsScopedToAtlasThreads(t *testing.T) {
+	builder := NewBuilder(t.TempDir(), "", "", nil)
+	for _, surface := range []visualize.Surface{visualize.SurfaceAtlas, visualize.SurfaceChat, visualize.SurfaceCanvas} {
+		prefix, err := builder.ACPPromptForContext(t.Context(), string(surface))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range []string{"read_atlas", "edit_atlas", "atlas_presence"} {
+			if strings.Contains(prefix, tool) != (surface == visualize.SurfaceAtlas) {
+				t.Fatalf("unexpected %s guidance for %s", tool, surface)
+			}
+		}
+	}
+}
+
 func TestBuilderCanvasPromptNamesTheThreadsBoard(t *testing.T) {
 	root := t.TempDir()
 	builder := NewBuilder(root, "", t.TempDir(), func() bool { return false })

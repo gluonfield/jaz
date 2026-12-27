@@ -269,6 +269,9 @@ func (s *Service) syncProjectToolsFor(slot *serverSlot, surface toolSurface) {
 		return
 	}
 	s.projectTools.AddTo(slot.server)
+	if surface != cloudThreadSurface {
+		s.projectTools.AddAtlas(slot.server)
+	}
 	slot.projectTools = true
 }
 

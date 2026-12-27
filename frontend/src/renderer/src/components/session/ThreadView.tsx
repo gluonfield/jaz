@@ -11,6 +11,7 @@ import { NativeModelOptions } from '@/components/session/NativeModelOptions'
 import { useSessionConfig } from '@/components/session/useSessionConfig'
 import { SelectionContextToolbar } from '@/components/session/SelectionContextToolbar'
 import { useComposerContexts } from '@/components/session/useComposerContexts'
+import { ThreadAtlas } from '@/components/atlas/ThreadAtlas'
 import { ThreadCanvas } from '@/components/canvas/ThreadCanvas'
 import { CanvasChatToggle, useCanvasChat } from '@/components/canvas/CanvasChat'
 import { useAppContexts } from '@/components/apps/useAppContexts'
@@ -225,11 +226,12 @@ export function ThreadView({
   const detailSession = detail.data?.session
   const cloudRunId = isCloudThreadView ? detailSession?.run_id || sessionId : sessionCloudRunId(detailSession)
   const sideChatAvailable = isCodexACPSession(detailSession)
-  const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
-  // A canvas shows the agent's work on the board, so its browser stays out of
-  // sight until the user opens it. Other threads follow it once they are known.
+  const surface = detailSession?.runtime_ref?.artifact_surface
+  const atlas = surface === 'atlas'
+  const board = surface === 'canvas' || atlas
+  // Board threads keep the browser out of sight until the user opens it.
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
-  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
+  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: surface !== 'canvas', startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !board, environmentId, cloudRunId })
   const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView, openPublishedApp } = sidePanel
   const takeArtifacts = useMemo(() => liveArtifacts(sessionId, queryClient), [sessionId, queryClient])
   const handleSessionEvent = useCallback((event: SessionEvent, live: boolean) => {
@@ -456,7 +458,12 @@ export function ThreadView({
     () => (data ? deriveSessionView(data, events.data, overviewData) : undefined),
     [data, events.data, overviewData],
   )
-  const canvasChat = useCanvasChat(canvas, Boolean(derived?.hasBlockingPendingPermission), isMobile)
+  const canvasChat = useCanvasChat(board, Boolean(derived?.hasBlockingPendingPermission), isMobile)
+  const [atlasDock, setAtlasDock] = useState(0)
+  const measureDock = useCallback((height: number) => {
+    setDockHeight(height)
+    if (atlas) setAtlasDock(height)
+  }, [atlas, setDockHeight])
   if (detail.isPending) {
     return <PendingSessionHistory sessionId={sessionId} initialPrompt={initialPrompt} />
   }
@@ -536,13 +543,13 @@ export function ThreadView({
   const overviewLabel = details ? 'Details' : undefined
   // Docked, never overlapping: the chat pane flexes and stays centered
   // between the sidebar and this panel.
-  const canvasBoard = (target?: CanvasTarget) => <ThreadCanvas page={target?.page ?? page} item={target ? target.item : item} navigationKey={target?.navigationKey ?? navigationKey} onPage={canvasContexts.onPage} sessionId={session.id} cloudRunId={cloudRunId} inset={canvas && canvasChat.shown ? canvasChat.width + 8 : 0} working={sessionRunning} bindSelection={canvasContexts.bindSelection} onSelect={canvasContexts.onSelect} onPrompt={handleSend} />
+  const canvasBoard = (target?: CanvasTarget) => <ThreadCanvas page={target?.page ?? page} item={target ? target.item : item} navigationKey={target?.navigationKey ?? navigationKey} onPage={canvasContexts.onPage} sessionId={session.id} cloudRunId={cloudRunId} inset={surface === 'canvas' && canvasChat.shown ? canvasChat.width + 8 : 0} working={sessionRunning} bindSelection={canvasContexts.bindSelection} onSelect={canvasContexts.onSelect} onPrompt={handleSend} />
   const sidePanelDrawer = (
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile}>
       <SidePanel
         canvas={canvasBoard}
         newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
-          readCanvas={!canvas && !isCloudThreadView} working={sessionRunning}
+          readCanvas={surface !== 'canvas' && !isCloudThreadView} working={sessionRunning}
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile} onOpenURL={sidePanel.openPreview}
         />}
         session={session}
@@ -577,7 +584,7 @@ export function ThreadView({
             clip horizontal overflow so it can't be revealed by scrolling.
             Desktop: the thread reaches up under the card's floating title row
             so messages scroll beneath it. */}
-        <FileDropScope ref={canvas || floatPanel ? undefined : sidePanel.containerRef} className="-mt-[var(--titlebar-height,0px)] flex h-[calc(100%+var(--titlebar-height,0px))] max-sm:overflow-x-clip">
+        <FileDropScope ref={board || floatPanel ? undefined : sidePanel.containerRef} className="-mt-[var(--titlebar-height,0px)] flex h-[calc(100%+var(--titlebar-height,0px))] max-sm:overflow-x-clip">
           <SessionTitlebar
             session={session}
             isMobile={isMobile}
@@ -594,11 +601,8 @@ export function ThreadView({
             <div className="fixed inset-0 z-scrim" aria-hidden onClick={sidePanel.close} />
           ) : null}
 
-          {/* A canvas thread's chat floats over the board's left edge as its own
-              card, 8px in, as Figma's panels do. Hiding it sinks the transcript
-              into the composer, which stays; the board never moves. */}
-          <div style={canvas ? { width: canvasChat.width } : undefined} className={`min-w-0 ${canvas ? `canvas-chat-card absolute bottom-2 left-2 top-[calc(var(--titlebar-height,0px)+0.5rem)] z-10 ${canvasChat.shown ? 'shown' : 'pointer-events-none'}` : 'relative h-full flex-1'}`}>
-            {canvas && canvasChat.shown && !isMobile ? <HorizontalResizeHandle
+          <div style={board && (!atlas || canvasChat.shown) ? { width: canvasChat.width } : undefined} className={`min-w-0 ${atlas && !canvasChat.shown ? 'atlas-floating' : ''} ${board ? `canvas-chat-card absolute bottom-2 left-2 top-[calc(var(--titlebar-height,0px)+0.5rem)] z-10 ${canvasChat.shown ? 'shown' : 'pointer-events-none'}` : 'relative h-full flex-1'}`}>
+            {board && canvasChat.shown && !isMobile ? <HorizontalResizeHandle
               label="Resize canvas chat"
               side="right"
               width={canvasChat.width}
@@ -612,13 +616,13 @@ export function ThreadView({
             <div
               ref={attachScroll}
               inert={!canvasChat.shown}
-              className={`relative z-0 h-full scroll-pt-[var(--titlebar-height,0px)] overflow-y-auto ${canvas ? `canvas-chat${canvasChat.shown ? '' : ' collapsed'}` : ''}`}
+              className={`relative z-0 h-full scroll-pt-[var(--titlebar-height,0px)] overflow-y-auto ${board ? `canvas-chat${canvasChat.shown ? '' : ' collapsed'}` : ''}`}
               onScroll={onThreadScroll}
               onClickCapture={onThreadClickCapture}
             >
               <SidebarAnchor
                 ref={threadFind.rootRef}
-                className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
+                className={board ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
                 style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
               >
                 {chat ? (
@@ -683,7 +687,7 @@ export function ThreadView({
                 )}
               </SidebarAnchor>
             </div>
-            {chat || canvas ? null : (
+            {chat || board ? null : (
               <ThreadOutline
                 messages={transcriptMessages}
                 events={displayEvents}
@@ -701,9 +705,9 @@ export function ThreadView({
             ) : null}
             <BottomDock
               before={<ScrollToBottomButton visible={showScrollToBottom && canvasChat.shown} onClick={scrollToBottom} />}
-              compact={canvas}
+              compact={board}
               floating={!canvasChat.shown}
-              onHeightChange={setDockHeight}
+              onHeightChange={measureDock}
             >
               <VoiceMode voice={voice} face={voice.bot?.avatar ?? null} />
               {isReadOnly ? (
@@ -739,7 +743,7 @@ export function ThreadView({
                     />
                   ) : null}
                   <Composer
-                    placeholder={canvasContexts.present ? canvasContexts.placeholder : placeholder}
+                    placeholder={canvasContexts.present ? canvasContexts.placeholder : atlas ? 'Ask Jaz…' : placeholder}
                     streaming={sessionRunning}
                     suggestedPrompt={derived.suggestedPrompt}
                     commands={derived.agentSession?.commands ?? undefined}
@@ -764,17 +768,27 @@ export function ThreadView({
                     onVoice={voiceEnabled && voiceAvailable && voice.phase === 'off' ? voice.start : undefined}
                     voiceActive={voice.phase !== 'off'}
                     onUploadAttachment={uploadAttachment}
-                    attachable={!canvas}
-                    trailingSlot={canvas ? <CanvasChatToggle chat={canvasChat} /> : undefined}
+                    attachable={!board}
+                    trailingSlot={board ? <CanvasChatToggle chat={canvasChat} /> : undefined}
                   />
                 </>
               )}
             </BottomDock>
           </div>
-          <div ref={canvas && !floatPanel ? sidePanel.containerRef : undefined} className={canvas ? 'flex h-full min-w-0 flex-1' : 'contents'}>
-            {canvas ? (
+          <div ref={board && !floatPanel ? sidePanel.containerRef : undefined} className={board ? 'flex h-full min-w-0 flex-1' : 'contents'}>
+            {board ? (
               <div ref={canvasChat.containerRef} className={`relative h-full min-w-0 flex-1${canvasChat.resizing ? ' canvas-chat-resizing' : ''}`}>
-                {canvasBoard()}
+                {atlas ? <ThreadAtlas
+                  key={session.id}
+                  session={session}
+                  dock={canvasChat.shown ? 0 : atlasDock}
+                  inset={canvasChat.shown && !isMobile ? canvasChat.width + 8 : 0}
+                  working={sessionRunning}
+                  draftKey={`${SESSION_DRAFT_KEY_PREFIX}${session.id}`}
+                  onOpenFile={sidePanel.openFile}
+                  onComment={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
+                  onReport={appContexts.report}
+                /> : canvasBoard()}
               </div>
             ) : null}
 

@@ -1154,7 +1154,8 @@
             "type": "string",
             "enum": [
               "chat",
-              "canvas"
+              "canvas",
+              "atlas"
             ]
           },
           "device_grant_id": {
@@ -2640,7 +2641,8 @@
             "enum": [
               "chat",
               "widget",
-              "canvas"
+              "canvas",
+              "atlas"
             ]
           }
         }

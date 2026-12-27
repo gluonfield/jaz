@@ -15,7 +15,7 @@ type CreateRequest struct {
 	Agent     string `json:"agent,omitempty"`
 	Directory string `json:"directory,omitempty"`
 	Worktree  *bool  `json:"worktree,omitempty"`
-	// ArtifactSurface is fixed at creation: "chat" (default) or "canvas".
+	// ArtifactSurface is fixed at creation.
 	ArtifactSurface string `json:"artifact_surface,omitempty"`
 
 	Backend                  string                        `json:"backend,omitempty"`

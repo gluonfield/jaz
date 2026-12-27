@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Server, Settings, SquarePen } from 'lucide-react'
-import { useMemo } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { modalDialogOpen } from '@/lib/dom/modal'
+import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue'
 import { type SettingsSection, visibleSettingsSections } from '@/components/settings/sections'
 import { searchConnections, searchThreads } from '@/lib/api/search'
@@ -9,6 +11,23 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { useHasCloud, useIsCloudAdmin, useIsCloudOnly } from '@/lib/cloudSession'
 import { keys } from '@/lib/query/keys'
 import type { PaletteCommand, PaletteSection, PaletteThread } from './commandPaletteTypes'
+
+type PaletteSearch = (query: string) => PaletteCommand[]
+
+export function usePaletteScope(settingsOpen = false) {
+  const [open, show] = useState(false)
+  const [search, setSearch] = useState<PaletteSearch>()
+  const register = useCallback((provider?: PaletteSearch) => setSearch(() => provider), [])
+  useWindowEvent('keydown', (event) => {
+    if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+    if (!open && modalDialogOpen(settingsOpen ? 1 : 0)) return
+    event.preventDefault()
+    show(!open)
+  })
+  return useMemo(() => ({ open, show, register, search }), [open, register, search])
+}
+
+export const PaletteScope = createContext<ReturnType<typeof usePaletteScope> | null>(null)
 
 function commandMatches(item: PaletteCommand, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase()
@@ -29,6 +48,7 @@ export function useCommandPaletteItems({
   onOpenSettings: (section?: SettingsSection) => void
   onOpenConnect: () => void
 }) {
+  const localSearch = useContext(PaletteScope)?.search
   const navigate = useNavigate()
   const hasCloud = useHasCloud()
   const cloudOnly = useIsCloudOnly()
@@ -123,7 +143,13 @@ export function useCommandPaletteItems({
     const sectionItems = query.trim()
       ? settingsCommands.filter((item) => commandMatches(item, query))
       : []
-    const commandItems = [...baseItems, ...sectionItems]
+    const local = open && localSearch ? localSearch(query).map((item) => ({
+      ...item, run: () => {
+        onOpenChange(false)
+        item.run()
+      },
+    })) : []
+    const commandItems = [...local, ...baseItems, ...sectionItems]
     const threads: PaletteThread[] =
       searchEnabled && threadSearch.data
         ? threadSearch.data.map((result) => ({
@@ -156,7 +182,7 @@ export function useCommandPaletteItems({
       sections,
       items: [...commandItems, ...sections.flatMap((section) => section.items)],
     }
-  }, [commands, settingsCommands, query, searchEnabled, threadSearch.data, connectionSearch.data])
+  }, [open, localSearch, onOpenChange, commands, settingsCommands, query, searchEnabled, threadSearch.data, connectionSearch.data])
 
   return {
     debouncedQuery,

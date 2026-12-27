@@ -1,0 +1,64 @@
+//go:build browserintegration
+
+package browsercontrol_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	projectsapi "github.com/gluonfield/jaz/backend/internal/httpapi/projects"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
+	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func mountAtlasFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store, shell http.Handler) {
+	service := projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New())
+	project, err := service.Create(t.Context(), projects.Project{Name: "Jaz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := service.FilesDir(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := store.CreateSession(storage.CreateSession{Slug: "atlas-view", Title: "Editor", SpaceID: project.ID, RuntimeRef: &storage.RuntimeRef{Type: storage.RuntimeACP, Agent: "codex", Cwd: dir, ArtifactSurface: "atlas"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PutFile(project.ID, "reader.md", strings.NewReader("# Reading documents\n\nOpen a project file directly from Atlas.")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.UpdateAtlas(project.ID, projects.AtlasEdit{Op: "init", Nodes: []projects.AtlasNode{
+		{ID: "desktop", Title: "Desktop/Web", Description: "Threads and the reader", Icon: "desktop", Label: "2 sections"},
+		{ID: "cloud", Order: 1, Title: "Cloud", Description: "Workspaces and tasks", Icon: "cloud", Label: "4 regions"},
+		{ID: "harness", Order: 2, Title: "Harness", Description: "Tools and agent turns", Icon: "harness", Label: "12 ms", Metric: []projects.Reading{{Date: "2026-01-01", Value: 8}, {Date: "2026-01-02", Value: 20}, {Date: "2026-01-03", Value: 12}}},
+		{ID: "phone", Order: 3, Title: "Mobile", Description: "Reading on a phone", Icon: "mobile"},
+		{ID: "plugins", Order: 4, Title: "Plugins", Description: "Tools and skills", Icon: "plugins"},
+		{ID: "releases", Order: 5, Title: "Releases", Description: "Shipping desktop builds", Icon: "releases"},
+		{ID: "specs", Order: 6, Title: "Specs", Description: "Finding files and bundles", Icon: "specs"},
+		{ID: "reader", Title: "Reader", Parent: "desktop", Description: "Opening project files", File: "reader.md"},
+		{ID: "threads", Title: "Threads", Parent: "desktop", Description: "Conversation history"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := mcp.NewServer(&mcp.Implementation{Name: "atlas", Version: "1"}, nil)
+	(&projects.MCPTools{Projects: service, Sessions: store}).AddAtlas(tools)
+	rpc := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return tools }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	mux.HandleFunc("POST /mcp/atlas", func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(mcpsession.HeaderName, thread.ID)
+		rpc.ServeHTTP(w, r)
+	})
+	handler := projectsapi.NewHandler(service, nil, func() string { return storage.LocalWorkspaceID })
+	mux.HandleFunc("GET /v1/spaces", handler.List)
+	mux.HandleFunc("GET /v1/spaces/{id}/atlas/events", handler.AtlasEvents)
+	mux.Handle("GET /v1/threads/atlas-view/messages", shell)
+	mux.Handle("GET /v1/threads/atlas-view/events", shell)
+	mux.Handle("PUT /v1/threads/atlas-view/user-state", shell)
+}

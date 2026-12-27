@@ -44,6 +44,7 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 	shell := (&serverapi.Server{Store: store, Events: bus, Routes: serverapi.Routes{
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
 	}}).Handler()
+	mountAtlasFixture(t, mux, store, shell)
 	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
 	mux.Handle("GET /v1/threads/canvas-agent/messages", shell)
 	mux.Handle("PUT /v1/threads/canvas-agent/user-state", shell)

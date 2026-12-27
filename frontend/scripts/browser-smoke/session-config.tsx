@@ -1,9 +1,12 @@
+import { exerciseAtlas } from './atlas'
 import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
-import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
+import { apiBaseUrl, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
+import { CommandPalette } from '@/components/search/CommandPalette'
+import { PaletteScope, usePaletteScope } from '@/components/search/useCommandPaletteItems'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
@@ -17,6 +20,8 @@ import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 
 export async function exerciseSessionConfig(): Promise<void> {
   const originalBackend = apiBaseUrl()
+  const backend = await window.smoke.backend()
+  const token = cachedApiAuthToken(backend)
   let changeThread: (id: string) => void
   const originalSize = { width: window.innerWidth, height: window.innerHeight }
   const savedChatWidth = localStorage.getItem('jaz.canvasChatWidth')
@@ -83,8 +88,9 @@ export async function exerciseSessionConfig(): Promise<void> {
   const route = createRootRoute({ component: () => {
     const [threadId, setThreadId] = useState(session.id)
     changeThread = setThreadId
+    const palette = usePaletteScope()
     return (
-      <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
+      <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider><PaletteScope value={palette}>
         <div className="flex h-full flex-col">
           <header className="relative z-shell flex h-12 shrink-0 items-center gap-3 px-4">
             <TitlebarSlotOutlet />
@@ -92,7 +98,8 @@ export async function exerciseSessionConfig(): Promise<void> {
           </header>
           <div className="min-h-0 flex-1"><ThreadView key={threadId} sessionId={threadId} /></div>
         </div>
-      </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
+      <CommandPalette open={palette.open} onOpenChange={palette.show} onOpenConnect={() => {}} onOpenSettings={() => {}} />
+      </PaletteScope></SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
     )
   } })
   const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })
@@ -306,6 +313,9 @@ export async function exerciseSessionConfig(): Promise<void> {
     if (element.querySelector('.canvas-chat') || !element.querySelector('textarea')) throw new Error('Agent presentation changed the ordinary thread layout')
     await window.smoke.capture('agent-presented-canvas-tab')
     console.log('CANVAS_AGENT_AUTOMATIC_TAB_PASSED')
+    setApiAuthToken(backend, 'browser-smoke-credential')
+    changeThread('atlas-view')
+    await exerciseAtlas(element, backend, until, chatToggle)
   } finally {
     save.resolve()
     refresh.resolve()
@@ -313,6 +323,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     client.clear()
     element.remove()
     window.fetch = originalFetch
+    setApiAuthToken(backend,token)
     setApiBaseUrl(originalBackend)
     if (savedChatWidth === null) {
       localStorage.removeItem('jaz.canvasChatWidth')

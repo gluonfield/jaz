@@ -87,17 +87,18 @@ type Store interface {
 }
 
 type Service struct {
-	root   string
-	store  Store
-	events *sessionevents.Bus
-	mu     sync.Mutex
+	atlases map[string]*atlasIndex
+	root    string
+	store   Store
+	events  *sessionevents.Bus
+	mu      sync.Mutex
 	// CloudFolders returns a Cloud project's folders on this device; without
 	// it Cloud projects run only in their legacy bound folder.
 	CloudFolders func(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error)
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
-	return &Service{root: layout.Projects, store: store, events: events}
+	return &Service{atlases: make(map[string]*atlasIndex), root: layout.Projects, store: store, events: events}
 }
 
 func ValidID(id string) bool {
@@ -282,6 +283,7 @@ func (s *Service) Delete(id string) error {
 	if err := os.RemoveAll(filepath.Join(s.root, id)); err != nil {
 		return err
 	}
+	delete(s.atlases, id)
 	s.Changed(id)
 	return nil
 }

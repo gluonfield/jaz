@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react'
 import { ConnectOverlay } from '@/components/connection/ConnectOverlay'
+import { PaletteScope, usePaletteScope } from '@/components/search/useCommandPaletteItems'
 import { CommandPalette } from '@/components/search/CommandPalette'
 import { isSettingsSection, type SettingsSection } from '@/components/settings/sections'
 import { MCPApps } from '@/components/apps/MCPAppFrame'
@@ -133,7 +134,6 @@ function RootLayout() {
   })
   const [resizing, setResizing] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
-  const [commandOpen, setCommandOpen] = useState(false)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
@@ -142,6 +142,8 @@ function RootLayout() {
   // lets the sidebar button reopen the pane the user last viewed.
   const { settings: settingsSection, plugin: settingsPlugin } = Route.useSearch()
   const settingsOpen = settingsSection !== undefined
+  const palette = usePaletteScope(settingsOpen)
+  const { open: commandOpen, show: setCommandOpen } = palette
   const lastSection = useRef<SettingsSection>('cloud')
   useEffect(() => {
     if (settingsSection) lastSection.current = settingsSection
@@ -222,7 +224,7 @@ function RootLayout() {
       if (direction === 'back') window.history.back()
       else window.history.forward()
     },
-    [commandOpen, settingsOpen],
+    [commandOpen, setCommandOpen, settingsOpen],
   )
 
   const startResize = (e: ReactPointerEvent) => {
@@ -254,7 +256,7 @@ function RootLayout() {
 
   // Cmd+S toggles the sidebar where the tab has one — unless something closer
   // (the agent-file editor's save keymap) already claimed the event. Cmd+N starts a thread.
-  // Cmd+K toggles the command palette. Cmd+, opens Settings. Cmd+[ / Cmd+]
+  // Cmd+, opens Settings. Cmd+[ / Cmd+]
   // follow browser history.
   useWindowEvent('keydown', (e) => {
     if (e.defaultPrevented) return
@@ -280,13 +282,6 @@ function RootLayout() {
     if (key === 'n') {
       e.preventDefault()
       navigate({ to: '/new' })
-    }
-    if (key === 'k') {
-      // Settings is a rail section, so ⌘K works there unless one of its own
-      // dialogs is open on top.
-      if (!commandOpen && modalDialogOpen(settingsOpen ? 1 : 0)) return
-      e.preventDefault()
-      setCommandOpen((open) => !open)
     }
   })
 
@@ -341,6 +336,7 @@ function RootLayout() {
   )
 
   return (
+    <PaletteScope value={palette}>
     <TitlebarProvider>
       <ToastProvider>
         <div className="app-chrome flex h-full flex-col">
@@ -472,6 +468,7 @@ function RootLayout() {
         <AssistantBridge />
       </ToastProvider>
     </TitlebarProvider>
+    </PaletteScope>
   )
 }
 
