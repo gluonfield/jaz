@@ -1,6 +1,6 @@
 import { ArrowUp, AudioLines, ListChecks, LoaderCircle, Mic, Plus, Square, Target, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { type ClipboardEvent, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, type ComponentProps, type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useFileDropTarget } from '@/components/ui/FileDrop'
 import { IconButton } from '@/components/ui/IconButton'
 import { SwitchRow } from '@/components/ui/Switch'
@@ -25,10 +25,16 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useFitsOneRow } from './useFitsOneRow'
 import type { ComposerDraftStorage } from './useComposerDraft'
 
+export interface ComposerHandle {
+  focus(): void
+  append(text: string): void
+}
+
 // Composer in the agent-council style: a borderless capsule whose draft shares
 // one row with + and send until it wraps. The card is the focus surface —
 // while focused, a rainbow conic ring circles the card.
 export function ComposerCard({
+  ref,
   streaming,
   suggestedPrompt,
   autoFocus,
@@ -63,6 +69,7 @@ export function ComposerCard({
   onReplaceContexts,
   onTextChange,
 }: {
+  ref?: Ref<ComposerHandle>
   streaming: boolean
   /** the prompt the agent predicts comes next, offered in an empty idle draft */
   suggestedPrompt?: string
@@ -129,6 +136,13 @@ export function ComposerCard({
     storage: draftStorage,
     onTextChange,
   })
+  useImperativeHandle(ref, () => ({
+    focus: () => mention.textareaRef.current?.focus(),
+    append(text) {
+      const draft = mention.currentDraft()
+      mention.restore({ ...draft, text: draft.text ? `${draft.text}\n${text}` : text })
+    },
+  }))
   const rowRef = useRef<HTMLDivElement>(null)
   const oneRow = useFitsOneRow(rowRef, mention.textareaRef, mention.text)
   // Moving the buttons rewraps the draft at a new width; refit its height.
@@ -593,6 +607,7 @@ export function ComposerCard({
 }
 
 export function Composer({
+  ref,
   streaming,
   suggestedPrompt,
   disabled,
@@ -622,6 +637,7 @@ export function Composer({
   onRemoveContext,
   onReplaceContexts,
 }: {
+  ref?: Ref<ComposerHandle>
   streaming: boolean
   suggestedPrompt?: string
   disabled?: boolean
@@ -658,6 +674,7 @@ export function Composer({
         {queuedPrompts && <QueuedPromptList {...queuedPrompts} />}
       </AnimatePresence>
       <ComposerCard
+        ref={ref}
         streaming={streaming}
         suggestedPrompt={suggestedPrompt}
         disabled={disabled}

@@ -103,8 +103,10 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const projects = useQuery(projectsQuery)
   const [mode, setMode] = useState<ThreadMode>('chat')
   const atlas = !cloud.active && mode === 'atlas'
-  const spaceId = atlas && projects.data?.length === 1 ? projects.data[0].id : chosenSpace
-  const selectedProject = spaceId ? projects.data?.find((item) => item.id === spaceId) : undefined
+  const writableProjects = (projects.data ?? []).filter((item) => item.role !== 'viewer')
+  const onlyProject = atlas && writableProjects.length === 1 ? writableProjects[0] : undefined
+  const spaceId = onlyProject?.id ?? chosenSpace
+  const selectedProject = (atlas ? writableProjects : projects.data)?.find((item) => item.id === spaceId)
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
   const incomingPrompt = useLocation({ select: (loc) => loc.state.newThreadPrompt })
   const draftKey = controls.isCloudTarget ? `${NEW_SESSION_DRAFT_KEY}:${scope.account}` : NEW_SESSION_DRAFT_KEY
@@ -121,7 +123,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
     setSpaceId(search.space ?? '')
   }, [search.space])
 
-  const canStart = (!atlas || Boolean(spaceId)) && (!access || Boolean(access.execution))
+  const canStart = (!atlas || Boolean(selectedProject)) && (!access || Boolean(access.execution))
   const { environment, choices: environmentChoices, modal: environmentsModal } = useThreadEnvironment(
     cloud.active && !isViewer && cloud.capabilities.cloud_environments === true,
     execution?.environmentId ?? search.environment,
@@ -255,6 +257,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const agentControls = <AgentModelControls controls={controls} placement={controlPlacement} disabled={creating || isViewer} />
   // The thread's setup sits on a row above the composer: where it runs, and
   // which surface it opens.
+  const atlasPlaceholder = selectedProject ? 'What should we map in Atlas?' : 'Choose or create a project for Atlas'
   const setupControls = (
     <fieldset className="contents" disabled={creating || isViewer}>
       {cloud.active && (
@@ -268,12 +271,13 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
           disabled={creating || isViewer}
         />
       )}
-      {atlas && selectedProject && projects.data?.length === 1 ? (
-        <span className="truncate text-xs text-ink-2">{selectedProject.name}</span>
+      {onlyProject ? (
+        <span className="truncate text-xs text-ink-2">{onlyProject.name}</span>
       ) : controls.showProjectPicker || atlas ? (
         <ProjectPicker
           value={spaceId}
-          projects={(projects.data ?? []).filter((item) => item.role !== 'viewer')}
+          projects={writableProjects}
+          required={atlas}
           placement={controlPlacement}
           disabled={creating || isViewer}
           onChange={(next) => {
@@ -320,7 +324,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       <NewSessionHome
         creating={creating}
         disabled={isViewer || !runtimeAvailable || !canStart}
-        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? spaceId ? 'What should we map in Atlas?' : 'Choose or create a project for Atlas' : undefined}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? atlasPlaceholder : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         model={isMobile ? null : agentControls}

@@ -87,7 +87,7 @@ type Store interface {
 }
 
 type Service struct {
-	atlases map[string]*atlasIndex
+	atlases map[string]*projectAtlas
 	root    string
 	store   Store
 	events  *sessionevents.Bus
@@ -98,7 +98,7 @@ type Service struct {
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
-	return &Service{atlases: make(map[string]*atlasIndex), root: layout.Projects, store: store, events: events}
+	return &Service{atlases: make(map[string]*projectAtlas), root: layout.Projects, store: store, events: events}
 }
 
 func ValidID(id string) bool {
@@ -279,6 +279,10 @@ func (s *Service) Delete(id string) error {
 	}
 	if err := s.store.DeleteSpaceLoops(id, time.Now().UTC()); err != nil {
 		return err
+	}
+	if atlas := s.atlases[id]; atlas != nil {
+		atlas.mu.Lock()
+		defer atlas.mu.Unlock()
 	}
 	if err := os.RemoveAll(filepath.Join(s.root, id)); err != nil {
 		return err

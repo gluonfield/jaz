@@ -1,25 +1,25 @@
 import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
-import { useComposerDraft } from '@/components/session/useComposerDraft'
 import { ContextMenu, MenuRow } from '@/components/ui/Popover'
 import { focusFirstRow } from '@/components/ui/ActionMenu'
 import type { BrowserAnnotation } from '@/lib/messageContext'
-import type { Project } from '@/lib/api/projects'
 import type { Tree } from './tree'
 
 type Target = { x: number; y: number; title: string; path: string; annotation: BrowserAnnotation }
 
-export function useAtlasMenu(tree: Tree, project: Project, draftKey: string, onComment?: (note: BrowserAnnotation) => void) {
+export type Annotate = (note: BrowserAnnotation, draft?: string) => void
+
+export function useAtlasMenu(tree: Tree, project: string, annotate?: Annotate) {
   const [target, setTarget] = useState<Target>()
   const [editing, setEditing] = useState(false)
-  const draft = useComposerDraft({ storageKey: draftKey, storage: 'local' })
   function open(event: MouseEvent) {
     const el = (event.target as Element).closest<HTMLElement>('[data-atlas-node]')
     const node = tree.nodes.get(el?.dataset.atlasNode ?? '')
-    if (!node || !onComment) return
+    if (!node || !annotate) return
     event.preventDefault()
-    const path = [project.name, ...tree.path(node.id).map((n) => n.title)].join(' › ')
-    const quote = window.getSelection()?.toString().trim()
+    const path = tree.breadcrumb(node.id)
+    const selection = window.getSelection()
+    const quote = selection && el?.contains(selection.anchorNode) ? selection.toString().trim() : ''
     setEditing(false)
     setTarget({
       x: event.clientX,
@@ -27,7 +27,7 @@ export function useAtlasMenu(tree: Tree, project: Project, draftKey: string, onC
       title: node.title,
       path,
       annotation: {
-        url: `jaz://atlas/${project.id}/${node.id}`,
+        url: `jaz://atlas/${project}/${node.id}`,
         target: quote || node.title,
         path: node.file ? `${path} · ${node.file}` : path,
         selector: `[data-atlas-node="${node.id}"]`,
@@ -41,14 +41,9 @@ export function useAtlasMenu(tree: Tree, project: Project, draftKey: string, onC
   }
   function attach(comment?: string) {
     if (!target) return
-    onComment?.({ ...target.annotation, comment })
-    if (!comment) {
-      const previous = draft.currentDraft()
-      const text = `Please remove “${target.title}” from Atlas (${target.path}). Keep the source files.`
-      draft.setDraft({ ...previous, text: [previous.text, text].filter(Boolean).join('\n') })
-    }
+    const draft = comment ? undefined : `Please remove “${target.title}” from Atlas (${target.path}). Keep the source files.`
+    annotate?.({ ...target.annotation, comment }, draft)
     close()
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.canvas-chat-card .composer-input')?.focus())
   }
   const menu = target && (
     <ContextMenu point={target} onClose={close}>

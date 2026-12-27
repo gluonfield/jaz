@@ -99,3 +99,47 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 		t.Fatalf("delete delta: %+v %v", delta, err)
 	}
 }
+
+func TestAtlasRetryRepairsCommittedNodesAndWakesReaders(t *testing.T) {
+	service, _ := newService(t)
+	project, err := service.Create(t.Context(), projects.Project{Name: "Library"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := project.ID
+	dir, err := service.Dir(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(dir, "atlas", "nodes", "b.json")
+	if err := os.MkdirAll(blocked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	changes := service.WatchAtlas(t.Context(), id)
+	edit := projects.AtlasEdit{Op: "start", Nodes: []projects.AtlasNode{
+		{ID: "a", Title: "Alpha"}, {ID: "b", Parent: "a", Title: "Beta"},
+	}}
+	if _, err := service.UpdateAtlas(id, edit); err == nil {
+		t.Fatal("reported success with an incomplete projection")
+	}
+	select {
+	case <-changes:
+		t.Fatal("published a partial batch")
+	default:
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if seq, err := service.UpdateAtlas(id, edit); err != nil || seq != 1 {
+		t.Fatalf("retry = %d, %v", seq, err)
+	}
+	select {
+	case <-changes:
+	default:
+		t.Fatal("retry did not publish the committed batch")
+	}
+	view, err := service.Atlas(id, 10)
+	if err != nil || view.Root == "" || len(view.Nodes) != 2 || view.Seq != 1 {
+		t.Fatalf("resynchronising a stale reader: %+v, %v", view, err)
+	}
+}

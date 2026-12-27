@@ -102,7 +102,7 @@
 }
 .atlas-stage {
   position: absolute;
-  inset: clamp(52px, 8cqh, 84px) 2.5% max(70px, 13cqh, var(--dock));
+  inset: clamp(52px, 8cqh, 84px) 2.5% max(70px, 13cqh, var(--dock, 0px));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -117,14 +117,14 @@
   inset: 0;
   display: flex;
   flex-wrap: wrap;
-  align-content: center;
   justify-content: center;
-  min-height: calc(158px * var(--rows));
+  margin-inline: auto;
+  max-width: 1720px;
 }
 .atlas-tile {
-  width: calc(100% / var(--columns));
+  width: calc(100% / min(var(--columns), var(--max-columns, 4)));
   max-width: 430px;
-  height: calc(100% / var(--rows));
+  min-height: 158px;
   display: grid;
   position: relative;
   grid-template-columns: 1fr fit-content(82%) 1fr;
@@ -256,7 +256,8 @@
     opacity 180ms,
     filter 180ms;
 }
-.atlas-map:hover {
+.atlas-map:hover,
+.atlas-map:focus-within {
   opacity: 1;
   filter: none;
 }
@@ -368,9 +369,19 @@
 .atlas-cursor[data-kind='child'] span {
   background: #5b7359;
 }
+@container atlas (width < 970px) {
+  .atlas-scene {
+    --max-columns: 3;
+  }
+}
+@container atlas (width < 495px) {
+  .atlas-scene {
+    --max-columns: 2;
+  }
+}
 @container atlas (width < 810px) {
   .atlas-guide {
-    bottom: max(12px, var(--dock));
+    bottom: max(12px, var(--dock, 0px));
     width: 86px;
     left: 12px;
   }
@@ -378,19 +389,19 @@
     display: none;
   }
   .atlas-stage {
-    bottom: calc(var(--dock) + 75px);
+    bottom: calc(var(--dock, 0px) + 75px);
   }
 }
 @container atlas (height < 490px) {
   .atlas-guide {
-    bottom: max(10px, var(--dock));
+    bottom: max(10px, var(--dock, 0px));
     width: 72px;
   }
   .atlas-guide label {
     display: none;
   }
   .atlas-stage {
-    bottom: min(40cqh, calc(var(--dock) + 55px));
+    bottom: min(40cqh, calc(var(--dock, 0px) + 55px));
   }
 }
 @media (prefers-reduced-motion: reduce) {

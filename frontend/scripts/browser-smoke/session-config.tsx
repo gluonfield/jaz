@@ -170,7 +170,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     const panelControl = element.querySelector<HTMLButtonElement>('[aria-label="Side Panel"]')!
     if (panelControl.getAttribute('aria-pressed') === 'true') panelControl.click()
     await until(() => element.querySelector('[aria-label="Side Panel"]')?.getAttribute('aria-pressed') === 'false' && element.querySelector('[aria-label="Resize side panel"]')!.parentElement!.getBoundingClientRect().width < 1)
-    const resizeHandle = () => element.querySelector<HTMLElement>('[aria-label="Resize canvas chat"]')!
+    const resizeHandle = () => element.querySelector<HTMLElement>('[aria-label="Resize board chat"]')!
     const chatWidth = () => element.querySelector('.canvas-chat')!.parentElement!.getBoundingClientRect().width
     const dragChat = async (targetWidth: number) => {
       const grip = resizeHandle().getBoundingClientRect()
@@ -323,7 +323,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     client.clear()
     element.remove()
     window.fetch = originalFetch
-    setApiAuthToken(backend,token)
+    setApiAuthToken(backend, token)
     setApiBaseUrl(originalBackend)
     if (savedChatWidth === null) {
       localStorage.removeItem('jaz.canvasChatWidth')

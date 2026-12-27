@@ -81,8 +81,12 @@ export async function exerciseAtlas(
   note.value = 'Clarify this section'
   note.form!.requestSubmit()
   await until(() => element.textContent!.includes('Clarify this section'))
+  const composer = element.querySelector<HTMLTextAreaElement>('.composer-input')!
+  composer.focus()
+  document.execCommand('insertText', false, 'Keep the notes.')
+  await until(() => composer.value === 'Keep the notes.')
   await menu('Delete')
-  await until(() => element.querySelector<HTMLTextAreaElement>('.composer-input')!.value.includes('remove “Desktop/Web”'))
+  await until(() => composer.value.startsWith('Keep the notes.\nPlease remove “Desktop/Web”') && document.activeElement === composer)
   if (!tile()) throw new Error('Delete removed the Atlas node before the draft was sent')
   await capture('draft')
   await window.smoke.resize(390, 820)

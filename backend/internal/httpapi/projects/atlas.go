@@ -2,12 +2,16 @@ package projects
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
+	"github.com/gluonfield/jaz/backend/internal/projects"
 )
 
 func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
@@ -23,45 +27,54 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	changes := h.projects.WatchAtlas(ctx, id)
+	view, err := h.projects.Atlas(id, after)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
 	controller := http.NewResponseController(w)
 	keepalive := time.NewTicker(overviewKeepalive)
 	defer keepalive.Stop()
-	first := true
-	for {
-		view, err := h.projects.Atlas(id, after)
+	send := func(view projects.AtlasView) error {
+		data, err := json.Marshal(view)
 		if err != nil {
-			if first {
-				writeError(w, err)
-			} else {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "id: %d\nevent: atlas\ndata: %s\n\n", view.Seq, data); err != nil {
+			return err
+		}
+		return controller.Flush()
+	}
+	if send(view) != nil {
+		return
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-changes:
+			if !ok {
+				return
+			}
+		case <-keepalive.C:
+			// The keepalive also picks up journal entries from other processes.
+		}
+		current, err := h.projects.Atlas(id, view.Seq)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
 				fmt.Fprint(w, "event: closed\ndata: {}\n\n")
 			}
 			return
 		}
-		if first {
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.Header().Set("Cache-Control", "no-store")
-			first = false
-		}
-		data, err := json.Marshal(view)
-		if err != nil {
-			return
-		}
-		if _, err := fmt.Fprintf(w, "id: %d\nevent: atlas\ndata: %s\n\n", view.Seq, data); err != nil || controller.Flush() != nil {
-			return
-		}
-		after = view.Seq
-	wait:
-		for {
-			select {
-			case <-ctx.Done():
+		if current.Seq == view.Seq && slices.Equal(current.Cursors, view.Cursors) {
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil || controller.Flush() != nil {
 				return
-			case <-keepalive.C:
-				if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil || controller.Flush() != nil {
-					return
-				}
-			case <-changes:
-				break wait
 			}
+		} else if send(current) != nil {
+			return
 		}
+		view = current
 	}
 }

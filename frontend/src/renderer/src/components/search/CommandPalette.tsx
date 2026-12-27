@@ -42,7 +42,6 @@ export function CommandPalette({
     useCommandPaletteItems({
       open,
       query,
-      onOpenChange,
       onOpenSettings,
       onOpenConnect,
     })
@@ -52,11 +51,11 @@ export function CommandPalette({
   const selectItem = useCallback(
     (item: PaletteItem | undefined) => {
       if (!item) return
+      close()
       if (item.kind === 'command') {
         item.run()
         return
       }
-      close()
       if (item.kind === 'connection') {
         const { app, url } = item.result
         if (app) {

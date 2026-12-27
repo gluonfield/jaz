@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { animate, useMotionValue, useTransform, type MotionValue } from 'motion/react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motionReduced } from '@/lib/motionReduced'
 import type { Tree } from './tree'
 
-interface Trip {
-  to: string
-  inward: boolean
-  x: number
-  y: number
-  progress: number
-  goal: number
+type Destination = { id: string; inward: boolean; origin?: string }
+
+function enter(tile: HTMLElement) {
+  const rect = tile.getBoundingClientRect()
+  const scene = tile.parentElement!.getBoundingClientRect()
+  return {
+    id: tile.dataset.atlasNode!,
+    inward: true,
+    origin: `${rect.left + rect.width / 2 - scene.left}px ${rect.top + rect.height / 2 - scene.top}px`,
+  }
 }
 
-function frame(trip: Trip, entering: boolean) {
-  const t = entering ? 1 - trip.progress : trip.progress
-  const scale = trip.inward === entering ? 1 - t * 0.78 : 1 + t * 2.4
-  return {
-    transform: `translate(${trip.x * (1 - scale)}px, ${trip.y * (1 - scale)}px) scale(${scale})`,
-    opacity: 1 - t,
-  }
+function useFrame(progress: MotionValue<number>, target: Destination | undefined, entering: boolean) {
+  const opacity = useTransform(progress, [0, 1], entering ? [0, 1] : [1, 0])
+  const scale = useTransform(opacity, [0, 1], [target?.inward === entering ? 0.22 : 3.4, 1])
+  return target && { scale, opacity, transformOrigin: target.origin }
 }
 
 export function useAtlasCamera(tree: Tree) {
@@ -26,51 +28,48 @@ export function useAtlasCamera(tree: Tree) {
   const id = current?.id ?? ''
   const parent = current?.parent ?? ''
   const isFile = Boolean(current?.file)
-  const [preview, setPreview] = useState<Trip>()
-  const trip = useRef<Trip | undefined>(undefined)
-  const raf = useRef(0)
+  const [preview, setPreview] = useState<Destination>()
+  const progress = useMotionValue(0)
+  const committing = useRef(false)
+  const outgoing = useFrame(progress, preview, false)
+  const incoming = useFrame(progress, preview, true)
 
   const move = useCallback(
-    (to: string, inward: boolean, x: number, y: number, goal: number) => {
-      if (to === id) return
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        if (goal === 1) setFocus(to)
+    (target?: Destination, distance = 1) => {
+      if (committing.current) return
+      const goal = target && target.id !== id ? distance : 0
+      if (motionReduced()) {
+        if (goal === 1 && target) setFocus(target.id)
         return
       }
-      const prior = trip.current
-      if (prior?.goal === 1) return
-      trip.current = { to, inward, x, y, progress: prior?.to === to ? prior.progress : 0, goal }
-      if (raf.current) return
-      let last = performance.now()
-      function tick(now: number) {
-        const route = trip.current!
-        const step = 1 - Math.exp(-Math.max(1, now - last) / (route.goal === 1 ? 60 : 32))
-        last = now
-        route.progress += (route.goal - route.progress) * step
-        if (Math.abs(route.goal - route.progress) > 0.002) {
-          setPreview({ ...route })
-          raf.current = requestAnimationFrame(tick)
-          return
-        }
-        raf.current = 0
-        if (route.goal === 1) setFocus(route.to)
-        if (route.goal === 0 || route.goal === 1) {
-          trip.current = undefined
-          setPreview(undefined)
-        } else setPreview({ ...route })
+      if (goal === 0 && progress.get() === 0) return
+      if (goal) setPreview(target)
+      if (goal > 0 && goal < 1) {
+        progress.jump(goal)
+        return
       }
-      raf.current = requestAnimationFrame(tick)
+      committing.current = goal === 1
+      animate(progress, goal, {
+        duration: goal ? 0.32 : 0.16,
+        ease: [0.2, 0, 0, 1],
+        onComplete() {
+          if (target && goal) setFocus(target.id)
+          setPreview(undefined)
+          committing.current = false
+        },
+      })
     },
-    [id],
+    [id, progress],
   )
+
+  useLayoutEffect(() => {
+    if (!preview) progress.jump(0)
+  }, [preview, progress])
 
   const jump = useCallback(
     (to: string) => {
-      const tile = stage.current?.querySelector<HTMLElement>(`[data-atlas-node="${to}"]`)?.getBoundingClientRect()
-      const box = stage.current?.getBoundingClientRect()
-      const x = tile && box ? tile.left + tile.width / 2 - box.left - box.width / 2 : 0
-      const y = tile && box ? tile.top + tile.height / 2 - box.top - box.height / 2 : 0
-      move(to, !tree.path(id).some((node) => node.parent === to) && !!to, x, y, 1)
+      const tile = stage.current?.querySelector<HTMLElement>(`.atlas-tile[data-atlas-node="${to}"]`)
+      move(tile ? enter(tile) : { id: to, inward: !!to && !tree.path(id).some((node) => node.parent === to) })
     },
     [id, move, tree],
   )
@@ -80,41 +79,26 @@ export function useAtlasCamera(tree: Tree) {
     let wheelEnd: ReturnType<typeof setTimeout>
     let amount = 0
     let start = 0
-    let into = ''
-    let x = 0
-    let y = 0
+    let into: Destination | undefined
+    const out = { id: parent, inward: false }
     function begin(left: number, top: number) {
-      into = ''
-      const box = world.getBoundingClientRect()
-      const tiles = world.querySelectorAll<HTMLElement>('[data-atlas-node]')
+      into = undefined
       let nearest = Infinity
-      for (const tile of tiles) {
-        const r = tile.getBoundingClientRect()
-        const d = Math.hypot(left - r.left - r.width / 2, top - r.top - r.height / 2)
-        if (d < nearest) {
-          nearest = d
-          into = tile.dataset.atlasNode!
-          x = r.left + r.width / 2 - box.left - box.width / 2
-          y = r.top + r.height / 2 - box.top - box.height / 2
+      for (const tile of world.querySelectorAll<HTMLElement>('.atlas-scene:not([inert]) > .atlas-tile')) {
+        const rect = tile.getBoundingClientRect()
+        const distance = Math.hypot(left - rect.left - rect.width / 2, top - rect.top - rect.height / 2)
+        if (distance < nearest) {
+          nearest = distance
+          into = enter(tile)
         }
       }
     }
     function zoom(value: number) {
-      const inward = value > 0
-      const target = inward ? into : parent
-      if ((inward && !into) || target === id) {
-        settle()
-        return
-      }
-      const committed = Math.abs(value) >= (inward ? 0.29 : 0.34)
-      move(target, inward, inward ? x : 0, inward ? y : 0, committed ? 1 : Math.abs(value))
-    }
-    function settle() {
-      const route = trip.current
-      if (route && route.goal !== 1) move(route.to, route.inward, route.x, route.y, 0)
+      const distance = Math.abs(value)
+      move(value > 0 ? into : out, distance >= (value > 0 ? 0.29 : 0.34) ? 1 : distance)
     }
     function end() {
-      settle()
+      move()
       start = 0
       amount = 0
     }
@@ -155,6 +139,5 @@ export function useAtlasCamera(tree: Tree) {
     }
   }, [id, parent, isFile, move])
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  return { stage, id, jump, next: preview?.to, outgoing: preview && frame(preview, false), incoming: preview && frame(preview, true) }
+  return { stage, id, jump, next: preview?.id, outgoing, incoming }
 }

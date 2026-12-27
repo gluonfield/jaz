@@ -19,7 +19,7 @@ export function usePaletteScope(settingsOpen = false) {
   const [search, setSearch] = useState<PaletteSearch>()
   const register = useCallback((provider?: PaletteSearch) => setSearch(() => provider), [])
   useWindowEvent('keydown', (event) => {
-    if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+    if (event.defaultPrevented || event.repeat || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
     if (!open && modalDialogOpen(settingsOpen ? 1 : 0)) return
     event.preventDefault()
     show(!open)
@@ -38,13 +38,11 @@ function commandMatches(item: PaletteCommand, query: string): boolean {
 export function useCommandPaletteItems({
   open,
   query,
-  onOpenChange,
   onOpenSettings,
   onOpenConnect,
 }: {
   open: boolean
   query: string
-  onOpenChange: (open: boolean) => void
   onOpenSettings: (section?: SettingsSection) => void
   onOpenConnect: () => void
 }) {
@@ -64,20 +62,14 @@ export function useCommandPaletteItems({
         title: 'New task',
         icon: SquarePen,
         shortcut: 'N',
-        run: () => {
-          onOpenChange(false)
-          navigate({ to: '/new' })
-        },
+        run: () => navigate({ to: '/new' }),
       },
       {
         id: 'connect-machine',
         kind: 'command',
         title: clientRuntime.capabilities.localBackend ? 'Connect to a machine' : 'Connect to Jaz Cloud',
         icon: Server,
-        run: () => {
-          onOpenChange(false)
-          onOpenConnect()
-        },
+        run: onOpenConnect,
       },
       {
         id: 'settings',
@@ -85,13 +77,10 @@ export function useCommandPaletteItems({
         title: 'Settings',
         icon: Settings,
         shortcut: ',',
-        run: () => {
-          onOpenChange(false)
-          onOpenSettings()
-        },
+        run: () => onOpenSettings(),
       },
     ],
-    [navigate, onOpenChange, onOpenSettings, onOpenConnect],
+    [navigate, onOpenSettings, onOpenConnect],
   )
 
   // Each settings section is its own action so the palette can jump straight to
@@ -104,12 +93,9 @@ export function useCommandPaletteItems({
         kind: 'command',
         title: sectionItem.label,
         icon: sectionItem.icon,
-        run: () => {
-          onOpenChange(false)
-          onOpenSettings(sectionItem.id)
-        },
+        run: () => onOpenSettings(sectionItem.id),
       })),
-    [cloudAdmin, cloudOnly, hasCloud, onOpenChange, onOpenSettings],
+    [cloudAdmin, cloudOnly, hasCloud, onOpenSettings],
   )
 
   // Archived chats stay searchable and get their own section after the active
@@ -143,12 +129,7 @@ export function useCommandPaletteItems({
     const sectionItems = query.trim()
       ? settingsCommands.filter((item) => commandMatches(item, query))
       : []
-    const local = open && localSearch ? localSearch(query).map((item) => ({
-      ...item, run: () => {
-        onOpenChange(false)
-        item.run()
-      },
-    })) : []
+    const local = open && localSearch ? localSearch(query) : []
     const commandItems = [...local, ...baseItems, ...sectionItems]
     const threads: PaletteThread[] =
       searchEnabled && threadSearch.data
@@ -182,7 +163,7 @@ export function useCommandPaletteItems({
       sections,
       items: [...commandItems, ...sections.flatMap((section) => section.items)],
     }
-  }, [open, localSearch, onOpenChange, commands, settingsCommands, query, searchEnabled, threadSearch.data, connectionSearch.data])
+  }, [open, localSearch, commands, settingsCommands, query, searchEnabled, threadSearch.data, connectionSearch.data])
 
   return {
     debouncedQuery,

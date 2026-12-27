@@ -45,6 +45,15 @@ export const AtlasMap = memo(function AtlasMap({ tree, focus, home, jump }: { tr
             key={id}
             transform={`translate(${x} ${y})`}
             role="button"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                jump(id)
+              }
+            }}
+            onFocus={() => setHover(id)}
+            onBlur={() => setHover(undefined)}
             aria-label={tree.nodes.get(id)?.title ?? home}
             className={route.has(id) ? 'active' : ''}
             onPointerEnter={() => setHover(id)}

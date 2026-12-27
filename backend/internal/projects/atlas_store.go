@@ -3,7 +3,6 @@ package projects
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -12,18 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/filelock"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
-
-type AtlasView struct {
-	Seq     int64         `json:"seq"`
-	Root    string        `json:"root,omitempty"`
-	Nodes   []AtlasNode   `json:"nodes"`
-	Cursors []AtlasCursor `json:"cursors,omitempty"`
-}
 
 type atlasEvent struct {
 	Seq int64 `json:"seq"`
@@ -36,26 +26,18 @@ type atlasOperation struct {
 }
 
 type atlasIndex struct {
-	offset  int64
-	nodes   map[string]AtlasNode
-	ops     map[string]atlasOperation
-	cursors map[string]AtlasCursor
+	offset int64
+	nodes  map[string]AtlasNode
+	ops    map[string]atlasOperation
 }
 
-func (a *atlasIndex) apply(event atlasEvent) {
-	data, _ := json.Marshal(event.AtlasEdit)
-	a.ops[event.Op] = atlasOperation{event.Seq, sha256.Sum256(data)}
+func (a *atlasIndex) apply(event atlasEvent, line []byte) {
+	a.ops[event.Op] = atlasOperation{event.Seq, sha256.Sum256(line)}
+	a.offset += int64(len(line))
 	for _, node := range event.Nodes {
 		node.Rev = event.Seq
+		node.Metric = slices.Clone(node.Metric)
 		a.nodes[node.ID] = node
-		if node.Delete {
-			for id, c := range a.cursors {
-				if c.Node == node.ID {
-					c.timer.Stop()
-					delete(a.cursors, id)
-				}
-			}
-		}
 	}
 }
 
@@ -93,8 +75,7 @@ func (a *atlasIndex) replay(file *os.File, dir string) error {
 			}
 			changed[n.ID] = true
 		}
-		a.apply(event)
-		a.offset += int64(len(line))
+		a.apply(event, line)
 	}
 	if len(changed) == 0 {
 		return nil
@@ -116,115 +97,75 @@ func (a *atlasIndex) replay(file *os.File, dir string) error {
 	return nil
 }
 
-func (s *Service) atlasIndex(id string, edit *AtlasEdit) (*atlasIndex, error) {
-	dir, err := s.Dir(id)
-	if err != nil {
-		return nil, err
-	}
-	root := filepath.Join(dir, "atlas")
-	nodes := filepath.Join(root, "nodes")
-	log := filepath.Join(root, "events.jsonl")
-	a := s.atlases[id]
-	if a != nil && edit == nil {
+func (a *projectAtlas) sync(edit *AtlasEdit) error {
+	log := filepath.Join(a.dir, "events.jsonl")
+	if edit == nil && a.ops != nil {
 		if info, err := os.Stat(log); err == nil && info.Size() == a.offset {
-			return a, nil
+			return nil
 		}
 	}
-	if err := os.MkdirAll(nodes, 0o700); err != nil {
-		return nil, err
-	}
-	unlock, err := filelock.Lock(filepath.Join(root, "writer.lock"))
+	unlock, err := filelock.Lock(filepath.Join(a.dir, "writer.lock"))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer unlock()
 	file, err := os.OpenFile(log, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
-	if a == nil {
-		a = &atlasIndex{nodes: map[string]AtlasNode{}, ops: map[string]atlasOperation{}, cursors: map[string]AtlasCursor{}}
-	}
-	if err := a.replay(file, nodes); err != nil {
-		delete(s.atlases, id)
-		return nil, err
-	}
-	s.atlases[id] = a
-	if edit == nil {
-		return a, nil
-	}
-	data, err := json.Marshal(edit)
+	info, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if op, ok := a.ops[edit.Op]; ok {
-		if op.hash != sha256.Sum256(data) {
-			return nil, errors.New("operation ID already used for another edit")
+	if a.ops == nil || info.Size() < a.offset {
+		a.atlasIndex = atlasIndex{nodes: map[string]AtlasNode{}, ops: map[string]atlasOperation{}}
+	}
+	dir := filepath.Join(a.dir, "nodes")
+	if info.Size() != a.offset {
+		if err := a.replay(file, dir); err != nil {
+			a.atlasIndex = atlasIndex{}
+			return err
 		}
-		return a, nil
 	}
-	if err := validateEdit(a.nodes, *edit); err != nil {
-		return nil, err
+	if edit == nil {
+		return nil
 	}
-	event := atlasEvent{int64(len(a.ops)) + 1, *edit}
-	if err := json.NewEncoder(file).Encode(event); err != nil {
-		return nil, err
+	return a.append(file, dir, *edit)
+}
+
+func (a *atlasIndex) append(file *os.File, dir string, edit AtlasEdit) error {
+	seq := int64(len(a.ops)) + 1
+	prior, retry := a.ops[edit.Op]
+	if retry {
+		seq = prior.seq
+	} else if err := validateEdit(a.nodes, edit); err != nil {
+		return err
+	}
+	event := atlasEvent{seq, edit}
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	line := append(data, '\n')
+	if retry {
+		if prior.hash != sha256.Sum256(line) {
+			return errors.New("operation ID already used for another edit")
+		}
+		return nil
+	}
+	if _, err := file.Write(line); err != nil {
+		return err
 	}
 	if err := file.Sync(); err != nil {
-		return nil, err
+		return err
 	}
-	if err := a.replay(file, nodes); err != nil {
-		delete(s.atlases, id)
-		return nil, err
-	}
-	s.atlasChanged(id)
-	return a, nil
-}
-
-func (s *Service) Atlas(id string, after int64) (AtlasView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.atlasIndex(id, nil)
-	if err != nil {
-		return AtlasView{}, err
-	}
-	view := AtlasView{Seq: int64(len(a.ops)), Nodes: []AtlasNode{}}
-	if after < 0 || after > view.Seq {
-		return AtlasView{}, errors.New("invalid Atlas sequence")
-	}
-	if after == 0 {
-		view.Root = filepath.ToSlash(filepath.Join(s.root, id, FilesSubdir))
-	}
-	if after < view.Seq {
-		for _, n := range a.nodes {
-			if n.Rev > after && !(after == 0 && n.Delete) {
-				n.Metric = slices.Clone(n.Metric)
-				view.Nodes = append(view.Nodes, n)
-			}
+	for _, node := range edit.Nodes {
+		node.Rev = seq
+		if err := writeJSON(dir, node.ID+".json", node); err != nil {
+			return err
 		}
-		slices.SortFunc(view.Nodes, func(a, b AtlasNode) int { return strings.Compare(a.ID, b.ID) })
 	}
-	for _, c := range a.cursors {
-		view.Cursors = append(view.Cursors, c)
-	}
-	return view, nil
-}
-
-func (s *Service) UpdateAtlas(id string, edit AtlasEdit) (int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.atlasIndex(id, &edit)
-	if err != nil {
-		return 0, err
-	}
-	return a.ops[edit.Op].seq, nil
-}
-
-func (s *Service) WatchAtlas(ctx context.Context, id string) <-chan sessionevents.Event {
-	return s.events.Watch(ctx, id, "atlas", sessionevents.TypeProject)
-}
-
-func (s *Service) atlasChanged(id string) {
-	s.events.Publish(sessionevents.Event{SessionID: id, Type: "atlas"})
+	a.apply(event, line)
+	return nil
 }

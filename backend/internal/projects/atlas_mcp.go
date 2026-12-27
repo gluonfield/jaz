@@ -3,9 +3,7 @@ package projects
 import (
 	"cmp"
 	"context"
-	"errors"
 	"strings"
-	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,24 +19,10 @@ type atlasWrite struct {
 	AtlasEdit
 }
 
-type atlasPosition struct {
-	Node string  `json:"node"`
-	X    float64 `json:"x"`
-	Y    float64 `json:"y"`
-}
-
 type atlasPresence struct {
 	Project string `json:"project,omitempty"`
 	Child   string `json:"child,omitempty"`
 	atlasPosition
-}
-
-type AtlasCursor struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	atlasPosition
-	timer *time.Timer
 }
 
 type atlasReceipt struct {
@@ -87,36 +71,10 @@ func (t *MCPTools) pointAtlas(_ context.Context, session storage.Session, in atl
 		cursor.ID += "/" + child
 		cursor.Name = child
 		cursor.Kind = "child"
-	} else if session.SourceType == storage.SourceBot {
+	} else if session.SourceType == storage.SourceBot || session.SourceType == storage.SourceBotMember {
 		cursor.Kind = "bot"
 	} else if session.ParentID != "" || session.SourceType == storage.SourceBotWorker {
 		cursor.Kind = "child"
 	}
 	return struct{}{}, t.Projects.pointAtlas(id, cursor)
-}
-
-func (s *Service) pointAtlas(id string, c AtlasCursor) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.atlasIndex(id, nil)
-	if err != nil {
-		return err
-	}
-	if n, ok := a.nodes[c.Node]; !ok || n.Delete || !(c.X >= 0 && c.X <= 1 && c.Y >= 0 && c.Y <= 1) {
-		return errors.New("expected a live Atlas node and relative coordinates from 0 to 1")
-	}
-	if prev, ok := a.cursors[c.ID]; ok {
-		prev.timer.Stop()
-	}
-	c.timer = time.AfterFunc(3*time.Second, func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if a.cursors[c.ID].timer == c.timer {
-			delete(a.cursors, c.ID)
-			s.atlasChanged(id)
-		}
-	})
-	a.cursors[c.ID] = c
-	s.atlasChanged(id)
-	return nil
 }

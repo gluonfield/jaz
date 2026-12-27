@@ -1,6 +1,6 @@
 import type { AtlasNode } from '@/lib/api/atlas'
 
-export function atlasTree(nodes: Map<string, AtlasNode>) {
+export function atlasTree(nodes: Map<string, AtlasNode>, project: string) {
   const children = new Map<string, AtlasNode[]>()
   for (const node of nodes.values()) {
     const parent = node.parent ?? ''
@@ -22,17 +22,21 @@ export function atlasTree(nodes: Map<string, AtlasNode>) {
     return route.reverse()
   }
 
+  function breadcrumb(id: string) {
+    return [project, ...path(id).map((node) => node.title)].join(' › ')
+  }
+
   function find(query: string) {
     const words = query.toLowerCase().trim().split(/\s+/)
     return [...nodes.values()]
       .filter((node) => {
-        const text = [node.description, node.file, node.label, ...path(node.id).map((n) => n.title)].join(' ').toLowerCase()
+        const text = [node.description, node.file, node.label, breadcrumb(node.id)].join(' ').toLowerCase()
         return words.every((word) => text.includes(word))
       })
       .sort((a, b) => Number(b.title.toLowerCase().includes(words[0])) - Number(a.title.toLowerCase().includes(words[0])))
   }
 
-  return { nodes, children, path, find }
+  return { nodes, children, path, breadcrumb, find }
 }
 
 export type Tree = ReturnType<typeof atlasTree>

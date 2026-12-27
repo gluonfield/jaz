@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,10 +85,13 @@ func TestAtlasProjectToolStream(t *testing.T) {
 	if view := next(); len(view.Nodes) != 1 || view.Nodes[0].ID != "b" {
 		t.Fatalf("resume: %+v", view)
 	}
+	kinds := map[string]string{bot: "bot", parent: "thread", child: "child"}
 	for i, session := range []string{bot, parent, child} {
 		call(session, "atlas_presence", `{"node":"b","x":0.4,"y":0.7}`)
 		view := next()
-		if len(view.Nodes) != 0 || len(view.Cursors) != i+1 {
+		if len(view.Nodes) != 0 || len(view.Cursors) != i+1 || !slices.ContainsFunc(view.Cursors, func(c projects.AtlasCursor) bool {
+			return c.ID == session && c.Kind == kinds[session]
+		}) {
 			t.Fatalf("presence: %+v", view)
 		}
 	}
@@ -100,5 +104,11 @@ func TestAtlasProjectToolStream(t *testing.T) {
 	log, err := os.ReadFile(filepath.Join(dir, "atlas", "events.jsonl"))
 	if err != nil || bytes.Contains(log, []byte(child)) || bytes.Count(log, []byte("\n")) != 2 {
 		t.Fatalf("presence entered log: %s %v", log, err)
+	}
+	if err := service.Delete(project.ID); err != nil {
+		t.Fatal(err)
+	}
+	if frame := readFrame(t, reader); frame.event != "closed" {
+		t.Fatalf("deleted project kept streaming: %+v", frame)
 	}
 }

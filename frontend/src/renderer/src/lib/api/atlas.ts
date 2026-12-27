@@ -1,3 +1,4 @@
+import { projectPath } from './projects'
 import { openEventStream } from '@/lib/api/eventStream'
 
 export interface AtlasNode {
@@ -47,7 +48,7 @@ export function applyAtlasDelta(last: AtlasSnapshot | undefined, delta: AtlasDel
 export function watchAtlas(project: string, receive: (snapshot?: AtlasSnapshot) => void, connected: (open: boolean) => void) {
   let snapshot: AtlasSnapshot | undefined
   const close = openEventStream(
-    `/v1/spaces/${encodeURIComponent(project)}/atlas/events`,
+    projectPath(project, '/atlas/events'),
     {
       atlas: (event) => {
         snapshot = applyAtlasDelta(snapshot, JSON.parse(event.data))

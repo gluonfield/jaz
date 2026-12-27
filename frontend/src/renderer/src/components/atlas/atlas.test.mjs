@@ -18,13 +18,13 @@ test('Atlas applies resumed moves, deletions and cursor-only updates without rep
       { id: 'a', rev: 3, title: 'Plan', parent: 'new', file: 'plan.md', order: 1 },
     ],
   })
-  const tree = atlasTree(next.nodes)
+  const tree = atlasTree(next.nodes, 'Jaz')
   expect(next.root).toBe('/project/files')
   expect(next.nodes.get('b')).toBe(snapshot.nodes.get('b'))
   expect(tree.children.get('new').map((node) => node.id)).toEqual(['a', 'b'])
   expect(tree.find('design')).toEqual([])
-  expect(tree.find('BUILD md').map((node) => node.id)).toEqual(['a'])
-  const presence = applyAtlasDelta(next, { nodes: [], cursors: [{ node: 'b', id: 'thread', x: 0.4, y: 0.7 }] })
+  expect(tree.find('Jaz BUILD md').map((node) => node.id)).toEqual(['a'])
+  const presence = applyAtlasDelta(next, { nodes: [], cursors: [{ node: 'b', id: 'thread', kind: 'thread', name: 'Writer', x: 0.4, y: 0.7 }] })
   expect(presence.nodes).toBe(next.nodes)
   expect(applyAtlasDelta(presence, { nodes: [] }).cursors).toEqual([])
 })
