@@ -7,5 +7,5 @@ package builtinskills
 
 import "embed"
 
-//go:embed anatomy impeccable make-interfaces-feel-better pptx web-artifacts-builder
+//go:embed anatomy atlas impeccable make-interfaces-feel-better pptx web-artifacts-builder
 var Files embed.FS
