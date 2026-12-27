@@ -224,6 +224,20 @@ const scratch = new ArrayBuffer(32 * 1024 * 1024)` })
     if (!fresh.text.endsWith('undefined') || view(primary)!.getWebContentsId() === first) {
       throw new Error('Closing the browser did not release its page and script scope')
     }
+
+    await action(primary, { action: 'script', code: 'const beforeClose = true' })
+    panel!.close()
+    await until(() => !panel!.open)
+    const callback = view(primary)!
+    const callbackId = callback.getWebContentsId()
+    await callback.executeJavaScript('setTimeout(() => window.close(), 0)')
+    await until(async () => !await window.smoke.browserExists(callbackId))
+    const nextURL = location.origin + '/target?after-self-close'
+    await action(primary, { action: 'navigate', url: nextURL })
+    await until(() => Boolean(shown(primary) && pageURL(primary) === nextURL))
+    await action(primary, { action: 'state' })
+    const context = await action(primary, { action: 'script', code: 'nodeRepl.write(typeof beforeClose)' })
+    if (!context.text.endsWith('undefined')) throw new Error('A self-closed page retained its script scope')
   } finally {
     window.WebSocket = Socket
     root.unmount()

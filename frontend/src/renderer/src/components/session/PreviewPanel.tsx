@@ -133,6 +133,14 @@ export function PreviewPanel({
       })
   }, [reports, target])
 
+  const resetWebview = useCallback(() => {
+    readyRef.current = null
+    setReadyWebview(null)
+    setCanGoBack(false)
+    setCanGoForward(false)
+    setLoading(false)
+  }, [])
+
   const bindWebview = useCallback((element: Element | null) => {
     // React omits this Electron boolean JSX attribute; set it before the guest loads.
     element?.setAttribute('allowpopups', '')
@@ -159,10 +167,7 @@ export function PreviewPanel({
           setCanGoBack(webview.canGoBack())
           setCanGoForward(webview.canGoForward())
         } catch (err) {
-          readyRef.current = null
-          setReadyWebview(null)
-          setCanGoBack(false)
-          setCanGoForward(false)
+          resetWebview()
           if (!isPreviewWebviewPending(err)) setError(previewWebviewErrorMessage(err))
         }
       }
@@ -203,6 +208,11 @@ export function PreviewPanel({
       setError(event.errorDescription || 'Preview failed to load.')
       sync(event)
     }
+    const close = () => {
+      resetWebview()
+      onTargetChange({ displayUrl: '', sourceUrl: '' })
+    }
+    webview.addEventListener('close', close)
     webview.addEventListener('did-start-loading', start)
     webview.addEventListener('did-start-navigation', navigate as EventListener)
     webview.addEventListener('page-favicon-updated', favicon)
@@ -216,6 +226,7 @@ export function PreviewPanel({
       sync()
     }
     return () => {
+      webview.removeEventListener('close', close)
       webview.removeEventListener('did-start-loading', start)
       webview.removeEventListener('did-start-navigation', navigate as EventListener)
       webview.removeEventListener('page-favicon-updated', favicon)
@@ -226,7 +237,7 @@ export function PreviewPanel({
       webview.removeEventListener('dom-ready', ready)
       webview.removeEventListener('page-title-updated', sync)
     }
-  }, [onTargetChange, reports, webview])
+  }, [onTargetChange, reports, resetWebview, webview])
 
   useEffect(() => {
     if (!webview || !request.source) {
@@ -254,10 +265,7 @@ export function PreviewPanel({
     try {
       action(webview)
     } catch (err) {
-      readyRef.current = null
-      setReadyWebview(null)
-      setCanGoBack(false)
-      setCanGoForward(false)
+      resetWebview()
       if (!isPreviewWebviewPending(err)) setError(previewWebviewErrorMessage(err))
     }
   }
