@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 
 export const EASE = [0.2, 0, 0, 1] as const
 export const SWAP = { duration: 0.22, ease: EASE }
@@ -27,7 +27,9 @@ export function useDirection(index: number): number {
 
 // Hold the trigger width while the picker is open so a new label can't
 // rewrap the draft and move the picker. Ease to the new width on close.
-export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: string | null) {
+export function usePickerTrigger(open: boolean, label: string) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const closedLabel = open ? '' : label
   const reduceMotion = useReducedMotion()
   const settled = useRef<number>(undefined)
   const running = useRef<Animation>(undefined)
@@ -38,16 +40,17 @@ export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: 
     }
     const from = running.current?.playState === 'running' ? element.offsetWidth : settled.current
     running.current?.cancel()
-    if (content === null) {
-      element.style.width = `${Math.ceil(parseFloat(getComputedStyle(element).width))}px`
+    const to = Math.ceil(parseFloat(getComputedStyle(element).width))
+    settled.current = to
+    if (open) {
+      element.style.width = `${to}px`
       return () => { element.style.width = '' }
     }
-    const to = element.offsetWidth
-    settled.current = to
     if (!reduceMotion && from !== undefined && from !== to) {
       running.current = element.animate({ width: [`${from}px`, `${to}px`] }, { duration: 240, easing: `cubic-bezier(${EASE.join()})` })
     }
-  }, [ref, content, reduceMotion])
+  }, [open, closedLabel, reduceMotion])
+  return ref
 }
 
 // Text that rolls to its next value along the direction it moved.

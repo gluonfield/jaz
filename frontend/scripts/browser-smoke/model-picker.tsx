@@ -8,7 +8,6 @@ import { ACPAgentsSettings } from '@/components/settings/ACPAgentsSettings'
 import { ModelSelect } from '@/components/session/ModelSelect'
 import { ModelCombobox } from '@/components/ui/ModelCombobox'
 import { useModelReasoningState } from '@/lib/modelReasoning'
-import { modelCatalogQuery } from '@/lib/models'
 import { keys } from '@/lib/query/keys'
 
 export async function exerciseModelPicker(): Promise<void> {
@@ -64,10 +63,11 @@ export async function exerciseModelPicker(): Promise<void> {
       return Response.json({ models: claude })
     }
     if (url.includes('/v1/acp/agents/antigravity/models')) return nativeDiscoveryFails ? Response.json({ error: 'Discovery failed' }, { status: 500 }) : Response.json({ models: nativeCatalogue })
-    if (url.includes('/v1/acp/agents/codex/models') || url.includes('/v1/model-providers/')) {
+    if (url.includes('/v1/acp/agents/codex/models') || url.includes('/v1/model-providers/openai/models')) {
       await holdProvider
-      return Response.json({ models: url.includes('/openrouter/') ? [model('qwen/qwen3', 'Qwen 3', ['low', 'high'])] : codex })
+      return Response.json({ models: codex })
     }
+    if (url.includes('/v1/model-providers/openrouter/models')) return Response.json({ models: [model('qwen/qwen3', 'Qwen 3', ['low', 'high'])] })
     return originalFetch(input, init)
   }
   const element = document.createElement('div')
@@ -124,6 +124,16 @@ export async function exerciseModelPicker(): Promise<void> {
       throw new Error('Picker shows a focus border: ' + style.outline + ' / ' + style.boxShadow)
     }
   }
+  const checkEfforts = async (agent: string, model: string, levels: string[]) => {
+    if (Number(slider().max) + 1 !== levels.length) {
+      throw new Error(`${model} should offer ${levels.length} efforts`)
+    }
+    assertNoFocusBorder(slider())
+    for (const [index, effort] of levels.entries()) {
+      await window.smoke.key(index === 0 ? 'Home' : 'Right')
+      await until(() => configIs(agent, model, effort))
+    }
+  }
   const switchAgent = async (name: string, config: () => boolean) => {
     const panel = document.querySelector('[role="dialog"]')!.parentElement!
     const before = panel.getBoundingClientRect()
@@ -135,7 +145,7 @@ export async function exerciseModelPicker(): Promise<void> {
         if (rect.x !== before.x || rect.y !== before.y || rect.width !== before.width || rect.height !== before.height) {
           throw new Error(`Switching to ${name} moved the picker: ${JSON.stringify({ before, rect })}`)
         }
-        if (panel.querySelector('[role="menu"]')?.clientHeight !== 5 * rowHeight) {
+        if (panel.querySelector('[role="menu"]:not([inert])')?.clientHeight !== 5 * rowHeight) {
           throw new Error(`Switching to ${name} lost the five-row model viewport`)
         }
         await frame()
@@ -179,16 +189,7 @@ export async function exerciseModelPicker(): Promise<void> {
     if (document.activeElement !== slider()) {
       throw new Error('Natural Tab sequence missed the slider')
     }
-    if (slider().max !== '5') {
-      throw new Error('Codex must have six efforts')
-    }
-    assertNoFocusBorder(slider())
-    await window.smoke.key('Home')
-    await until(() => configIs('codex', 'gpt-6-astra', 'low'))
-    for (const effort of ['medium', 'high', 'xhigh', 'max', 'ultra']) {
-      await window.smoke.key('Right')
-      await until(() => configIs('codex', 'gpt-6-astra', effort))
-    }
+    await checkEfforts('codex', 'gpt-6-astra', ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
     await click(button('GPT-5.6 Terra'))
     await until(() => configIs('codex', 'gpt-5.6-terra', 'medium'))
     await until(() => !button('Fast Mode'))
@@ -228,7 +229,6 @@ export async function exerciseModelPicker(): Promise<void> {
     await pause()
     swipe(30)
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Claude' && configIs('claude', 'opus[1m]', 'xhigh'))
-    await until(() => document.querySelectorAll('[role="menu"]').length === 1)
     await window.smoke.key('Tab')
     await until(() => document.activeElement?.textContent === 'Opus 5.6')
     await window.smoke.key('Down')
@@ -237,25 +237,18 @@ export async function exerciseModelPicker(): Promise<void> {
     await until(() => document.activeElement?.textContent === 'Opus 5.6')
     await window.smoke.key('Up')
     await until(() => document.activeElement?.textContent === 'Haiku 4.5')
-    const menu = document.querySelector('[role="menu"]')!
+    const menu = document.activeElement!.closest('[role="menu"]')!
     if (menu.scrollTop <= 0 || document.activeElement!.getBoundingClientRect().bottom > menu.getBoundingClientRect().bottom) {
       throw new Error('Keyboard navigation did not scroll the sixth model into view')
     }
+    await window.smoke.key('Enter')
+    await until(() => controls.sessionConfig().model === 'haiku' && !slider())
     await window.smoke.key('Down')
     await until(() => document.activeElement?.textContent === 'Opus 5.6' && menu.scrollTop === 0)
-    await click(button('Opus 5.6'))
-    await until(() => Boolean(slider()))
+    await window.smoke.key('Enter')
+    await until(() => controls.sessionConfig().model === 'opus[1m]' && Boolean(slider()))
     await window.smoke.key('Tab')
-    if (slider().max !== '5') {
-      throw new Error('Claude must have six efforts')
-    }
-    assertNoFocusBorder(slider())
-    await window.smoke.key('Home')
-    await until(() => configIs('claude', 'opus[1m]', 'low'))
-    for (const effort of ['medium', 'high', 'xhigh', 'max', 'ultracode']) {
-      await window.smoke.key('Right')
-      await until(() => configIs('claude', 'opus[1m]', effort))
-    }
+    await checkEfforts('claude', 'opus[1m]', ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'])
     const rect = slider().getBoundingClientRect()
     const y = Math.round(rect.y + rect.height / 2)
     const thumb = slider().parentElement!.querySelector<HTMLElement>('[data-effort-thumb]')!
@@ -350,7 +343,7 @@ export async function exerciseModelPicker(): Promise<void> {
     }
     const showSettings = (settings: AgentSettings) => root.render(<QueryClientProvider client={client}><SettingsModel settings={settings} /></QueryClientProvider>)
     const input = () => element.querySelector<HTMLInputElement>('input')!
-    const nativeKey = modelCatalogQuery('antigravity').queryKey
+    const nativeKey = keys.acpAgentModels('antigravity')
     client.setQueryData(nativeKey, { models: [{ value: 'reported-model', label: 'Reported model', reasoning: { status: 'unavailable' } }], defaultModel: 'reported-model' })
     showSettings(unavailable)
     await until(() => input()?.disabled === true)

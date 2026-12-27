@@ -1,10 +1,10 @@
 import { ChevronDown, Zap } from 'lucide-react'
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/react'
+import { useCallback, useEffect, useState } from 'react'
 import { AgentLogo, hasAgentLogo } from '@/components/acp/AgentLogo'
 import { ReasoningEffortSlider } from '@/components/acp/ReasoningEffortSlider'
 import { AgentTabs, agentTabsWidth, useAgentSwipe, type AgentChoice } from '@/components/session/AgentTabs'
-import { Pop, Roll, SWAP, Tick, useDirection, useWidthTransition } from '@/components/session/pickerMotion'
+import { Pop, Roll, SWAP, Tick, useDirection, usePickerTrigger } from '@/components/session/pickerMotion'
 import { Button } from '@/components/ui/Button'
 import { Popover } from '@/components/ui/Popover'
 import { SwitchTrack } from '@/components/ui/Switch'
@@ -25,7 +25,6 @@ const row = {
 }
 
 function ModelList({
-  id,
   direction,
   models,
   selected,
@@ -33,7 +32,6 @@ function ModelList({
   disabled,
   onPick,
 }: {
-  id: string
   direction: number
   models: ModelPickerOption[]
   selected?: ModelPickerOption
@@ -41,53 +39,50 @@ function ModelList({
   disabled?: boolean
   onPick: (model: ModelPickerOption) => void
 }) {
+  const present = useIsPresent()
   return (
-    <div className="relative h-35 overflow-hidden">
-      <AnimatePresence mode="popLayout" custom={direction}>
-        <motion.div
-          key={id}
-          role="menu"
-          aria-label="Models"
-          custom={direction}
-          variants={list}
-          initial="enter"
-          animate="rest"
-          exit="exit"
-          className="h-full w-full overflow-x-hidden overflow-y-auto"
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-              return
-            }
-            event.preventDefault()
-            const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
-            const current = rows.indexOf(document.activeElement as HTMLButtonElement)
-            rows[(current + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus()
-          }}
-        >
-          {models.map((model, index) => {
-            const on = model === selected
-            return (
-              <motion.button
-                key={model.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                tabIndex={on || (!selected && index === 0) ? 0 : -1}
-                custom={direction}
-                variants={row}
-                disabled={disabled}
-                onClick={() => onPick(model)}
-                className={`flex h-7 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 ${on ? 'text-ink' : 'text-ink-2'}`}
-              >
-                <span className="min-w-0 flex-1 truncate">{model.label}</span>
-                <Tick on={on} />
-              </motion.button>
-            )
-          })}
-          {models.length ? null : <div className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">{loading ? 'Loading models…' : 'No models'}</div>}
-        </motion.div>
-      </AnimatePresence>
-    </div>
+    <motion.div
+      inert={!present}
+      role="menu"
+      aria-label="Models"
+      custom={direction}
+      variants={list}
+      initial="enter"
+      animate="rest"
+      exit="exit"
+      className="absolute inset-0 overflow-x-hidden overflow-y-auto"
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+          return
+        }
+        event.preventDefault()
+        const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+        const current = rows.findIndex((row) => row === document.activeElement)
+        rows[(current + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus()
+      }}
+    >
+      {models.map((model, index) => {
+        const on = model === selected
+        return (
+          <motion.button
+            key={model.value}
+            type="button"
+            role="menuitemradio"
+            aria-checked={on}
+            tabIndex={on || (!selected && index === 0) ? 0 : -1}
+            custom={direction}
+            variants={row}
+            disabled={disabled}
+            onClick={() => onPick(model)}
+            className={`flex h-7 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 ${on ? 'text-ink' : 'text-ink-2'}`}
+          >
+            <span className="min-w-0 flex-1 truncate">{model.label}</span>
+            <Tick on={on} />
+          </motion.button>
+        )
+      })}
+      {models.length ? null : <div className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">{loading ? 'Loading models…' : 'No models'}</div>}
+    </motion.div>
   )
 }
 
@@ -128,7 +123,6 @@ export function ModelSelect({
   useEffect(() => {
     if (disabled) setOpen(false)
   }, [disabled])
-  const triggerRef = useRef<HTMLButtonElement>(null)
   const selected = modelSuggestionFor(suggestions, value)
   // `none` leaves the model at its own default unless it is one of its levels.
   const unset = effort === 'none' && !selected?.reasoning?.efforts?.includes('none')
@@ -140,9 +134,10 @@ export function ModelSelect({
     : effortOptions.length ? reasoningEffortLabel(effortValue, effortOptions) : ''
   const effortClass = effortValue === 'ultra' || effortValue === 'ultracode' ? 'jaz-gradient' : ''
   const fast = fastMode?.checked === true
+  const triggerLabel = `Model: ${label}${effortLabel ? `, reasoning effort: ${effortLabel}` : ''}${activeAgentLabel ? `, agent: ${activeAgentLabel}` : ''}${fast ? ', Fast Mode' : ''}`
+  const triggerRef = usePickerTrigger(open, triggerLabel)
   const agentDirection = useDirection(agent ? agent.options.indexOf(agent.value) : 0)
   const effortDirection = useDirection(effortOptions.findIndex((option) => option.value === effortValue))
-  useWidthTransition(triggerRef, open ? null : `${agent?.value}/${label}/${effortLabel}/${fast}`)
   const swipeAgent = useAgentSwipe(disabled ? undefined : tabs)
   const adjustable = effortOptions.length > 1
   const listed = Boolean(tabs || suggestions.length || loading)
@@ -171,7 +166,7 @@ export function ModelSelect({
             style={{ justifyContent: 'flex-start' }}
             aria-haspopup="dialog"
             aria-expanded={open && !disabled}
-            aria-label={`Model: ${label}${effortLabel ? `, reasoning effort: ${effortLabel}` : ''}${activeAgentLabel ? `, agent: ${activeAgentLabel}` : ''}${fast ? ', Fast Mode' : ''}`}
+            aria-label={triggerLabel}
             title={[label, effortLabel].filter(Boolean).join(' ') + (fast ? ' · Fast Mode' : '')}
             disabled={disabled}
             onClick={() => setOpen(!open)}
@@ -194,22 +189,26 @@ export function ModelSelect({
         >
           {tabs ? <AgentTabs {...tabs} disabled={disabled} /> : null}
           {listed ? (
-            <ModelList
-              id={agent?.value ?? ''}
-              direction={agentDirection}
-              models={suggestions}
-              selected={selected}
-              loading={loading}
-              disabled={disabled}
-              onPick={(model) => onChange({
-                model: model.value,
-                effort: model.reasoning && !model.reasoning.efforts?.includes(effortValue) ? model.reasoning.default_effort ?? '' : effortValue,
-              })}
-            />
+            <div className="relative h-35 overflow-hidden">
+              <AnimatePresence custom={agentDirection}>
+                <ModelList
+                  key={agent?.value}
+                  direction={agentDirection}
+                  models={suggestions}
+                  selected={selected}
+                  loading={loading}
+                  disabled={disabled}
+                  onPick={(model) => onChange({
+                    model: model.value,
+                    effort: model.reasoning && !model.reasoning.efforts?.includes(effortValue) ? model.reasoning.default_effort ?? '' : effortValue,
+                  })}
+                />
+              </AnimatePresence>
+            </div>
           ) : null}
-          <div className={`${listed ? 'mt-1.5 border-t border-border' : ''} ${tabs ? 'box-content h-16 overflow-y-auto' : 'empty:hidden'}`}>
+          <div className={`${listed ? 'mt-1.5 border-t border-border' : ''} ${tabs ? 'box-content h-16' : 'empty:hidden'}`}>
             {modelError && !loading ? (
-              <p role="status" className="px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">
+              <p role="status" className="max-h-full overflow-y-auto px-2.5 py-2 text-[12px] leading-relaxed wrap-anywhere text-ink-2">
                 {modelError}
               </p>
             ) : selected || adjustable || fastMode ? (
