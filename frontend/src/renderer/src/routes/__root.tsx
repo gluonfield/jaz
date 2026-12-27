@@ -29,8 +29,7 @@ import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceS
 import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
 import { clientRuntime, isMacDesktop } from '@/lib/clientRuntime'
-import { SidebarVisibility } from '@/lib/sidebar'
-import { SidePanelExpansion, SidePanelSlot } from '@/lib/sidePanelSlot'
+import { SidePanelNavigation, SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { GlobalVoice } from '@/components/session/FloatingVoice'
 import { VoiceDesktopBridge } from '@/lib/voice/VoiceDesktopBridge'
@@ -138,7 +137,6 @@ function RootLayout() {
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
-  const sidePanelSlot = useMemo(() => ({ slot: panelSlot, row: panelRow }), [panelSlot, panelRow])
 
   // Settings open-state is derived from the URL, not local state. lastSection
   // lets the sidebar button reopen the pane the user last viewed.
@@ -320,7 +318,14 @@ function RootLayout() {
       onNavigate={handleBrowserNavigation}
     />
   )
-  const expansion = isMobile || settingsOpen ? null : { expanded: panelExpanded, setExpanded: setPanelExpanded, navigation }
+  const canExpand = !isMobile && !settingsOpen
+  const expanded = canExpand && panelExpanded
+  const sidePanelSlot = useMemo(() => ({
+    slot: panelSlot,
+    row: panelRow,
+    expansion: canExpand ? { expanded, setExpanded: setPanelExpanded } : undefined,
+    collapseSidebar: expanded ? undefined : () => setSidebarOpen(false),
+  }), [panelSlot, panelRow, expanded, canExpand])
   // Settings covers the page, so the page's own title and actions go too.
   const titleRow = settingsOpen ? (
     <span className="ml-3 text-[13px] font-medium text-ink-2">Settings</span>
@@ -412,7 +417,7 @@ function RootLayout() {
               <motion.div
                 {...position}
                 layout
-                inert={expansion?.expanded}
+                inert={expanded}
                 className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
               >
                 <SidebarLayout value={position}>
@@ -421,7 +426,7 @@ function RootLayout() {
                       // Settings sits below the row, so nothing should show through it there.
                       className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
                     >
-                      {expansion?.expanded ? null : navigation}
+                      {!expanded && navigation}
                       {titleRow}
                     </SidebarAnchor>
                   )}
@@ -432,13 +437,11 @@ function RootLayout() {
                     onLayoutAnimationComplete={() => main.current?.removeAttribute('data-sliding')}
                     className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"
                   >
-                    <SidebarVisibility value={setSidebarOpen}>
-                      <SidePanelSlot value={sidePanelSlot}>
-                        <SidePanelExpansion value={expansion}>
-                          <Outlet />
-                        </SidePanelExpansion>
-                      </SidePanelSlot>
-                    </SidebarVisibility>
+                    <SidePanelSlot value={sidePanelSlot}>
+                      <SidePanelNavigation value={expanded ? navigation : null}>
+                        <Outlet />
+                      </SidePanelNavigation>
+                    </SidePanelSlot>
                   </motion.main>
                 </SidebarLayout>
 

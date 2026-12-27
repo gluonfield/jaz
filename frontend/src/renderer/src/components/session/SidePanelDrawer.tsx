@@ -1,8 +1,7 @@
 import { spring } from 'motion'
 import { motion, useReducedMotion } from 'motion/react'
-import { useContext, useLayoutEffect, type CSSProperties, type ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
-import { SidePanelExpansion } from '@/lib/sidePanelSlot'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import type { useSidePanelState } from '@/components/session/SidePanelState'
 
@@ -15,10 +14,6 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
   children: ReactNode
 }) {
   const reducedMotion = useReducedMotion()
-  const { expanded, setExpanded } = useContext(SidePanelExpansion) ?? {}
-  useLayoutEffect(() => {
-    if (panel.open) return () => setExpanded?.(false)
-  }, [panel.open, setExpanded])
 
   // Keep the split column in flow. Only its card stretches to the workspace
   // row, so the thread never rewraps or loses its scroll position.
@@ -28,14 +23,14 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
       width: isMobile ? undefined : panel.open ? 'var(--split-width)' : 0,
       transition: isMobile || panel.resizing || reducedMotion ? 'none' : widthTransition,
     } as CSSProperties}
-    className={`${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
+    className={`${panel.expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
     inert={!panel.open}
     aria-hidden={!panel.open}
     initial={false}
     animate={{ x: isMobile && !panel.open ? '100%' : 0 }}
     transition={panel.resizing || reducedMotion ? { duration: 0 } : { type: 'spring', ...panelSpring }}
   >
-    {panel.resizable && !expanded ? <HorizontalResizeHandle
+    {panel.resizable ? <HorizontalResizeHandle
       label="Resize side panel"
       width={panel.width}
       minWidth={panel.minWidth}
@@ -45,7 +40,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
       onResize={panel.resize}
       onResizeEnd={() => panel.setResizing(false)}
     /> : null}
-    <SidePanelCard open={panel.open} expanded={expanded}>{children}</SidePanelCard>
+    <SidePanelCard open={panel.open} expanded={panel.expanded}>{children}</SidePanelCard>
   </motion.div>
 }
 

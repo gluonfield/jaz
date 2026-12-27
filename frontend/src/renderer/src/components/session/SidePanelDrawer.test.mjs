@@ -4,6 +4,6 @@ import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 test('expanding covers the thread without reflowing it or reloading the file and restores a resized split', async () => {
   expect(await offscreen('side-panel-expand')).toEqual({
     seen: false,
-    result: { hidden: true, fillsRow: true, restored: true, reachable: true, loads: 1, mounted: true, widths: 2 },
+    result: { hidden: true, fillsRow: true, restored: true, reachable: true, loads: 1, mounted: true, widths: 2, chatWidths: 1 },
   })
 }, 20_000)

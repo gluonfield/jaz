@@ -8,7 +8,7 @@ import { SidePanelDrawer } from '@/components/session/SidePanelDrawer'
 import { BrowserPanelSlot, BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { useBrowserSessions } from '@/lib/browserSessions'
 import { keys } from '@/lib/query/keys'
-import { SidebarVisibility } from '@/lib/sidebar'
+import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { setThemePref } from '@/lib/theme'
 
 export async function exerciseBrowserLayout(): Promise<void> {
@@ -47,7 +47,7 @@ export async function exerciseBrowserLayout(): Promise<void> {
     useLayoutEffect(() => {
       setNavigationWidth = setSidebarWidth
     }, [])
-    return <QueryClientProvider client={queryClient}><BrowserWorkspace><SidePanelStateProvider><SidebarVisibility.Provider value={setSidebar}>
+    return <QueryClientProvider client={queryClient}><BrowserWorkspace><SidePanelStateProvider><SidePanelSlot value={{ slot: null, row: null, collapseSidebar: () => setSidebar(false) }}>
       <div className="app-chrome flex h-full">
         <motion.div className="shrink-0 overflow-hidden" initial={false} animate={{ width: sidebar ? sidebarWidth : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 36 }}>
           <nav style={{ width: sidebarWidth }} className="h-full bg-surface p-6 text-ink" aria-hidden={!sidebar} aria-label="Main navigation">Jaz</nav>
@@ -55,7 +55,7 @@ export async function exerciseBrowserLayout(): Promise<void> {
         <button className="absolute left-3 top-3 text-ink" aria-label="Toggle navigation" onClick={() => setSidebar((value) => !value)}>☰</button>
         <Chat />
       </div>
-    </SidebarVisibility.Provider></SidePanelStateProvider></BrowserWorkspace></QueryClientProvider>
+    </SidePanelSlot></SidePanelStateProvider></BrowserWorkspace></QueryClientProvider>
   }
   const until = async (check: () => boolean | Promise<boolean>) => {
     const end = Date.now() + 5000

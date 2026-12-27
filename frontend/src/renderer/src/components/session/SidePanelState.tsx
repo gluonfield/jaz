@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { clientRuntime } from '@/lib/clientRuntime'
 import { useBackendChange } from '@/lib/connection'
@@ -9,7 +9,7 @@ import { resolveFileLink, type FileReference } from '@shared/fileReader'
 import { entrypointKey, fileEntrypoint, mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { openedFile } from '@/lib/mcpAppFiles'
 import { useBrowserSessions, useSessionPreview } from '@/lib/browserSessions'
-import { SidebarVisibility } from '@/lib/sidebar'
+import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import type { PluginView } from '@/lib/api/types'
 import type { MCPAppThread } from '@/lib/mcpAppThread'
 import { OVERVIEW_PANEL_WIDTH, environmentTab, fileTabId, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
@@ -65,7 +65,8 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const saved = panels.saved.get(sessionId)
   const initialPanel = useRef(saved)
   const restoredViews = useRef(false)
-  const setSidebarOpen = useContext(SidebarVisibility)
+  const { expansion, collapseSidebar } = useContext(SidePanelSlot)
+  const { expanded = false, setExpanded } = expansion ?? {}
   const browsers = useBrowserSessions()
   const entrypoints = useQuery(mcpEntrypointsQuery).data
   const [state, dispatch] = useReducer(sidePanelTabs, undefined, () => {
@@ -117,26 +118,31 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     panels.saved.set(sessionId, { state, open, mode, widthOverride })
   }, [panels, sessionId, state, open, mode, widthOverride])
 
+  // Expansion belongs to this visit, never to a saved split.
+  useLayoutEffect(() => {
+    if (open && setExpanded) return () => setExpanded(false)
+  }, [open, setExpanded])
+
   const showTabs = useCallback((tab?: SidePanelTab) => {
     if (!isFileReader(tab) || (container.current?.clientWidth ?? 0) < FILE_MIN_THREAD_WIDTH + FILE_MIN_WIDTH) {
-      setSidebarOpen?.(false)
+      collapseSidebar?.()
     }
     setMode('tabs')
     setOpen(true)
-  }, [setSidebarOpen])
+  }, [collapseSidebar])
   // Tabs the thread itself brings; they open the panel on a first visit only.
-  const restoreTabs = useCallback((restored: SidePanelTab[]) => {
+  const restoreTabs = useEffectEvent((restored: SidePanelTab[]) => {
     dispatch({ type: 'restore', tabs: restored })
     if (!initialPanel.current) showTabs()
-  }, [showTabs])
+  })
   useEffect(() => {
     if (!pluginViews || restoredViews.current) return
     restoredViews.current = true
     if (pluginViews.length) restoreTabs(pluginViews.map(pluginViewTab))
-  }, [pluginViews, restoreTabs])
+  }, [pluginViews])
   useEffect(() => {
     if (environmentId) restoreTabs([environmentTab(environmentId)])
-  }, [environmentId, restoreTabs])
+  }, [environmentId])
   const toggleMode = useCallback((next: SidePanelMode) => {
     if (open && mode === next) {
       setOpen(false)
@@ -286,9 +292,9 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   })
 
   return {
-    containerRef, open, mode, tabs, activeTab,
+    containerRef, open, mode, tabs, activeTab, expanded, setExpanded,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
-    resizable: mode === 'tabs',
+    resizable: mode === 'tabs' && !expanded,
     toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, tabBody, tabMenu, openFile, openPreview, openApp, openView, openPublishedApp,
   }
 }

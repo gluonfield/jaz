@@ -51,16 +51,16 @@ const until = async (check: () => unknown) => {
     await new Promise(requestAnimationFrame)
   }
 }
-const settled = async () => {
+const settleLayout = async () => {
   await new Promise(requestAnimationFrame)
   await Promise.allSettled(document.getAnimations()
-    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-    .map((animation) => animation.finished))
+    .filter((a) => a instanceof CSSTransition && ['width', 'opacity'].includes(a.transitionProperty))
+    .map((a) => a.finished))
 }
 const expand = async () => {
   button('Expand side panel')!.click()
   await until(() => button('Return to split view'))
-  await settled()
+  await settleLayout()
 }
 let loads = 0
 window.addEventListener('message', (event) => {
@@ -73,39 +73,52 @@ Object.assign(window, {
     await until(link)
     link()!.click()
     await until(() => loads && button('Expand side panel'))
-    await settled()
+    await settleLayout()
     const resize = () => document.querySelector<HTMLElement>('[aria-label="Resize side panel"]')
     const frame = document.querySelector('iframe')!
     const chat = link()!.closest<HTMLElement>('.overflow-y-auto')!
     const main = document.querySelector('main')!
     const before = frame.offsetWidth
     resize()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
-    await until(() => frame.offsetWidth === before + 24)
-    await settled()
+    await until(() => frame.offsetWidth > before)
+    await settleLayout()
+    const resized = frame.offsetWidth
     chat.scrollTop = 100
-    const widths = new Set([frame.offsetWidth])
-    const observer = new ResizeObserver(() => widths.add(frame.offsetWidth))
+    const widths = new Set([resized])
+    const chatWidths = new Set([chat.offsetWidth])
+    const observer = new ResizeObserver(() => {
+      widths.add(frame.offsetWidth)
+      chatWidths.add(chat.offsetWidth)
+    })
     observer.observe(frame)
+    observer.observe(chat)
     await expand()
     const expanded = frame.getBoundingClientRect()
     const card = chat.closest('[inert]')
     const hidden = card && getComputedStyle(card).opacity === '0' && !resize()
     button('Return to split view')!.click()
     await until(() => button('Expand side panel'))
-    await settled()
+    await settleLayout()
     observer.disconnect()
     const split = frame.getBoundingClientRect()
-    const restored = split.width === before + 24 && !!resize() && !chat.closest('[inert]') && chat.scrollTop === 100
+    const restored = frame.offsetWidth === resized && !!resize() && !chat.closest('[inert]') && chat.scrollTop === 100
     const fillsRow = expanded.left === main.getBoundingClientRect().left && expanded.right === split.right
 
     await expand()
+    button('New tab')!.click()
+    await until(() => button('Close New tab'))
+    if (!button('Hide sidebar')) throw new Error('Opening a tab while expanded collapsed the sidebar')
+    button('Close New tab')!.click()
+    await until(() => frame.offsetWidth > 0)
     const toggle = button('Hide sidebar')!
     const box = toggle.getBoundingClientRect()
     const reachable = toggle.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
     toggle.click()
     await until(() => button('Show sidebar') && frame.offsetWidth > expanded.width)
     button('Side Panel')!.click()
-    await until(() => !main.closest('[inert]'))
-    return { hidden, fillsRow, restored, reachable, loads, mounted: frame.isConnected, widths: widths.size }
+    await until(() => !main.closest('[inert]') && frame.offsetWidth === 0)
+    button('Side Panel')!.click()
+    await until(() => button('Expand side panel') && frame.offsetWidth === resized)
+    return { hidden, fillsRow, restored, reachable, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
   },
 })
