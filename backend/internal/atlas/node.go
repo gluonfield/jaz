@@ -8,6 +8,7 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,15 @@ type Node struct {
 	HTML        string    `json:"html,omitempty"`
 	Metric      []Reading `json:"metric,omitempty"`
 	Delete      bool      `json:"delete,omitempty"`
+}
+
+func (n Node) committed(seq int64) Node {
+	if n.Delete {
+		return Node{ID: n.ID, Rev: seq, Delete: true}
+	}
+	n.Rev = seq
+	n.Metric = slices.Clone(n.Metric)
+	return n
 }
 
 type Reading struct {

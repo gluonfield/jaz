@@ -62,7 +62,7 @@ func (m *Manager) placeDelegatedThread(ctx context.Context, req *SpawnRequest) e
 	if pinProject && !local {
 		return errors.New("project selection requires a local workspace")
 	}
-	if req.projectSelector != "" && m.Projects == nil {
+	if pinProject && m.Projects == nil {
 		return errors.New("local projects are unavailable")
 	}
 	hasDirectory := req.Directory != "" || req.Home != ""

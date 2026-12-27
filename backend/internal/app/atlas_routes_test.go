@@ -188,6 +188,10 @@ func TestAtlasTopicsSurviveProjectChanges(t *testing.T) {
 	if v := call(one, "read_atlas", `{"topic":"Decisions"}`); len(v.Cursors) != 0 {
 		t.Fatalf("cursor crossed topics: %+v", v)
 	}
+	call(one, "atlas_presence", `{"topic":"Decisions","child":"Analyst","node":"a","x":0.6,"y":0.3}`)
+	if v := call(one, "read_atlas", `{"topic":"Cost / unit"}`); len(v.Cursors) != 1 || v.Cursors[0].X != 0.4 {
+		t.Fatalf("pointer in a second topic displaced the first: %+v", v)
+	}
 	if v := nextAtlas(t, other); len(v.Cursors) != 0 || v.Seq != 1 {
 		t.Fatalf("expired cursor: %+v", v)
 	}

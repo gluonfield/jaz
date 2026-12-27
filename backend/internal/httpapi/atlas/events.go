@@ -22,7 +22,8 @@ type Handler struct {
 
 func (h Handler) Events(w http.ResponseWriter, r *http.Request, session storage.Session) {
 	after := int64(0)
-	if raw := r.URL.Query().Get("after_seq"); raw != "" {
+	query := r.URL.Query()
+	if raw := query.Get("after_seq"); raw != "" {
 		var err error
 		after, err = strconv.ParseInt(raw, 10, 64)
 		if err != nil || after < 0 {
@@ -30,7 +31,7 @@ func (h Handler) Events(w http.ResponseWriter, r *http.Request, session storage.
 			return
 		}
 	}
-	name := strings.TrimSpace(r.URL.Query().Get("topic"))
+	name := strings.TrimSpace(query.Get("topic"))
 	board, err := h.Service.Board(session)
 	if err != nil {
 		writeError(w, err)
@@ -53,7 +54,7 @@ func (h Handler) Events(w http.ResponseWriter, r *http.Request, session storage.
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(w, "id: %d\nevent: atlas_topic\ndata: %s\n\n", view.Seq, data); err != nil {
+		if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", view.Seq, domain.EventType, data); err != nil {
 			return err
 		}
 		return controller.Flush()

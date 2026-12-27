@@ -1,13 +1,14 @@
 import { Layers, MousePointer2 } from 'lucide-react'
-import { memo, useState } from 'react'
+import { createContext, memo, useContext, useState } from 'react'
 import type { AtlasCursor, AtlasNode } from '@/lib/api/atlas'
-import type { FileReference } from '@shared/fileReader'
-import { AtlasContent, AtlasImage, Trend } from './AtlasContent'
+import { AtlasContent, AtlasImage, Trend, type Reader } from './AtlasContent'
 import { illustration } from './illustrations'
-import { hasContent } from './tree'
+import type { Target } from './tree'
 
-export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string }) {
-  return cursors
+export const AtlasCursors = createContext<AtlasCursor[]>([])
+
+export function Cursors({ id }: { id: string }) {
+  return useContext(AtlasCursors)
     .filter((c) => c.node === id)
     .map((cursor) => (
       <div key={cursor.id} className="atlas-cursor" data-kind={cursor.kind} style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}>
@@ -19,55 +20,48 @@ export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string })
 
 export const AtlasTile = memo(function AtlasTile({
   node,
-  sessionId,
-  root,
-  branch,
-  onOpenFile,
+  reader,
+  target,
   jump,
-  cursors,
 }: {
   node: AtlasNode
-  sessionId: string
-  root: string
-  branch?: AtlasNode[]
-  onOpenFile: (file: FileReference) => void
+  reader: Reader
+  target?: Target
   jump: (id: string) => void
-  cursors: AtlasCursor[]
 }) {
   const [peek, setPeek] = useState(false)
-  const folder = branch && branch.length > 0
-  const content = !folder && hasContent(node)
-  const icon = node.icon && node.icon !== 'folder' ? node.icon : folder ? 'folder' : 'pages'
-  const showTrend = Boolean(node.metric?.length && (folder || node.image || node.file || node.html))
+  const branch = target?.kind === 'branch' ? target.children : undefined
+  const icon = node.icon && node.icon !== 'folder' ? node.icon : branch ? 'folder' : 'pages'
+  const trend = target?.kind === 'metric' ? undefined : node.metric
   return (
     <div
       className="atlas-tile"
       data-atlas-node={node.id}
-      tabIndex={folder || content ? undefined : -1}
+      tabIndex={target ? undefined : -1}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setPeek(false)
       }}
       onPointerLeave={() => setPeek(false)}
     >
       <div className="atlas-preview" inert aria-hidden>
-        {content ? (
-          <AtlasContent node={node} sessionId={sessionId} root={root} preview onOpenFile={onOpenFile} />
-        ) : node.image ? (
-          <AtlasImage key={node.image} sessionId={sessionId} path={`${root}/${node.image}`} title={node.title} />
+        {node.image ? (
+          <AtlasImage key={node.image} sessionId={reader.sessionId} path={`${reader.root}/${node.image}`} title={node.title} />
+        ) : target && target.kind !== 'branch' ? (
+          <AtlasContent detail={target} reader={reader} preview />
         ) : (
           <img draggable={false} src={illustration(icon)} alt="" />
         )}
       </div>
       <span className="atlas-title">{node.title}</span>
       {node.description && <span className="atlas-desc">{node.description}</span>}
-      {(node.label || showTrend) && (
+      {(node.label || trend) && (
         <span className="atlas-label">
-          {showTrend && node.metric && <Trend series={node.metric} />}
-          {node.label}
+          {trend && <Trend series={trend} />}
+          {node.label || trend?.at(-1)?.value.toLocaleString()}
         </span>
       )}
-      {(folder || content) && <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title} />}
-      {folder && (
+      {target && <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title} />}
+      {branch && (
         <div
           className="atlas-nest"
           onPointerEnter={(event) => {
@@ -97,7 +91,7 @@ export const AtlasTile = memo(function AtlasTile({
           )}
         </div>
       )}
-      <Cursors cursors={cursors} id={node.id} />
+      <Cursors id={node.id} />
     </div>
   )
 })

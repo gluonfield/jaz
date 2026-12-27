@@ -354,9 +354,6 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 		return server
 	}
 	s.titleTools.AddTo(server)
-	if surface != cloudThreadSurface && surface != widgetSurface {
-		s.atlas.AddTo(server, s.sessions)
-	}
 	if surface != cloudThreadSurface {
 		s.loopTools.AddTo(server)
 		if s.botTools != nil {
@@ -365,33 +362,32 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 				s.botTools.AddBotTo(server)
 			}
 		}
-	}
-	if (surface == threadSurface || surface == cloudThreadSurface || surface == botSurface || surface == canvasSurface) && s.goalTools != nil {
-		s.goalTools.AddTo(server)
-	}
-	if surface != cloudThreadSurface {
 		s.calendarTools.AddTo(server)
 		s.gmailTools.AddTo(server)
 		s.whatsAppTools.AddTo(server)
 		s.telegramTools.AddTo(server)
 		plugins.AddSearchTools(server, s.pluginStore, s.connections)
 	}
-	switch surface {
-	case widgetSurface:
+	if surface == widgetSurface {
 		s.visualizeTools.AddGuideTo(server)
 		boards.AddMCPTools(server, s.boardPublisher)
-	case canvasSurface:
-		// A canvas thread's visuals belong on its board, not in the narrow chat
-		// beside it.
-		s.visualizeTools.AddCanvasTo(server)
-	default:
-		s.visualizeTools.AddGuideTo(server)
-		s.visualizeTools.AddShowWidgetTo(server)
-		s.visualizeTools.AddCanvasTo(server)
-		s.mapTools.AddTo(server)
-		if surface != cloudThreadSurface {
-			s.pluginTools.AddTo(server)
-		}
+		return server
+	}
+	if s.goalTools != nil {
+		s.goalTools.AddTo(server)
+	}
+	if surface != cloudThreadSurface {
+		s.atlas.AddTo(server, s.sessions)
+	}
+	s.visualizeTools.AddCanvasTo(server)
+	if surface == canvasSurface {
+		return server
+	}
+	s.visualizeTools.AddGuideTo(server)
+	s.visualizeTools.AddShowWidgetTo(server)
+	s.mapTools.AddTo(server)
+	if surface != cloudThreadSurface {
+		s.pluginTools.AddTo(server)
 	}
 	return server
 }

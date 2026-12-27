@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 
 	"github.com/gluonfield/jaz/backend/internal/filelock"
@@ -29,9 +28,10 @@ type operation struct {
 }
 
 type topic struct {
-	dir   string
-	nodes map[string]Node
-	ops   map[string]operation
+	dir     string
+	nodes   map[string]Node
+	ops     map[string]operation
+	cursors map[string]*activeCursor
 }
 
 // A topic's first committed edit fixes its position. Names never become paths.
@@ -53,7 +53,12 @@ func (a *Board) target(name string) *topic {
 		return t
 	}
 	dir := filepath.Join(a.dir, "topics", strconv.Itoa(len(a.names)+1), "nodes")
-	return &topic{dir: dir, nodes: map[string]Node{}, ops: map[string]operation{}}
+	return &topic{
+		dir:     dir,
+		nodes:   map[string]Node{},
+		ops:     map[string]operation{},
+		cursors: map[string]*activeCursor{},
+	}
 }
 
 func (a *journal) apply(t *topic, e event, line []byte) {
@@ -64,9 +69,7 @@ func (a *journal) apply(t *topic, e event, line []byte) {
 	t.ops[e.Op] = operation{e.Seq, sha256.Sum256(line)}
 	a.offset += int64(len(line))
 	for _, node := range e.Nodes {
-		node.Rev = e.Seq
-		node.Metric = slices.Clone(node.Metric)
-		t.nodes[node.ID] = node
+		t.nodes[node.ID] = node.committed(e.Seq)
 	}
 }
 
@@ -139,6 +142,11 @@ func (a *Board) sync(edit *Edit) error {
 			return nil
 		}
 	}
+	if a.topics == nil {
+		if err := os.MkdirAll(a.dir, 0o700); err != nil {
+			return err
+		}
+	}
 	unlock, err := filelock.Lock(filepath.Join(a.dir, "writer.lock"))
 	if err != nil {
 		return err
@@ -200,8 +208,7 @@ func (a *Board) append(file *os.File, edit Edit) error {
 		return err
 	}
 	for _, node := range edit.Nodes {
-		node.Rev = seq
-		if err := runtimefiles.WriteJSON(t.dir, node.ID+".json", node); err != nil {
+		if err := runtimefiles.WriteJSON(t.dir, node.ID+".json", node.committed(seq)); err != nil {
 			return err
 		}
 	}

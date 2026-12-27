@@ -1,7 +1,18 @@
 import type { AtlasNode } from '@/lib/api/atlas'
 
-export function hasContent(node: AtlasNode) {
-  return Boolean(node.file || node.html || node.image || node.metric?.length)
+export type Detail =
+  | { kind: 'widget'; title: string; html: string }
+  | { kind: 'file'; path: string }
+  | { kind: 'metric'; series: NonNullable<AtlasNode['metric']> }
+
+export type Target = { kind: 'branch'; children: AtlasNode[] } | Detail
+
+function targetFor(node: AtlasNode, children?: AtlasNode[]): Target | undefined {
+  if (children?.length) return { kind: 'branch', children }
+  if (node.html) return { kind: 'widget', title: node.title, html: node.html }
+  const path = node.file || node.image
+  if (path) return { kind: 'file', path }
+  if (node.metric?.length) return { kind: 'metric', series: node.metric }
 }
 
 export function atlasTree(nodes: Map<string, AtlasNode>, topic: string) {
@@ -14,6 +25,12 @@ export function atlasTree(nodes: Map<string, AtlasNode>, topic: string) {
   }
   for (const list of children.values()) {
     list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
+  }
+
+  const targets = new Map<string, Target>()
+  for (const node of nodes.values()) {
+    const target = targetFor(node, children.get(node.id))
+    if (target) targets.set(node.id, target)
   }
 
   function path(id: string) {
@@ -41,12 +58,10 @@ export function atlasTree(nodes: Map<string, AtlasNode>, topic: string) {
   }
 
   function destination(id: string) {
-    const node = nodes.get(id)
-    if (!node) return ''
-    return children.has(id) || hasContent(node) ? id : (node.parent ?? '')
+    return targets.has(id) ? id : (nodes.get(id)?.parent ?? '')
   }
 
-  return { nodes, children, path, breadcrumb, find, destination }
+  return { nodes, children, targets, path, breadcrumb, find, destination }
 }
 
 export type Tree = ReturnType<typeof atlasTree>

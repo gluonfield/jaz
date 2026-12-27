@@ -1,3 +1,8 @@
+async function capture(name: string) {
+  await new Promise((resolve) => setTimeout(resolve, 480))
+  await window.smoke.capture('atlas-' + name)
+}
+
 async function callTool(backend: string, thread: string, name: string, args: object) {
   const response = await fetch(`${backend}/mcp/atlas/${thread}`, {
     method: 'POST',
@@ -18,10 +23,6 @@ export async function exerciseAtlas(
 ) {
   await until(() => Boolean(element.querySelector('[data-atlas-node="desktop"]')))
   if (element.querySelector('button[aria-label="Topics"]')) throw new Error('Atlas offered a switch for a single topic')
-  const capture = async (name: string) => {
-    await new Promise((resolve) => setTimeout(resolve, 480))
-    await window.smoke.capture('atlas-' + name)
-  }
   await capture('chat')
   chatToggle().click()
   await until(() => Boolean(element.querySelector('.atlas-floating .composer-input')))
@@ -147,8 +148,7 @@ export async function exerciseStandaloneAtlas(
   await window.smoke.key('Enter')
   await until(() => Boolean(element.querySelector('.atlas-empty h2')))
   if (element.querySelector('.atlas-plan, .atlas-head [aria-label="Topics"]')) throw new Error('Empty Atlas has a plan or picker')
-  await new Promise((resolve) => setTimeout(resolve, 450))
-  await window.smoke.capture('atlas-empty')
+  await capture('empty')
   element.querySelector<HTMLButtonElement>('button[aria-label="Hide chat"]')!.click()
   await until(() => Boolean(element.querySelector('.atlas-floating .composer-input')))
   const thread = threadId()
@@ -185,21 +185,18 @@ export async function exerciseStandaloneAtlas(
   const widget = () => element.querySelector('[data-atlas-node="capacity"]')
   await until(() => Boolean(tile()?.querySelector('.atlas-metric svg') && widget()?.querySelector('iframe[sandbox]')))
   if (element.querySelector('.atlas-nest, .atlas-head [aria-label="Topics"]')) throw new Error('Leaf or single topic had a dropdown')
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  await window.smoke.capture('atlas-leaves')
+  await capture('leaves')
   const back = async () => {
     element.querySelector<HTMLButtonElement>('button[aria-label="Back one level"]')!.click()
     await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
   }
   tile()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
   await until(() => !tile() && element.querySelectorAll('.atlas-reader .atlas-metric tbody tr').length === 4)
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  await window.smoke.capture('atlas-metric')
+  await capture('metric')
   await back()
   widget()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
   await until(() => !tile() && Boolean(element.querySelector('.atlas-reader iframe[sandbox]')))
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  await window.smoke.capture('atlas-artifact')
+  await capture('artifact')
   await back()
   await callTool(backend, thread, 'edit_atlas', {
     topic: 'Next / launch',
@@ -212,8 +209,7 @@ export async function exerciseStandaloneAtlas(
     const item = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((button) => button.textContent === name)
     await until(() => Boolean(item()))
     if (name === 'Next / launch') {
-      await new Promise((resolve) => setTimeout(resolve, 320))
-      await window.smoke.capture('atlas-topics')
+      await capture('topics')
     }
     item()!.click()
   }
@@ -221,9 +217,22 @@ export async function exerciseStandaloneAtlas(
   await until(() => tile()?.querySelector('.atlas-title')?.textContent === 'Ready to launch' && Boolean(tile()?.querySelector('iframe[sandbox]')))
   await callTool(backend, thread, 'atlas_presence', { topic: 'Next / launch', node: 'notes', x: 0.2, y: 0.5 })
   await until(() => Boolean(tile()?.querySelector('.atlas-cursor')))
-  await new Promise((resolve) => setTimeout(resolve, 480))
-  await window.smoke.capture('atlas-html')
+  await capture('html')
   await choose('Performance')
   await until(() => Boolean(tile()?.querySelector('.atlas-metric')) && !element.querySelector('.atlas-cursor'))
+  // A live edit can close the current level. Restoring a child must not reopen it.
+  const edit = (op: string, nodes: object[]) => callTool(backend, thread, 'edit_atlas', { topic: 'Performance', op, nodes })
+  await edit('group', [
+    { id: 'notes', rev: 1, title: 'Latency', icon: 'folder' },
+    { id: 'first', rev: 0, parent: 'notes', title: 'First observation' },
+  ])
+  await until(() => Boolean(tile()?.querySelector('.atlas-nest')))
+  tile()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
+  await until(() => !tile() && Boolean(element.querySelector('[data-atlas-node="first"]')))
+  await edit('close', [{ id: 'first', rev: 2, delete: true }])
+  await until(() => Boolean(tile()) && !element.querySelector('.atlas-path'))
+  if (tile()!.querySelector('.atlas-enter, .atlas-nest')) throw new Error('An empty branch still opens')
+  await edit('restore', [{ id: 'last', rev: 0, parent: 'notes', title: 'Last observation' }])
+  await until(() => Boolean(tile()?.querySelector('.atlas-nest')))
   console.log('ATLAS_TOPICS_PASSED')
 }

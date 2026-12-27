@@ -22,7 +22,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/sessionlock"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/visualize"
 	"github.com/gluonfield/jaz/backend/internal/worktrees"
 	"github.com/gluonfield/jaz/protocol"
 )
@@ -658,9 +657,6 @@ func (m *Manager) prepareSessionConfig(ctx context.Context, req SpawnRequest) (S
 		req = configured
 	}
 	req.WorkspaceID = m.spawnWorkspace(req)
-	if req.ArtifactSurface == string(visualize.SurfaceAtlas) && req.WorkspaceID != storage.LocalWorkspaceID {
-		return req, AgentConfig{}, "", errors.New("Atlas requires a local workspace")
-	}
 	if err := m.placeDelegatedThread(ctx, &req); err != nil {
 		return req, AgentConfig{}, "", err
 	}

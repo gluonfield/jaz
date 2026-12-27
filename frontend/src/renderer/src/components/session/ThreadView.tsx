@@ -500,6 +500,7 @@ export function ThreadView({
     spawnedThreads,
     sideChatEvents,
   } = derived
+  const activePlan = livePlan?.active ? livePlan : undefined
   const showPlanDecision = Boolean(
     latestPlanDecisionSurface?.awaitingApproval &&
       planDecisionApproval &&
@@ -549,7 +550,7 @@ export function ThreadView({
         />}
         session={session}
         cloudRunId={cloudRunId}
-        progress={livePlan && !chat && boardChat.shown ? undefined : panelProgress}
+        progress={activePlan && !chat && boardChat.shown ? undefined : panelProgress}
         subagents={providerSubagents}
         spawnedThreads={spawnedThreads}
         working={sessionRunning}
@@ -658,7 +659,7 @@ export function ThreadView({
                               activity={activity}
                               retrying={retrying}
                               activeOperation={detail.data?.acp_active_operation}
-                              plan={livePlan}
+                              plan={activePlan}
                               updatedAt={session.updated_at}
                               lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
                             />

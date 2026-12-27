@@ -24,6 +24,10 @@ func (m *Manager) CheckSpawn(req SpawnRequest) error {
 }
 
 func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnRequest, AgentConfig, string, error) {
+	req.ArtifactSurface = strings.TrimSpace(req.ArtifactSurface)
+	if req.ArtifactSurface == string(visualize.SurfaceAtlas) && m.spawnWorkspace(req) != storage.LocalWorkspaceID {
+		return SpawnRequest{}, AgentConfig{}, "", errors.New("Atlas requires a local workspace")
+	}
 	req.ACPAgent = CanonicalAgentName(req.ACPAgent)
 	req.Directory = strings.TrimSpace(req.Directory)
 	if req.ACPAgent == "" {
@@ -36,7 +40,6 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 	if req.ACPAgent == AgentJaz {
 		return SpawnRequest{}, AgentConfig{}, "", fmt.Errorf("acp agent %q is not selectable", req.ACPAgent)
 	}
-	req.ArtifactSurface = strings.TrimSpace(req.ArtifactSurface)
 	req.MCPServerPolicy = strings.TrimSpace(req.MCPServerPolicy)
 	req.TurnContextExtensions = promptmodule.New(req.TurnContextExtensions...)
 	if req.MCPServerPolicy == "" {

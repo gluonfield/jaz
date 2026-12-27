@@ -4,26 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/apps"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
-	"github.com/gluonfield/jaz/backend/internal/boards"
-	"github.com/gluonfield/jaz/backend/internal/canvas"
-	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
-	"github.com/gluonfield/jaz/backend/internal/memoryservice"
-	"github.com/gluonfield/jaz/backend/internal/plugins"
-	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
-	"github.com/gluonfield/jaz/backend/internal/serverconfig"
-	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
-	"github.com/gluonfield/jaz/backend/internal/visualize"
-	"github.com/gluonfield/jazmem/pkg/jazmem"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -34,29 +22,7 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, fakeWhatsAppProvider{}, fakeWhatsAppProvider{}),
-		connections.NewTelegramMCPTools(store, fakeTelegramProvider{}, fakeTelegramProvider{}),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 

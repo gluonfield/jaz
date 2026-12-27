@@ -5,16 +5,18 @@ import (
 	"cmp"
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"weak"
 
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
+
+const EventType = "atlas_topic"
 
 type View struct {
 	Topic   string   `json:"topic"`
@@ -29,20 +31,20 @@ type Service struct {
 	mu     sync.Mutex
 	layout runtimefiles.Layout
 	events *sessionevents.Bus
-	boards map[string]*Board
+	// Open streams and active cursors retain the board. Release large widgets when idle.
+	boards map[string]weak.Pointer[Board]
 }
 
 func New(layout runtimefiles.Layout, events *sessionevents.Bus) *Service {
-	return &Service{layout: layout, events: events, boards: map[string]*Board{}}
+	return &Service{layout: layout, events: events, boards: map[string]weak.Pointer[Board]{}}
 }
 
 type Board struct {
-	mu      sync.Mutex
-	key     string
-	dir     string
-	root    string
-	events  *sessionevents.Bus
-	cursors map[string]*activeCursor
+	mu     sync.Mutex
+	key    string
+	dir    string
+	root   string
+	events *sessionevents.Bus
 	journal
 }
 
@@ -53,19 +55,16 @@ func (s *Service) Board(session storage.Session) (*Board, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if board := s.boards[id]; board != nil {
+	if board := s.boards[id].Value(); board != nil {
 		return board, nil
 	}
 	dir := filepath.Join(s.layout.Atlases, id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
 	root := filepath.Join(s.layout.Chats, id)
 	if session.RuntimeRef != nil {
 		root = cmp.Or(session.RuntimeRef.Cwd, root)
 	}
-	board := &Board{key: "atlas:" + id, dir: dir, root: filepath.ToSlash(root), events: s.events, cursors: map[string]*activeCursor{}}
-	s.boards[id] = board
+	board := &Board{key: "atlas:" + id, dir: dir, root: filepath.ToSlash(root), events: s.events}
+	s.boards[id] = weak.Make(board)
 	return board, nil
 }
 
@@ -101,8 +100,8 @@ func (a *Board) View(name string, after int64) (View, error) {
 		}
 		slices.SortFunc(view.Nodes, func(a, b Node) int { return strings.Compare(a.ID, b.ID) })
 	}
-	for _, c := range a.cursors {
-		if n, ok := topic.nodes[c.Node]; ok && !n.Delete && c.topic == name {
+	for _, c := range topic.cursors {
+		if n, ok := topic.nodes[c.Node]; ok && !n.Delete {
 			view.Cursors = append(view.Cursors, c.Cursor)
 		}
 	}
@@ -124,9 +123,9 @@ func (a *Board) Update(edit Edit) (int64, error) {
 }
 
 func (a *Board) Watch(ctx context.Context) <-chan sessionevents.Event {
-	return a.events.Watch(ctx, a.key, "atlas_topic")
+	return a.events.Watch(ctx, a.key, EventType)
 }
 
 func (a *Board) changed() {
-	a.events.Publish(sessionevents.Event{SessionID: a.key, Type: "atlas_topic"})
+	a.events.Publish(sessionevents.Event{SessionID: a.key, Type: EventType})
 }

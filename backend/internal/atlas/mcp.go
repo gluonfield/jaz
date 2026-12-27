@@ -39,7 +39,7 @@ func (s *Service) AddTo(server *mcp.Server, sessions Sessions) {
 	})
 	addTool(server, s, sessions, &mcp.Tool{
 		Name:        "edit_atlas",
-		Description: "Keep a topic compact and current. Save only important state, decisions, insights, key visuals or dated metrics. Never inventory files or log routine outputs. Read first. Use an exact topic name (a new name creates a topic) or omit for the first topic. Atomically replace affected nodes with a unique op, stable IDs (letters, digits, _ or -), rev 0 for new nodes or current rev for edits. Give each a short title. Omit parent for top level. On leaves use html for a self-contained SVG or HTML widget, image for a visual or file for optional drill-down. Paths are relative to root. Only nest real children. Sparklines require at least two dated readings. Icons include folder, pages, desktop, cloud, harness, mobile, plugins, releases, specs. Delete with id, rev and delete=true, moving or deleting children together. Reread on conflict.",
+		Description: "Persist only key decisions, insights, visuals or dated metrics in this thread. Never inventory files or routine outputs. Read first. A new topic name creates a topic. Omit for the first. Replace whole nodes atomically with a unique op, stable IDs (letters, digits, _ or -), short titles and current rev (0 for new IDs). Reread on conflict. Use parent only for real children. On leaves attach html (SVG or HTML widget), image or optional file relative to root. Sparklines require two or more dated readings. Delete with id, rev and delete=true, moving or deleting children together.",
 	}, func(board *Board, _ storage.Session, in Edit) (receipt, error) {
 		in.Topic = strings.TrimSpace(in.Topic)
 		seq, err := board.Update(in)

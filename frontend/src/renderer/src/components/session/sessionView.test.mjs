@@ -224,15 +224,17 @@ test('goal clear disarms a running turn without requiring a cancelled status', (
   expect(view.transcriptEvents.find((item) => item.seq === 2).acp.state).toBe('running')
 })
 
-test('Atlas shows the first pending step while running, prefers active work and hides settled or stale plans', () => {
+test('live plans prefer active steps and expose pending work only in the current running turn', () => {
   const progress = event(2, 'plan_update', { acp: undefined, plan: { plan: [{ content: 'Review', status: 'pending' }] } })
   const history = data([progress])
-  history.session.runtime_ref = { artifact_surface: 'atlas' }
-  expect(deriveSessionView(history, []).livePlan?.activeText).toBe('Review')
+  expect(deriveSessionView(history, []).livePlan).toMatchObject({ activeText: 'Review', active: false })
+  expect(deriveSessionView(data([progress], 3), []).livePlan).toBeUndefined()
   const active = event(3, 'acp', { acp: { id: 'thread', plan: [...progress.plan.plan, { content: 'Measure', status: 'in_progress' }] } })
-  expect(deriveSessionView(history, [active]).livePlan?.activeText).toBe('Measure')
-  const done = event(4, 'plan_update', { acp: undefined, plan: { plan: [{ content: 'Review', status: 'completed' }] } })
-  expect(deriveSessionView(history, [done]).livePlan).toBeUndefined()
+  expect(deriveSessionView(history, [active]).livePlan).toMatchObject({ activeText: 'Measure', active: true })
+  for (const status of ['completed', 'cancelled', 'failed', 'skipped']) {
+    const ended = event(4, 'plan_update', { acp: undefined, plan: { plan: [{ content: 'Review', status }] } })
+    expect(deriveSessionView(history, [ended]).livePlan).toBeUndefined()
+  }
   history.session.status = 'idle'
   expect(deriveSessionView(history, []).livePlan).toBeUndefined()
 })

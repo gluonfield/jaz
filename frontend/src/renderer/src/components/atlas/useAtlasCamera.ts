@@ -3,11 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { motionReduced } from '@/lib/motionReduced'
 import type { Tree } from './tree'
 
-type Destination = { id: string; inward: boolean; origin?: string }
-
-function focusFact(stage: HTMLElement | null, id: string) {
-  stage?.querySelector<HTMLElement>(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${id}"]`)?.focus()
-}
+type Location = { id: string; fact?: string }
+type Destination = Location & { inward: boolean; origin?: string }
 
 function enter(tile: HTMLElement) {
   const rect = tile.getBoundingClientRect()
@@ -27,11 +24,13 @@ function useFrame(progress: MotionValue<number>, target: Destination | undefined
 
 export function useAtlasCamera(tree: Tree) {
   const stage = useRef<HTMLDivElement>(null)
-  const [focus, setFocus] = useState('')
-  const id = tree.destination(focus)
+  const [focus, setFocus] = useState<Location>({ id: '' })
+  const id = tree.destination(focus.id)
+  // Retire a closed level if a live edit removes its last child.
+  if (id !== focus.id) setFocus({ id })
   const current = tree.nodes.get(id)
   const parent = current?.parent ?? ''
-  const reading = Boolean(id && !tree.children.has(id))
+  const reading = Boolean(id && tree.targets.get(id)?.kind !== 'branch')
   const [preview, setPreview] = useState<Destination>()
   const progress = useMotionValue(0)
   const committing = useRef(false)
@@ -41,9 +40,13 @@ export function useAtlasCamera(tree: Tree) {
   const move = useCallback(
     (target?: Destination, distance = 1) => {
       if (committing.current) return
+      if (target?.fact && target.id === id) {
+        setFocus(target)
+        return
+      }
       const goal = target && target.id !== id ? distance : 0
       if (motionReduced()) {
-        if (goal === 1 && target) setFocus(target.id)
+        if (goal === 1 && target) setFocus(target)
         return
       }
       if (goal === 0 && progress.get() === 0) return
@@ -57,7 +60,7 @@ export function useAtlasCamera(tree: Tree) {
         duration: goal ? 0.32 : 0.16,
         ease: [0.2, 0, 0, 1],
         onComplete() {
-          if (target && goal) setFocus(target.id)
+          if (target && goal) setFocus(target)
           setPreview(undefined)
           committing.current = false
         },
@@ -70,24 +73,16 @@ export function useAtlasCamera(tree: Tree) {
     if (!preview) progress.jump(0)
   }, [preview, progress])
 
-  // A search or map result can be a plain fact. Reveal it on its own level.
-  const fact = useRef('')
   useLayoutEffect(() => {
-    if (fact.current) focusFact(stage.current, fact.current)
-    fact.current = ''
-  }, [id])
+    if (focus.fact) stage.current?.querySelector<HTMLElement>(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${focus.fact}"]`)?.focus()
+  }, [focus])
 
   const jump = useCallback(
     (target: string) => {
       const to = tree.destination(target)
-      fact.current = target !== to ? target : ''
-      if (to === id && fact.current) {
-        focusFact(stage.current, target)
-        fact.current = ''
-        return
-      }
       const tile = stage.current?.querySelector<HTMLElement>(`.atlas-tile[data-atlas-node="${to}"]`)
-      move(tile ? enter(tile) : { id: to, inward: !!to && !tree.path(id).some((node) => node.parent === to) })
+      const destination = tile ? enter(tile) : { id: to, inward: !!to && !tree.path(id).some((node) => node.parent === to) }
+      move(to === target ? destination : { ...destination, fact: target })
     },
     [id, move, tree],
   )

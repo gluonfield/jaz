@@ -93,11 +93,11 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 	if seq, err := board.Update(initial); err != nil || seq != 1 {
 		t.Fatalf("retry: %d %v", seq, err)
 	}
-	if _, err := board.Update(atlas.Edit{Op: "remove", Nodes: []atlas.Node{{ID: "a", Rev: 1, Delete: true}}}); err != nil {
+	if _, err := board.Update(atlas.Edit{Op: "remove", Nodes: []atlas.Node{{ID: "a", Rev: 1, Title: "Alpha", HTML: "<b>Old</b>", Delete: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	delta, err := reopen().View("", 2)
-	if err != nil || delta.Seq != 3 || len(delta.Nodes) != 1 || !delta.Nodes[0].Delete {
+	if err != nil || delta.Seq != 3 || len(delta.Nodes) != 1 || !delta.Nodes[0].Delete || delta.Nodes[0].Title != "" || delta.Nodes[0].HTML != "" {
 		t.Fatalf("delete delta: %+v %v", delta, err)
 	}
 }

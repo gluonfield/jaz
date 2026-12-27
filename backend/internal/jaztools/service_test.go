@@ -99,6 +99,33 @@ func (fakeTelegramProvider) Search(context.Context, telegram.SearchRequest) (tel
 	return telegram.SearchResult{}, nil
 }
 
+func newTestService(t *testing.T, store *sqlitestore.Store) *Service {
+	t.Helper()
+	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = memory.Close() })
+	files := runtimefiles.New(store.RootDir())
+	events := sessionevents.New()
+	return New(
+		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
+		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
+		events,
+		store,
+		store,
+		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
+		testCalendarTools(t, store),
+		testGmailTools(t, store),
+		connections.NewWhatsAppMCPTools(store, fakeWhatsAppProvider{}, fakeWhatsAppProvider{}),
+		connections.NewTelegramMCPTools(store, fakeTelegramProvider{}, fakeTelegramProvider{}),
+		connections.NewService(connections.NewCatalog(nil), store),
+		plugins.New(files),
+		visualize.NewService(store, store, events, canvas.NewService(files)),
+		atlas.New(files, events),
+	)
+}
+
 func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 	store, err := sqlitestore.New(t.TempDir())
 	if err != nil {
@@ -106,39 +133,17 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
+	service := newTestService(t, store)
+	if err := os.MkdirAll(filepath.Join(service.Memory.Root(), "people"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = memory.Close() })
-	if err := os.MkdirAll(filepath.Join(memory.Root(), "people"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(service.Memory.Root(), "people", "alice.md"), []byte("# Alice\n\nAlice works on Jaz tools.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(memory.Root(), "people", "alice.md"), []byte("# Alice\n\nAlice works on Jaz tools.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := memory.Reindex(context.Background(), jazmem.ReindexOptions{}); err != nil {
+	if _, err := service.Memory.Reindex(context.Background(), jazmem.ReindexOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	boardService := newTestBoards(store)
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: boardService, Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, fakeWhatsAppProvider{}, fakeWhatsAppProvider{}),
-		connections.NewTelegramMCPTools(store, fakeTelegramProvider{}, fakeTelegramProvider{}),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
 	executor := &fakeExecutor{started: make(chan loops.Run, 1)}
 	service.SetLoops(loops.NewService(store, executor, nil))
 	service.SetThreads(threads.NewService(sqlitestore.NewSearchQueries(store), store))
@@ -165,6 +170,7 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 		"create_thread", "send_message_to_thread", "wait_threads", "stop_thread", "list_agent_options",
 		"create_goal", "get_goal", "update_goal",
 		"widget_guide", "show_widget", "show_map",
+		"read_atlas", "edit_atlas", "atlas_presence",
 	} {
 		if !names[name] {
 			t.Fatalf("missing tool %s in %#v", name, names)
@@ -334,30 +340,7 @@ func TestPublishWidgetToolOnlyAdvertisedForWidgetSurfaceSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	boardService := newTestBoards(store)
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: boardService, Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetAgents(fakeACPService{spawned: make(chan acp.SpawnRequest, 1)})
 
@@ -440,28 +423,7 @@ func TestCanvasThreadsGetThreadToolsWithoutInlineArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetAgents(fakeACPService{spawned: make(chan acp.SpawnRequest, 1)})
 	canvas, err := store.CreateSession(storage.CreateSession{
@@ -491,29 +453,7 @@ func TestSourceWorkerSurfaceIsRestrictedToMemoryTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	// Configure the full kit so the absence of these tools proves a real
 	// restriction, not just unconfigured services.
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
@@ -561,28 +501,7 @@ func TestBotOnlyToolsStayOnTheBotSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetBots(bots.NewMCPTools(nil))
 	for surface, botOnly := range map[toolSurface]bool{threadSurface: false, botSurface: true} {
@@ -648,29 +567,7 @@ func TestWidgetSurfaceGetsAgentToolsAfterServerCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
 	widget, closeWidget := connectClient(t, service.server(widgetSurface))
@@ -690,30 +587,7 @@ func TestSearchWorkerSurfaceOnlyAdvertisesRawMemoryTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	boardService := newTestBoards(store)
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: boardService, Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
 	searchSession, err := store.CreateSession(storage.CreateSession{
@@ -756,29 +630,7 @@ func TestMemoryToolsFollowEnabledSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jazmem"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
 	session, closeSession := connectClient(t, service.Server())
@@ -827,29 +679,7 @@ func TestBrowserToolsUseDirectThreadSurface(t *testing.T) {
 	if _, err := jazsettings.SaveBrowserSettings(store, jazsettings.BrowserSettings{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	memory, err := jazmem.Open(jazmem.Config{Root: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "memory.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = memory.Close() })
-
-	events := sessionevents.New()
-	service := New(
-		memoryservice.New(memory, store, fakeScheduler{}, "http://127.0.0.1:5299/mcp/jaztools"),
-		serverconfig.URLs{JazToolsMCP: "http://127.0.0.1:5299/mcp/jaztools"},
-		events,
-		store,
-		store,
-		&boards.SessionPublisher{Service: newTestBoards(store), Sessions: store, Loops: store},
-		testCalendarTools(t, store),
-		testGmailTools(t, store),
-		connections.NewWhatsAppMCPTools(store, nil, nil),
-		connections.NewTelegramMCPTools(store, nil, nil),
-		connections.NewService(connections.NewCatalog(nil), store),
-		plugins.New(runtimefiles.New(t.TempDir())),
-		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
-	)
+	service := newTestService(t, store)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetBrowser(store, fakeBrowserBackend{})
 	if _, err := jazsettings.SaveComputerSettings(store, jazsettings.ComputerSettings{Enabled: true}); err != nil {

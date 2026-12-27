@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
 import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import type { AtlasNode } from '@/lib/api/atlas'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
-import { metricPoints } from './tree'
+import { metricPoints, type Detail } from './tree'
 
 type Series = NonNullable<AtlasNode['metric']>
 
@@ -65,39 +65,35 @@ export function AtlasImage({ sessionId, path, title }: { sessionId: string; path
   )
 }
 
-export function AtlasContent({
-  node,
-  sessionId,
-  root,
+export interface Reader {
+  sessionId: string
+  root: string
+  onOpenFile: (file: FileReference) => void
+}
+
+export const AtlasContent = memo(function AtlasContent({
+  detail,
+  reader,
   preview = false,
   visible = true,
   working,
-  onOpenFile,
 }: {
-  node: AtlasNode
-  sessionId: string
-  root: string
+  detail: Detail
+  reader: Reader
   preview?: boolean
   visible?: boolean
   working?: boolean
-  onOpenFile: (file: FileReference) => void
 }) {
-  if (node.html) {
-    return <ArtifactFrame input={{ title: node.title, code: node.html, loadingMessages: [] }} />
-  }
-  if (preview && node.image) return <AtlasImage key={node.image} sessionId={sessionId} path={`${root}/${node.image}`} title={node.title} />
-  const path = node.file || node.image
-  if (path) {
-    return (
-      <FileReaderPanel
-        sessionId={sessionId}
-        fileRef={{ path: `${root}/${path}` }}
-        visible={visible}
-        working={working}
-        preview={preview}
-        onOpenFile={onOpenFile}
-      />
-    )
-  }
-  return node.metric?.length ? <Metric series={node.metric} preview={preview} /> : null
-}
+  if (detail.kind === 'widget') return <ArtifactFrame input={{ title: detail.title, code: detail.html, loadingMessages: [] }} />
+  if (detail.kind === 'metric') return <Metric series={detail.series} preview={preview} />
+  return (
+    <FileReaderPanel
+      sessionId={reader.sessionId}
+      fileRef={{ path: `${reader.root}/${detail.path}` }}
+      visible={visible}
+      working={working}
+      preview={preview}
+      onOpenFile={reader.onOpenFile}
+    />
+  )
+})

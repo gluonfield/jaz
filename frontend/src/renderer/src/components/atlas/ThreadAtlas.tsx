@@ -12,7 +12,7 @@ import type { LivePlan } from '@/lib/taskSurface'
 import { ArtifactThemeRoot } from '@/lib/hooks/useArtifactThemeCSS'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { modalDialogOpen } from '@/lib/dom/modal'
-import { AtlasTile, Cursors } from './AtlasTile'
+import { AtlasCursors, AtlasTile, Cursors } from './AtlasTile'
 import { AtlasMap } from './AtlasMap'
 import { useAtlasCamera } from './useAtlasCamera'
 import { useAtlasMenu, type Annotate } from './useAtlasMenu'
@@ -50,6 +50,8 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
   const [connected, setConnected] = useState<boolean>()
   useEffect(() => watchAtlas(sessionId, selected, receive, setConnected), [sessionId, selected])
   const topic = snapshot?.topic ?? selected
+  const root = snapshot?.root ?? ''
+  const reader = useMemo(() => ({ sessionId, root, onOpenFile }), [sessionId, root, onOpenFile])
   const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), topic), [snapshot?.nodes, topic])
   const { stage, id, jump, next, outgoing, incoming } = useAtlasCamera(tree)
   const { open, menu } = useAtlasMenu(tree, sessionId, topic, onComment)
@@ -95,30 +97,19 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
 
   function scene(focus: string, style?: MotionStyle, preview = false) {
     if (!snapshot) return null
-    const node = tree.nodes.get(focus)
+    const target = tree.targets.get(focus)
     const tiles = tree.children.get(focus) ?? []
     const columns = tiles.length === 4 ? 2 : Math.min(tiles.length, 4)
     const layout = { ...style, '--columns': columns, '--ink-level': ink / 100 }
     return (
       <motion.div key={focus} className="atlas-scene" inert={preview} style={layout}>
-        {node && !tiles.length ? (
+        {target && target.kind !== 'branch' ? (
           <div className="atlas-reader" data-atlas-node={focus}>
-            <AtlasContent node={node} sessionId={sessionId} root={snapshot.root} working={working} visible={!preview} onOpenFile={onOpenFile} />
-            <Cursors id={focus} cursors={snapshot.cursors} />
+            <AtlasContent detail={target} reader={reader} working={working} visible={!preview} />
+            <Cursors id={focus} />
           </div>
         ) : tiles.length ? (
-          tiles.map((tile) => (
-            <AtlasTile
-              key={tile.id}
-              node={tile}
-              sessionId={sessionId}
-              root={snapshot.root}
-              branch={tree.children.get(tile.id)}
-              onOpenFile={onOpenFile}
-              jump={jump}
-              cursors={snapshot.cursors}
-            />
-          ))
+          tiles.map((tile) => <AtlasTile key={tile.id} node={tile} reader={reader} target={tree.targets.get(tile.id)} jump={jump} />)
         ) : (
           <div className="atlas-empty">
             <h2>Keep what matters in view</h2>
@@ -145,8 +136,10 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
         </nav>
       )}
       <div ref={stage} className="atlas-stage" onContextMenu={open}>
-        {scene(id, outgoing)}
-        {next !== undefined && next !== id && scene(next, incoming, true)}
+        <AtlasCursors value={snapshot?.cursors ?? []}>
+          {scene(id, outgoing)}
+          {next !== undefined && next !== id && scene(next, incoming, true)}
+        </AtlasCursors>
       </div>
       {menu}
       {connected === false && (
@@ -205,7 +198,7 @@ function AtlasHeader({
                 role="menuitem"
                 selected={entry === topic}
                 onClick={() => {
-                  select(entry)
+                  if (entry !== topic) select(entry)
                   close()
                 }}
               >
