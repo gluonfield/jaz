@@ -217,7 +217,7 @@ const frontendDir = fileURLToPath(new URL('../../', import.meta.url))
 
 macOnly('sign-mac leaves base entitlements untouched without a profile and activates keychain-access-groups with one', () => {
   const baseHelper = { entitlements: resolve(frontendDir, 'build/entitlements.mac.plist'), hardenedRuntime: true, additionalArguments: [] }
-  const packager = { projectDir: frontendDir, appInfo: { id: 'dev.wins.jaz' } }
+  const packager = { projectDir: frontendDir, appInfo: { id: 'dev.wins.jaz', productFilename: 'Jaz' } }
 
   const withoutProfile = prepareMacSigning(
     { app: '/fixture/Jaz.app', optionsForFile: () => baseHelper },

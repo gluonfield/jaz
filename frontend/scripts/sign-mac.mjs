@@ -40,6 +40,7 @@ function readProfileKeychainEntitlements(profilePath, appId, execute) {
 }
 
 export function prepareMacSigning(options, packager, execute = execFileSync, env = process.env) {
+  const executable = resolve(options.app, 'Contents/MacOS', packager.appInfo.productFilename)
   const envProfile = env.JAZ_MAC_PROVISIONING_PROFILE?.trim()
   const provisioningProfile = options.provisioningProfile || (envProfile && existsSync(resolve(envProfile)) ? resolve(envProfile) : undefined)
   let mergedEntitlements
@@ -63,6 +64,8 @@ export function prepareMacSigning(options, packager, execute = execFileSync, env
   }
   return {
     ...options,
+    // Signing the bundle signs its executable last, after the helpers beside it.
+    ignore: (file) => file === executable || options.ignore(file),
     ...(provisioningProfile ? { provisioningProfile } : {}),
     optionsForFile: (file) => {
       const fileOptions = options.optionsForFile(file)
