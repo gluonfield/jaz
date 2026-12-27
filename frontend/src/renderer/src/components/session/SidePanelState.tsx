@@ -79,8 +79,8 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     return { tabs, activeId: tabs[0]?.id ?? null }
   })
   // A web page can close its own tab even while this thread is off screen.
-  const closedTab = useSyncExternalStore(browsers.subscribe, () =>
-    state.tabs.find((tab) => tab.kind === 'preview' && !browsers.hasTab(sessionId, tab.id)))
+  const findClosedTab = () => state.tabs.find((tab) => tab.kind === 'preview' && !browsers.hasTab(sessionId, tab.id))
+  const closedTab = useSyncExternalStore(browsers.subscribe, findClosedTab, findClosedTab)
   useLayoutEffect(() => {
     if (closedTab) dispatch({ type: 'close', id: closedTab.id })
   }, [closedTab])
