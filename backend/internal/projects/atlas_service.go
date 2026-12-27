@@ -13,6 +13,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 type AtlasView struct {
@@ -22,77 +23,76 @@ type AtlasView struct {
 	Cursors []AtlasCursor `json:"cursors,omitempty"`
 }
 
-type AtlasScope struct {
-	ProjectID string
-	threadID  string
-	cwd       string
-}
-
-func (scope AtlasScope) key() string {
-	if scope.threadID != "" {
-		return "thread:" + scope.threadID
-	}
-	return scope.ProjectID
-}
-
-func (s *Service) ThreadAtlas(ref string) (AtlasScope, error) {
-	session, err := s.store.LoadSession(ref)
-	if errors.Is(err, storage.ErrSessionNotFound) {
-		return AtlasScope{}, fs.ErrNotExist
-	}
-	if err != nil {
-		return AtlasScope{}, err
-	}
-	return s.atlasScope(session, "")
-}
-
-func (s *Service) atlasScope(session storage.Session, selector string) (AtlasScope, error) {
-	if cloudSession(session) {
-		return AtlasScope{}, fs.ErrNotExist
-	}
-	id, err := s.ResolveProject(session, selector)
-	if err != nil || id != "" {
-		return AtlasScope{ProjectID: id}, err
-	}
-	if !filepath.IsLocal(session.ID) || filepath.Base(session.ID) != session.ID || session.ID == "." {
-		return AtlasScope{}, fs.ErrNotExist
-	}
-	scope := AtlasScope{threadID: session.ID}
-	if session.RuntimeRef != nil {
-		scope.cwd = session.RuntimeRef.Cwd
-	}
-	return scope, nil
-}
-
-type atlasStore struct {
+type Atlas struct {
 	mu      sync.Mutex
+	key     string
 	dir     string
 	root    string
+	events  *sessionevents.Bus
 	cursors map[string]*activeCursor
 	atlasIndex
 }
 
-func (s *Service) atlas(scope AtlasScope) (*atlasStore, error) {
-	if scope.threadID == "" && !ValidID(scope.ProjectID) {
-		return nil, ErrNotFound
-	}
-	key := scope.key()
+func (s *Service) ProjectAtlas(id string) (*Atlas, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if a := s.atlases[key]; a != nil {
-		return a, nil
+	dir, err := s.Dir(id)
+	if err != nil {
+		return nil, err
 	}
-	dir := filepath.Join(s.chats, scope.threadID)
-	root := dir
-	if scope.threadID == "" {
+	return s.openAtlas(id, dir, filepath.Join(dir, FilesSubdir))
+}
+
+func (s *Service) ThreadAtlas(ref string) (*Atlas, error) {
+	session, err := s.store.LoadSession(ref)
+	if errors.Is(err, storage.ErrSessionNotFound) {
+		return nil, fs.ErrNotExist
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.sessionAtlas(session, "")
+}
+
+func (s *Service) sessionAtlas(session storage.Session, selector string) (*Atlas, error) {
+	if cloudSession(session) {
+		return nil, fs.ErrNotExist
+	}
+	// Atlas saves its project at creation. Later changes to a parent's or
+	// coordinator's project must not redirect a standalone board.
+	id := session.SpaceID
+	if selector != "" || session.RuntimeRef == nil || session.RuntimeRef.ArtifactSurface != string(visualize.SurfaceAtlas) {
 		var err error
-		dir, err = s.Dir(scope.ProjectID)
+		id, err = s.ResolveProject(session, selector)
 		if err != nil {
 			return nil, err
 		}
-		root = filepath.Join(dir, FilesSubdir)
 	}
-	a := &atlasStore{dir: filepath.Join(dir, "atlas"), root: root, cursors: map[string]*activeCursor{}}
+	if id != "" {
+		return s.ProjectAtlas(id)
+	}
+	if !filepath.IsLocal(session.ID) || filepath.Base(session.ID) != session.ID || session.ID == "." {
+		return nil, fs.ErrNotExist
+	}
+	dir := filepath.Join(s.chats, session.ID)
+	root := dir
+	if session.RuntimeRef != nil {
+		root = cmp.Or(session.RuntimeRef.Cwd, dir)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.openAtlas("thread:"+session.ID, dir, root)
+}
+
+// The caller holds s.mu, including while checking that a project still exists.
+func (s *Service) openAtlas(key, dir, root string) (*Atlas, error) {
+	if a := s.atlases[key]; a != nil {
+		return a, nil
+	}
+	a := &Atlas{
+		key: key, dir: filepath.Join(dir, "atlas"), root: filepath.ToSlash(root),
+		events: s.events, cursors: map[string]*activeCursor{},
+	}
 	if err := os.MkdirAll(filepath.Join(a.dir, "nodes"), 0o700); err != nil {
 		return nil, err
 	}
@@ -100,11 +100,7 @@ func (s *Service) atlas(scope AtlasScope) (*atlasStore, error) {
 	return a, nil
 }
 
-func (s *Service) Atlas(scope AtlasScope, after int64) (AtlasView, error) {
-	a, err := s.atlas(scope)
-	if err != nil {
-		return AtlasView{}, err
-	}
+func (a *Atlas) View(after int64) (AtlasView, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.sync(nil); err != nil {
@@ -115,7 +111,7 @@ func (s *Service) Atlas(scope AtlasScope, after int64) (AtlasView, error) {
 		after = 0
 	}
 	if after == 0 {
-		view.Root = filepath.ToSlash(cmp.Or(scope.cwd, a.root))
+		view.Root = a.root
 	}
 	if after < view.Seq {
 		for _, n := range a.nodes {
@@ -135,11 +131,7 @@ func (s *Service) Atlas(scope AtlasScope, after int64) (AtlasView, error) {
 	return view, nil
 }
 
-func (s *Service) UpdateAtlas(scope AtlasScope, edit AtlasEdit) (int64, error) {
-	a, err := s.atlas(scope)
-	if err != nil {
-		return 0, err
-	}
+func (a *Atlas) Update(edit AtlasEdit) (int64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	before := a.offset
@@ -147,15 +139,15 @@ func (s *Service) UpdateAtlas(scope AtlasScope, edit AtlasEdit) (int64, error) {
 		return 0, err
 	}
 	if a.offset != before {
-		s.atlasChanged(scope)
+		a.changed()
 	}
 	return a.ops[edit.Op].seq, nil
 }
 
-func (s *Service) WatchAtlas(ctx context.Context, scope AtlasScope) <-chan sessionevents.Event {
-	return s.events.Watch(ctx, scope.key(), "atlas", sessionevents.TypeProject)
+func (a *Atlas) Watch(ctx context.Context) <-chan sessionevents.Event {
+	return a.events.Watch(ctx, a.key, "atlas", sessionevents.TypeProject)
 }
 
-func (s *Service) atlasChanged(scope AtlasScope) {
-	s.events.Publish(sessionevents.Event{SessionID: scope.key(), Type: "atlas"})
+func (a *Atlas) changed() {
+	a.events.Publish(sessionevents.Event{SessionID: a.key, Type: "atlas"})
 }

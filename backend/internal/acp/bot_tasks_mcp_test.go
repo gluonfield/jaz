@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +58,8 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 	service := projects.New(runtimefiles.New(root), store, jaz.events)
 	jaz.manager.Projects = service
 	bot := jaz.newBot("Planner")
+	jaz.write(bot.ID, "Map the quotes.")
+	jaz.idle(bot.ID)
 	call := botToolCaller(t, jaz, bot.ID)
 	project, err := service.Create(t.Context(), projects.Project{Name: "Quotes"})
 	if err != nil {
@@ -67,7 +70,7 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	start := func(projectName, directory, wantProject, wantDir string) {
+	start := func(projectName, directory, wantProject, wantDir string) string {
 		t.Helper()
 		args := map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas"}
 		if directory != "" {
@@ -79,17 +82,29 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 		var thread acp.ThreadSnapshot
 		decodeMCPTaskResult(t, call("create_thread", args, false), &thread)
 		jaz.idle(thread.ThreadID)
+		jaz.idle(bot.ID)
 		saved, err := store.LoadSession(thread.ThreadID)
-		if err != nil || saved.SpaceID != wantProject || saved.RuntimeRef == nil || saved.RuntimeRef.ArtifactSurface != "atlas" || saved.RuntimeRef.Cwd != wantDir {
+		if err != nil || saved.SpaceID != wantProject || saved.RuntimeRef == nil || saved.RuntimeRef.SessionID == "" || saved.RuntimeRef.ArtifactSurface != "atlas" || saved.RuntimeRef.Cwd != wantDir {
 			t.Fatalf("bot Atlas worker: %+v, %v", saved, err)
 		}
+		return thread.ThreadID
 	}
-	start("", dir, "", dir)
+	standalone := start("", dir, "", dir)
 	start(project.Name, "", project.ID, files)
 	if _, err := service.Update(jaz.ctx, project.ID, projects.Patch{CoordinatorBotID: &bot.ID}); err != nil {
 		t.Fatal(err)
 	}
-	start("", dir, project.ID, dir)
+	inherited := start("", dir, project.ID, dir)
+	for thread, root := range map[string]string{standalone: dir, inherited: files} {
+		atlas, err := service.ThreadAtlas(thread)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view, err := atlas.View(0)
+		if err != nil || view.Root != filepath.ToSlash(root) {
+			t.Fatalf("Atlas after assigning coordinator: got %q, %v, want %q", view.Root, err, root)
+		}
+	}
 	call("create_thread", map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas", "project": "missing", "directory": dir}, true)
 }
 

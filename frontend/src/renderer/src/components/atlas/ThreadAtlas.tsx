@@ -8,7 +8,7 @@ import { PaletteScope } from '@/components/search/useCommandPaletteItems'
 import { MenuButton } from '@/components/ui/ActionMenu'
 import { MenuRow } from '@/components/ui/Popover'
 import { watchAtlas, type AtlasSnapshot } from '@/lib/api/atlas'
-import { projectsQuery } from '@/lib/api/projects'
+import { projectsQuery, type Project } from '@/lib/api/projects'
 import type { Session } from '@/lib/api/types'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { modalDialogOpen } from '@/lib/dom/modal'
@@ -52,7 +52,7 @@ export function ThreadAtlas(props: Props) {
   )
 }
 
-type AtlasChoice = { id: string; name: string }
+type AtlasChoice = Pick<Project, 'id' | 'name'>
 
 interface ProjectChoice {
   all: AtlasChoice[]
@@ -102,7 +102,8 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   }, [tree, jump, register])
   const title = tree.nodes.get(id)?.title
   useEffect(() => {
-    const state = id || (session.space_id ?? '') !== project.id ? JSON.stringify({ project: project.id || undefined, node: id || undefined, title }) : ''
+    const switched = project.id !== (session.space_id ?? '')
+    const state = id || switched ? JSON.stringify({ project: project.id || undefined, node: id || undefined, title }) : ''
     onReport('atlas', 'Atlas', state)
     return () => onReport('atlas', 'Atlas', '')
   }, [id, title, project.id, session.space_id, onReport])

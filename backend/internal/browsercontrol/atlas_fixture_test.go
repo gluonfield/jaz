@@ -37,10 +37,18 @@ func mountAtlasFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Stor
 	if _, err := service.PutFile(project.ID, "reader.md", strings.NewReader("# Reading documents\n\nOpen a project file directly from Atlas.")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.UpdateAtlas(projects.AtlasScope{ProjectID: project.ID}, projects.AtlasEdit{Op: "init", Nodes: []projects.AtlasNode{
+	chart := `<svg xmlns="http://www.w3.org/2000/svg" width="91" height="60"><path d="M5 50L40 30L60 34L86 8" stroke="teal" fill="none"/></svg>`
+	if _, err := service.PutFile(project.ID, "chart.svg", strings.NewReader(chart)); err != nil {
+		t.Fatal(err)
+	}
+	atlas, err := service.ProjectAtlas(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = atlas.Update(projects.AtlasEdit{Op: "init", Nodes: []projects.AtlasNode{
 		{ID: "desktop", Title: "Desktop/Web", Description: "Threads and the reader", Icon: "desktop", Label: "2 sections"},
 		{ID: "cloud", Order: 1, Title: "Cloud", Description: "Workspaces and tasks", Icon: "cloud", Label: "4 regions"},
-		{ID: "harness", Order: 2, Title: "Harness", Description: "Tools and agent turns", Icon: "harness", Label: "12 ms", Metric: []projects.Reading{{Date: "2026-01-01", Value: 8}, {Date: "2026-01-02", Value: 20}, {Date: "2026-01-03", Value: 12}}},
+		{ID: "harness", Order: 2, Title: "Harness", Description: "Tools and agent turns", Image: "chart.svg", Label: "12 ms", Metric: []projects.Reading{{Date: "2026-01-01", Value: 8}, {Date: "2026-01-02", Value: 20}, {Date: "2026-01-03", Value: 12}}},
 		{ID: "phone", Order: 3, Title: "Mobile", Description: "Reading on a phone", Icon: "mobile"},
 		{ID: "plugins", Order: 4, Title: "Plugins", Description: "Tools and skills", Icon: "plugins"},
 		{ID: "releases", Order: 5, Title: "Releases", Description: "Shipping desktop builds", Icon: "releases"},
@@ -63,6 +71,7 @@ func mountAtlasFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Stor
 	mux.HandleFunc("GET /v1/spaces/{id}/atlas/events", handler.AtlasEvents)
 	mux.HandleFunc("GET /v1/threads/{thread}/atlas/events", handler.AtlasEvents)
 	manager := acp.NewManager(store, acp.Config{Root: layout.Root, Workspace: layout.DefaultWorkspace, Agents: map[string]acp.AgentConfig{"fixture": {}}}, nil)
+	manager.Projects = service
 	t.Cleanup(manager.Close)
 	mux.Handle("POST /v1/threads", (&serverapi.Server{Store: store, ACP: manager, Projects: service}).Handler())
 	mux.Handle("/v1/threads/", shell)

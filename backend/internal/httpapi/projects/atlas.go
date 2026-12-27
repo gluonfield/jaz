@@ -15,7 +15,6 @@ import (
 )
 
 func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
-	scope := projects.AtlasScope{ProjectID: r.PathValue("id")}
 	after := int64(0)
 	if raw := r.URL.Query().Get("after_seq"); raw != "" {
 		var err error
@@ -25,17 +24,20 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var atlas *projects.Atlas
+	var err error
 	if thread := r.PathValue("thread"); thread != "" {
-		var err error
-		scope, err = h.projects.ThreadAtlas(thread)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
+		atlas, err = h.projects.ThreadAtlas(thread)
+	} else {
+		atlas, err = h.projects.ProjectAtlas(r.PathValue("id"))
+	}
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	ctx := r.Context()
-	changes := h.projects.WatchAtlas(ctx, scope)
-	view, err := h.projects.Atlas(scope, after)
+	changes := atlas.Watch(ctx)
+	view, err := atlas.View(after)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -69,7 +71,7 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 		case <-keepalive.C:
 			// The keepalive also picks up journal entries from other processes.
 		}
-		current, err := h.projects.Atlas(scope, view.Seq)
+		current, err := atlas.View(view.Seq)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				fmt.Fprint(w, "event: closed\ndata: {}\n\n")

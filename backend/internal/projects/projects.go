@@ -87,7 +87,7 @@ type Store interface {
 }
 
 type Service struct {
-	atlases map[string]*atlasStore
+	atlases map[string]*Atlas
 	root    string
 	chats   string
 	store   Store
@@ -99,7 +99,7 @@ type Service struct {
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
-	return &Service{atlases: make(map[string]*atlasStore), root: layout.Projects, chats: layout.Chats, store: store, events: events}
+	return &Service{atlases: make(map[string]*Atlas), root: layout.Projects, chats: layout.Chats, store: store, events: events}
 }
 
 func ValidID(id string) bool {

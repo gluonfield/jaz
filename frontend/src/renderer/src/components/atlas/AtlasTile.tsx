@@ -27,6 +27,15 @@ export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string })
     ))
 }
 
+function AtlasImage({ sessionId, path, fallback }: { sessionId: string; path: string; fallback: string }) {
+  const { url, renewExpired } = useSessionFileRawUrl(sessionId, { path })
+  const [failed, setFailed] = useState(false)
+  function onError() {
+    if (!renewExpired()) setFailed(true)
+  }
+  return <img draggable={false} src={failed || !url ? fallback : url} alt="" onError={onError} />
+}
+
 export const AtlasTile = memo(function AtlasTile({
   node,
   sessionId,
@@ -43,9 +52,7 @@ export const AtlasTile = memo(function AtlasTile({
   cursors: AtlasCursor[]
 }) {
   const [peek, setPeek] = useState(false)
-  const [failed, setFailed] = useState('')
-  const { url, renewExpired } = useSessionFileRawUrl(sessionId, node.image ? { path: `${root}/${node.image}` } : undefined)
-  const src = url && failed !== node.image ? url : illustration(node.icon ?? (node.file ? 'pages' : 'folder'))
+  const icon = illustration(node.icon ?? (node.file ? 'pages' : 'folder'))
   return (
     <div
       className="atlas-tile"
@@ -56,7 +63,11 @@ export const AtlasTile = memo(function AtlasTile({
       onPointerLeave={() => setPeek(false)}
     >
       <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title}>
-        <img draggable={false} src={src} alt="" onError={() => { if (!renewExpired()) setFailed(node.image ?? '') }} />
+        {node.image ? (
+          <AtlasImage key={node.image} sessionId={sessionId} path={`${root}/${node.image}`} fallback={icon} />
+        ) : (
+          <img draggable={false} src={icon} alt="" />
+        )}
         <span className="atlas-title">{node.title}</span>
         {node.description && <span className="atlas-desc">{node.description}</span>}
         {(node.label || node.metric) && (

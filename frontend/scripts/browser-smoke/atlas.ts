@@ -113,7 +113,13 @@ export async function exerciseStandaloneAtlas(
   picker.click()
   const row = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((item) => item.textContent === name)
   await until(() => Boolean(row('Jaz')))
+  row('Jaz')!.click()
+  const selected = () => element.querySelector<HTMLButtonElement>('[aria-label="Project: Jaz"]')
+  await until(() => Boolean(selected()))
+  selected()!.click()
+  await until(() => Boolean(row('No project')))
   row('No project')!.click()
+  await until(() => Boolean(element.querySelector('[aria-label="Project: No project"]')))
   const composer = element.querySelector<HTMLTextAreaElement>('.composer-input')!
   composer.focus()
   document.execCommand('insertText', false, 'Map my notes')
@@ -136,7 +142,7 @@ export async function exerciseStandaloneAtlas(
     item()!.click()
   }
   await choose('Jaz')
-  await until(() => !tile() && Boolean(element.querySelector('[data-atlas-node="desktop"]')))
+  await until(() => !tile() && element.querySelector<HTMLImageElement>('[data-atlas-node="harness"] img')?.naturalWidth === 91)
   await choose('No project')
   await until(() => Boolean(tile()) && !element.querySelector('[data-atlas-node="desktop"]'))
   console.log('ATLAS_NO_PROJECT_PASSED')

@@ -18,14 +18,19 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := projects.AtlasScope{ProjectID: project.ID}
-	reopen := func() *projects.Service {
-		return projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New())
+	reopen := func() *projects.Atlas {
+		t.Helper()
+		atlas, err := projects.New(runtimefiles.New(store.RootDir()), store, sessionevents.New()).ProjectAtlas(project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return atlas
 	}
+	atlas := reopen()
 	initial := projects.AtlasEdit{Op: "start", Nodes: []projects.AtlasNode{
 		{ID: "a", Title: "Alpha"}, {ID: "b", Parent: "a", Title: "Beta"},
 	}}
-	if seq, err := service.UpdateAtlas(scope, initial); err != nil || seq != 1 {
+	if seq, err := atlas.Update(initial); err != nil || seq != 1 {
 		t.Fatalf("initial commit: %d %v", seq, err)
 	}
 	for _, change := range []projects.AtlasEdit{
@@ -37,16 +42,16 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 		{Op: "dates", Nodes: []projects.AtlasNode{{ID: "z", Title: "Series", Metric: []projects.Reading{{Value: 1}, {Value: 2}}}}},
 		{Op: "stale", Nodes: []projects.AtlasNode{{ID: "c", Title: "New"}, {ID: "a", Rev: 0, Title: "Old"}}},
 	} {
-		if _, err := service.UpdateAtlas(scope, change); err == nil {
+		if _, err := atlas.Update(change); err == nil {
 			t.Fatalf("accepted %s", change.Op)
 		}
 	}
 
 	results := make(chan error, 2)
-	for i, writer := range []*projects.Service{service, reopen()} {
+	for i, writer := range []*projects.Atlas{atlas, reopen()} {
 		go func() {
 			title := []string{"First", "Second"}[i]
-			_, err := writer.UpdateAtlas(scope, projects.AtlasEdit{Op: title, Nodes: []projects.AtlasNode{{ID: "b", Rev: 1, Title: title}}})
+			_, err := writer.Update(projects.AtlasEdit{Op: title, Nodes: []projects.AtlasNode{{ID: "b", Rev: 1, Title: title}}})
 			results <- err
 		}()
 	}
@@ -78,8 +83,8 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	log.Close()
-	service = reopen()
-	view, err := service.Atlas(scope, 0)
+	atlas = reopen()
+	view, err := atlas.View(0)
 	if err != nil || view.Seq != 2 || len(view.Nodes) != 2 || view.Nodes[1].Rev != 2 {
 		t.Fatalf("recovery: %+v %v", view, err)
 	}
@@ -88,13 +93,13 @@ func TestAtlasCommitsOnceAndRecoversInterruptedProjection(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &node) != nil || node.Title != view.Nodes[1].Title {
 		t.Fatalf("unrepaired projection: %s %v", data, err)
 	}
-	if seq, err := service.UpdateAtlas(scope, initial); err != nil || seq != 1 {
+	if seq, err := atlas.Update(initial); err != nil || seq != 1 {
 		t.Fatalf("retry: %d %v", seq, err)
 	}
-	if _, err := service.UpdateAtlas(scope, projects.AtlasEdit{Op: "remove", Nodes: []projects.AtlasNode{{ID: "a", Rev: 1, Delete: true}}}); err != nil {
+	if _, err := atlas.Update(projects.AtlasEdit{Op: "remove", Nodes: []projects.AtlasNode{{ID: "a", Rev: 1, Delete: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	delta, err := reopen().Atlas(scope, 2)
+	delta, err := reopen().View(2)
 	if err != nil || delta.Seq != 3 || len(delta.Nodes) != 1 || !delta.Nodes[0].Delete {
 		t.Fatalf("delete delta: %+v %v", delta, err)
 	}
@@ -106,7 +111,10 @@ func TestAtlasRetryRepairsCommittedNodesAndWakesReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := projects.AtlasScope{ProjectID: project.ID}
+	atlas, err := service.ProjectAtlas(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir, err := service.Dir(project.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -115,11 +123,11 @@ func TestAtlasRetryRepairsCommittedNodesAndWakesReaders(t *testing.T) {
 	if err := os.MkdirAll(blocked, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	changes := service.WatchAtlas(t.Context(), scope)
+	changes := atlas.Watch(t.Context())
 	edit := projects.AtlasEdit{Op: "start", Nodes: []projects.AtlasNode{
 		{ID: "a", Title: "Alpha"}, {ID: "b", Parent: "a", Title: "Beta"},
 	}}
-	if _, err := service.UpdateAtlas(scope, edit); err == nil {
+	if _, err := atlas.Update(edit); err == nil {
 		t.Fatal("reported success with an incomplete projection")
 	}
 	select {
@@ -130,7 +138,7 @@ func TestAtlasRetryRepairsCommittedNodesAndWakesReaders(t *testing.T) {
 	if err := os.Remove(blocked); err != nil {
 		t.Fatal(err)
 	}
-	if seq, err := service.UpdateAtlas(scope, edit); err != nil || seq != 1 {
+	if seq, err := atlas.Update(edit); err != nil || seq != 1 {
 		t.Fatalf("retry = %d, %v", seq, err)
 	}
 	select {
@@ -138,7 +146,7 @@ func TestAtlasRetryRepairsCommittedNodesAndWakesReaders(t *testing.T) {
 	default:
 		t.Fatal("retry did not publish the committed batch")
 	}
-	view, err := service.Atlas(scope, 10)
+	view, err := atlas.View(10)
 	if err != nil || view.Root == "" || len(view.Nodes) != 2 || view.Seq != 1 {
 		t.Fatalf("resynchronising a stale reader: %+v, %v", view, err)
 	}

@@ -43,7 +43,9 @@ export async function exerciseSessionConfig(): Promise<void> {
     if (url.includes('/v1/settings/agents')) {
       return Response.json({ agents: ['fixture'], acp: { fixture: { enabled: true } }, acp_auth: { fixture: { ready: true } }, providers: [] })
     }
-    if (url.endsWith('/turns') && init?.method === 'POST') return Response.json({ queued: true })
+    if (url.startsWith(backend + '/v1/threads/') && url.endsWith('/turns') && init?.method === 'POST') {
+      return Response.json({ queued: true })
+    }
     if (url.includes('/v1/sessions/config-smoke/agent/config')) {
       const body = JSON.parse(String(init?.body))
       if (body.id !== fast.id || body.value !== 'on') {
@@ -333,7 +335,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     await exerciseAtlas(element, backend, until, chatToggle)
     await window.smoke.resize(1440, 900)
     await router.navigate({ to: '/new' })
-    await exerciseStandaloneAtlas(element, backend, until, () => router.state.location.pathname.split('/').at(-1)!)
+    await exerciseStandaloneAtlas(element, backend, until, () => router.state.location.pathname.slice('/sessions/'.length))
   } finally {
     save.resolve()
     refresh.resolve()
