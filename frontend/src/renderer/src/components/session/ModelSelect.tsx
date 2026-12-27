@@ -24,8 +24,6 @@ const row = {
   rest: { x: 0, opacity: 1, transition: SWAP },
 }
 
-// One agent's models in a bounded scrolling area that hugs shorter lists.
-// A new `id` slides the old list out and the new one in along `direction`.
 function ModelList({
   id,
   direction,
@@ -44,7 +42,7 @@ function ModelList({
   onPick: (model: ModelPickerOption) => void
 }) {
   return (
-    <div className="relative max-h-42 overflow-hidden">
+    <div className="relative h-35 overflow-hidden">
       <AnimatePresence mode="popLayout" custom={direction}>
         <motion.div
           key={id}
@@ -55,7 +53,7 @@ function ModelList({
           initial="enter"
           animate="rest"
           exit="exit"
-          className="max-h-42 w-full overflow-y-auto"
+          className="h-full w-full overflow-x-hidden overflow-y-auto"
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
               return
@@ -144,7 +142,7 @@ export function ModelSelect({
   const fast = fastMode?.checked === true
   const agentDirection = useDirection(agent ? agent.options.indexOf(agent.value) : 0)
   const effortDirection = useDirection(effortOptions.findIndex((option) => option.value === effortValue))
-  useWidthTransition(triggerRef, `${agent?.value}/${label}/${effortLabel}/${fast}`)
+  useWidthTransition(triggerRef, open ? null : `${agent?.value}/${label}/${effortLabel}/${fast}`)
   const swipeAgent = useAgentSwipe(disabled ? undefined : tabs)
   const adjustable = effortOptions.length > 1
   const listed = Boolean(tabs || suggestions.length || loading)
@@ -209,45 +207,47 @@ export function ModelSelect({
               })}
             />
           ) : null}
-          {modelError && !loading ? (
-            <p role="status" className="mt-1.5 border-t border-border px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">
-              {modelError}
-            </p>
-          ) : selected || adjustable || fastMode ? (
-            <div className={`px-1 pt-1 ${listed ? 'mt-1.5 border-t border-border' : ''}`}>
-              <div className="flex h-6 items-center px-1.5 text-[12px] font-medium">
-                <Roll value={effortLabel || 'No effort levels'} direction={effortDirection} className={effortClass || (effortLabel ? 'text-ink' : 'font-normal text-ink-3')} />
-                {fastMode ? (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-label="Fast Mode"
-                    aria-checked={fast}
-                    disabled={fastMode.disabled}
-                    onClick={() => fastMode.onChange(!fast)}
-                    className={`ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-full pr-1 pl-2 transition-colors enabled:hover:bg-surface-2 enabled:hover:text-ink focus-visible:bg-surface-2 disabled:opacity-50 ${fast ? 'text-ink' : 'text-ink-3'}`}
-                  >
-                    <Zap size={12} />
-                    Fast
-                    <SwitchTrack checked={fast} compact />
-                  </button>
-                ) : null}
-              </div>
-              {adjustable ? (
-                <ReasoningEffortSlider
-                  compact
-                  options={effortOptions}
-                  value={effortValue}
-                  disabled={disabled}
-                  onChange={(effort) => onChange({ model: value, effort })}
-                />
-              ) : (
-                <div className="flex h-9 items-center">
-                  <div className="h-6 w-full rounded-[10px] bg-ink/5" />
+          <div className={`${listed ? 'mt-1.5 border-t border-border' : ''} ${tabs ? 'box-content h-16 overflow-y-auto' : 'empty:hidden'}`}>
+            {modelError && !loading ? (
+              <p role="status" className="px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">
+                {modelError}
+              </p>
+            ) : selected || adjustable || fastMode ? (
+              <div className="px-1 pt-1">
+                <div className="flex h-6 items-center px-1.5 text-[12px] font-medium">
+                  <Roll value={effortLabel || 'No effort levels'} direction={effortDirection} className={effortClass || (effortLabel ? 'text-ink' : 'font-normal text-ink-3')} />
+                  {fastMode ? (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Fast Mode"
+                      aria-checked={fast}
+                      disabled={fastMode.disabled}
+                      onClick={() => fastMode.onChange(!fast)}
+                      className={`ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-full pr-1 pl-2 transition-colors enabled:hover:bg-surface-2 enabled:hover:text-ink focus-visible:bg-surface-2 disabled:opacity-50 ${fast ? 'text-ink' : 'text-ink-3'}`}
+                    >
+                      <Zap size={12} />
+                      Fast
+                      <SwitchTrack checked={fast} compact />
+                    </button>
+                  ) : null}
                 </div>
-              )}
-            </div>
-          ) : null}
+                {adjustable ? (
+                  <ReasoningEffortSlider
+                    compact
+                    options={effortOptions}
+                    value={effortValue}
+                    disabled={disabled}
+                    onChange={(effort) => onChange({ model: value, effort })}
+                  />
+                ) : (
+                  <div className="flex h-9 items-center">
+                    <div className="h-6 w-full rounded-[10px] bg-ink/5" />
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
       </Popover>
     </MotionConfig>

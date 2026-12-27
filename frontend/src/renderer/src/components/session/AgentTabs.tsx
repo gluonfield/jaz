@@ -50,7 +50,7 @@ export function AgentTabs({ value, options, items, onChange, disabled }: AgentCh
     <div
       role="tablist"
       aria-label="Agent"
-      className="relative mb-1.5 flex gap-0.5 overflow-x-auto border-b border-border pb-1.5"
+      className="relative mb-1.5 flex gap-0.5 overflow-x-auto border-b border-border pb-1.5 [scrollbar-width:none]"
       onKeyDown={(event) => {
         if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
           return

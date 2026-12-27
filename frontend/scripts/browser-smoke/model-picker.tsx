@@ -59,11 +59,14 @@ export async function exerciseModelPicker(): Promise<void> {
       if (init?.method === 'PUT') currentSettings = { ...currentSettings, ...JSON.parse(String(init.body)) }
       return Response.json(currentSettings)
     }
-    if (url.includes('/v1/acp/agents/claude/models')) return Response.json({ models: claude })
+    if (url.includes('/v1/acp/agents/claude/models')) {
+      await frame()
+      return Response.json({ models: claude })
+    }
     if (url.includes('/v1/acp/agents/antigravity/models')) return nativeDiscoveryFails ? Response.json({ error: 'Discovery failed' }, { status: 500 }) : Response.json({ models: nativeCatalogue })
-    if (url.includes('/v1/model-providers/')) {
+    if (url.includes('/v1/acp/agents/codex/models') || url.includes('/v1/model-providers/')) {
       await holdProvider
-      return Response.json({ models: url.includes('/openai/') ? codex : [model('qwen/qwen3', 'Qwen 3', ['low', 'high'])] })
+      return Response.json({ models: url.includes('/openrouter/') ? [model('qwen/qwen3', 'Qwen 3', ['low', 'high'])] : codex })
     }
     return originalFetch(input, init)
   }
@@ -105,7 +108,7 @@ export async function exerciseModelPicker(): Promise<void> {
   }
   function Composer() {
     controls = useNewThreadControls()
-    return <div className="flex flex-wrap gap-2 rounded-card bg-surface p-3"><AgentModelControls controls={controls} /></div>
+    return <div className="mx-auto flex max-w-[640px] justify-end rounded-card bg-surface p-3"><AgentModelControls controls={controls} /></div>
   }
   const render = (key: number) => root.render(<StrictMode><QueryClientProvider client={client}><Composer key={key} /></QueryClientProvider></StrictMode>)
   const openPicker = async () => {
@@ -122,22 +125,24 @@ export async function exerciseModelPicker(): Promise<void> {
     }
   }
   const switchAgent = async (name: string, config: () => boolean) => {
-    const panel = document.querySelector('[role="dialog"]')!
-    const heights: number[] = []
+    const panel = document.querySelector('[role="dialog"]')!.parentElement!
+    const before = panel.getBoundingClientRect()
+    const rowHeight = panel.querySelector('[role="menuitemradio"]')!.clientHeight
     const untilTime = performance.now() + 500
     const measure = async () => {
       while (performance.now() < untilTime) {
-        heights.push(panel.getBoundingClientRect().height)
+        const rect = panel.getBoundingClientRect()
+        if (rect.x !== before.x || rect.y !== before.y || rect.width !== before.width || rect.height !== before.height) {
+          throw new Error(`Switching to ${name} moved the picker: ${JSON.stringify({ before, rect })}`)
+        }
+        if (panel.querySelector('[role="menu"]')?.clientHeight !== 5 * rowHeight) {
+          throw new Error(`Switching to ${name} lost the five-row model viewport`)
+        }
         await frame()
       }
     }
-    const measuring = measure()
-    await click(button(name))
+    await Promise.all([measure(), click(button(name))])
     await until(config)
-    await measuring
-    if (heights.some((height) => Math.abs(height - heights[0]) > 1)) {
-      throw new Error('Switching agent changed the picker height')
-    }
     if (document.activeElement?.getAttribute('aria-selected') !== 'true' || document.activeElement.getAttribute('aria-label') !== name) {
       throw new Error('Switching agent moved focus off its tab')
     }
@@ -174,13 +179,13 @@ export async function exerciseModelPicker(): Promise<void> {
     if (document.activeElement !== slider()) {
       throw new Error('Natural Tab sequence missed the slider')
     }
-    if (slider().max !== '4') {
-      throw new Error('Codex must have five efforts')
+    if (slider().max !== '5') {
+      throw new Error('Codex must have six efforts')
     }
     assertNoFocusBorder(slider())
     await window.smoke.key('Home')
     await until(() => configIs('codex', 'gpt-6-astra', 'low'))
-    for (const effort of ['medium', 'high', 'xhigh', 'ultra']) {
+    for (const effort of ['medium', 'high', 'xhigh', 'max', 'ultra']) {
       await window.smoke.key('Right')
       await until(() => configIs('codex', 'gpt-6-astra', effort))
     }
@@ -190,7 +195,7 @@ export async function exerciseModelPicker(): Promise<void> {
     if (controls.sessionConfig().config_options) {
       throw new Error('Fast Mode was offered for a model without native support')
     }
-    if (slider().max !== '3') {
+    if (slider().max !== '4') {
       throw new Error('Terra shows unavailable Ultracode')
     }
     await click(button('GPT-6 Astra'))
@@ -230,6 +235,14 @@ export async function exerciseModelPicker(): Promise<void> {
     await until(() => document.activeElement?.textContent === 'Fable 5.2')
     await window.smoke.key('Up')
     await until(() => document.activeElement?.textContent === 'Opus 5.6')
+    await window.smoke.key('Up')
+    await until(() => document.activeElement?.textContent === 'Haiku 4.5')
+    const menu = document.querySelector('[role="menu"]')!
+    if (menu.scrollTop <= 0 || document.activeElement!.getBoundingClientRect().bottom > menu.getBoundingClientRect().bottom) {
+      throw new Error('Keyboard navigation did not scroll the sixth model into view')
+    }
+    await window.smoke.key('Down')
+    await until(() => document.activeElement?.textContent === 'Opus 5.6' && menu.scrollTop === 0)
     await click(button('Opus 5.6'))
     await until(() => Boolean(slider()))
     await window.smoke.key('Tab')
@@ -307,11 +320,13 @@ export async function exerciseModelPicker(): Promise<void> {
       throw new Error('Picker overflows mobile viewport')
     }
     await window.smoke.capture('model-picker-mobile')
+    await switchAgent('Claude', () => configIs('claude', 'opus[1m]', 'ultracode'))
+    await switchAgent('Codex', () => configIs('codex', 'gpt-6-astra', 'ultra'))
     await close()
     controls.setSelection({ model: 'gpt-6-astra', effort: 'max' })
     await until(() => configIs('codex', 'gpt-6-astra', 'max'))
     await openPicker()
-    if (slider().max !== '4') {
+    if (slider().max !== '5') {
       throw new Error('An inherited Max effort added an extra stop')
     }
     const firstStop = slider().getBoundingClientRect()
@@ -330,7 +345,7 @@ export async function exerciseModelPicker(): Promise<void> {
       acp_auth: { antigravity: { authenticated: false, ready: false, api_key_configured: false, login_command_available: false } },
     }
     function SettingsModel({ settings }: { settings: AgentSettings }) {
-      availability = useModelReasoningState({ settings, agent: 'antigravity', model: picked, reasoningEffort: '', provider: '' })
+      availability = useModelReasoningState({ settings, agent: 'antigravity', model: picked, reasoningEffort: '', provider: '', settingsMode: true })
       return <ModelCombobox value={picked} suggestions={availability.modelSuggestions} disabled={!availability.modelsReady} onChange={(value) => { picked = value }} aria-label="Antigravity model" />
     }
     const showSettings = (settings: AgentSettings) => root.render(<QueryClientProvider client={client}><SettingsModel settings={settings} /></QueryClientProvider>)
@@ -339,7 +354,7 @@ export async function exerciseModelPicker(): Promise<void> {
     client.setQueryData(nativeKey, { models: [{ value: 'reported-model', label: 'Reported model', reasoning: { status: 'unavailable' } }], defaultModel: 'reported-model' })
     showSettings(unavailable)
     await until(() => input()?.disabled === true)
-    if (availability!.modelSuggestions.length || input().value !== picked) throw new Error('Signed-out agent exposes cached or settings models, or loses saved model')
+    if (availability!.modelSuggestions.length || input().value !== 'Legacy Model') throw new Error('Signed-out agent exposes cached or settings models, or loses saved model')
     const readySettings = { ...unavailable, acp_auth: { antigravity: { ...unavailable.acp_auth!.antigravity, authenticated: true, ready: true } } }
     showSettings(readySettings)
     await until(() => input()?.disabled === false)
@@ -370,8 +385,7 @@ export async function exerciseModelPicker(): Promise<void> {
     if (availability!.modelSuggestions.length) throw new Error('Sign-out exposes cached models')
     nativeCatalogue = [model('new-account-model', 'New account model', [])]
     showSettings(readySettings)
-    await until(() => input()?.disabled === false)
-    if (availability!.modelSuggestions[0]?.value !== 'new-account-model') throw new Error('Reconnect reuses the old account catalogue')
+    await until(() => !input().disabled && availability.modelSuggestions[0]?.value === 'new-account-model')
     client.setQueryData(nativeKey, { models: [] })
     await until(() => input()?.disabled === true)
     if (availability!.reasoningOptions.length) throw new Error('Empty discovery exposes reasoning controls')
@@ -409,7 +423,7 @@ export async function exerciseModelPicker(): Promise<void> {
     await until(() => settingsInput()?.disabled === false)
     let releaseProvider: () => void
     holdProvider = new Promise<void>((resolve) => { releaseProvider = resolve })
-    const refresh = client.invalidateQueries({ queryKey: keys.acpAgents })
+    const refresh = client.resetQueries({ queryKey: keys.acpAgentModels('codex') })
     await until(() => settingsInput()?.disabled === true && element.textContent?.includes('Loading models…') === true)
     releaseProvider!()
     await refresh

@@ -25,8 +25,9 @@ export function useDirection(index: number): number {
   return next.direction
 }
 
-// Eases an auto-sized element to its new width whenever its content changes.
-export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: string) {
+// Hold the trigger width while the picker is open so a new label can't
+// rewrap the draft and move the picker. Ease to the new width on close.
+export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: string | null) {
   const reduceMotion = useReducedMotion()
   const settled = useRef<number>(undefined)
   const running = useRef<Animation>(undefined)
@@ -37,6 +38,10 @@ export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: 
     }
     const from = running.current?.playState === 'running' ? element.offsetWidth : settled.current
     running.current?.cancel()
+    if (content === null) {
+      element.style.width = `${Math.ceil(parseFloat(getComputedStyle(element).width))}px`
+      return () => { element.style.width = '' }
+    }
     const to = element.offsetWidth
     settled.current = to
     if (!reduceMotion && from !== undefined && from !== to) {
@@ -48,7 +53,7 @@ export function useWidthTransition(ref: RefObject<HTMLElement | null>, content: 
 // Text that rolls to its next value along the direction it moved.
 export function Roll({ value, direction, className = '' }: { value: string; direction: number; className?: string }) {
   return (
-    <span className="relative inline-flex h-4 shrink-0 overflow-hidden leading-4">
+    <span className="relative inline-flex h-4 overflow-hidden leading-4">
       <AnimatePresence mode="popLayout" initial={false} custom={direction}>
         <motion.span
           key={value}

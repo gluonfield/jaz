@@ -314,7 +314,7 @@ function Fixture() {
       }
       if (new URLSearchParams(location.search).get('suite') === 'model-picker') {
         await exerciseModelPicker()
-        window.smoke.result({ ok: true, checks: ['Codex and Claude model selection, five efforts, animation, borderless focus, dragging, provider settings and persistence'] })
+        window.smoke.result({ ok: true, checks: ['Stable five-row model list, keyboard scrolling, Codex and Claude selection, reasoning, focus, dragging, provider settings and persistence'] })
         return
       }
       if (suite === 'browser-close') {
