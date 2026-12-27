@@ -33,6 +33,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   fileRef,
   visible,
   working = false,
+  preview = false,
   onSend,
   onOpenFile,
 }: {
@@ -42,6 +43,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   fileRef: FileReference | null
   visible: boolean
   working?: boolean
+  preview?: boolean
   onSend?: SendMessageHandler
   onOpenFile: (file: FileReference) => void
 }) {
@@ -102,9 +104,9 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   }
 
   if (format === 'html') {
-    return <HTMLFileView {...source} fileRoot={fileRoot} visible={visible} onOpenFile={onOpenFile} />
+    return <HTMLFileView {...source} preview={preview} fileRoot={fileRoot} visible={visible} onOpenFile={onOpenFile} />
   }
-  if (markdown && file.data && isEditableDocument(file.data)) {
+  if (!preview && markdown && file.data && isEditableDocument(file.data)) {
     return <DocumentEditor key={readerKey} sessionId={sessionId} cloudRunId={runId} path={filePath} file={file.data} location={location} active={visible} onOpenFile={onOpenFile} />
   }
   const content = file.data?.binary || file.data?.truncated ? undefined : file.data?.content
@@ -117,7 +119,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {filePath ? <FileActions {...source} app={app} /> : <form
+      {preview ? null : filePath ? <FileActions {...source} app={app} /> : <form
         onSubmit={(event) => {
           event.preventDefault()
           submit()
@@ -185,7 +187,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             content={file.data.content ?? ''}
             location={location}
             onOpenFile={onOpenFile}
-            active={visible}
+            active={visible && !preview}
           />
         )}
       </div>
@@ -222,7 +224,8 @@ function FilePreview({
   return <div ref={setRoot}><FileTextView path={path} content={content} /></div>
 }
 
-function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFile }: {
+function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFile, preview }: {
+  preview: boolean
   sessionId: string
   cloudRunId?: string
   file: FileReference
@@ -248,7 +251,7 @@ function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFi
   }
   return (
     <div className="h-full min-h-0 overflow-hidden bg-bg">
-      <FileActions sessionId={sessionId} cloudRunId={cloudRunId} file={file} app={app} />
+      {!preview && <FileActions sessionId={sessionId} cloudRunId={cloudRunId} file={file} app={app} />}
       {doc ? <SandboxedFrame document={doc} title={title} className="block h-full w-full border-0" onOpenLink={openLink} />
         : <p className="px-3 py-4 text-[12px] text-ink-3">{error?.message ?? (isPending ? 'Loading file…' : 'Binary file — no text preview.')}</p>}
     </div>

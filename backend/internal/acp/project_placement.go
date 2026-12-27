@@ -6,7 +6,6 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/visualize"
 )
 
 // PlaceInProject runs a project's new chat in the project's folders on this
@@ -58,10 +57,10 @@ func applyProjectFolders(ctx context.Context, service *projects.Service, id stri
 }
 
 func (m *Manager) placeDelegatedThread(ctx context.Context, req *SpawnRequest) error {
-	pinProject := req.projectSelector != "" || req.ArtifactSurface == string(visualize.SurfaceAtlas)
+	pinProject := req.projectSelector != ""
 	local := req.WorkspaceID == storage.LocalWorkspaceID
 	if pinProject && !local {
-		return errors.New("Atlas and project selection require a local workspace")
+		return errors.New("project selection requires a local workspace")
 	}
 	if req.projectSelector != "" && m.Projects == nil {
 		return errors.New("local projects are unavailable")

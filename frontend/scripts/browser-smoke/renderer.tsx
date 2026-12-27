@@ -309,7 +309,7 @@ function Fixture() {
       if (new URLSearchParams(location.search).get('suite') === 'session-config') {
         progress('session settings and canvas side panel')
         await exerciseSessionConfig()
-        window.smoke.result({ ok: true, checks: ['existing composer setting changes across menu closure; canonical canvas presentation in ordinary threads, context cleanup, unchanged main canvas layout and a single board; Canvas panel controls, real browser navigation, retained board and close/reopen', 'Standalone and project Atlas, zoom, preview, live edits, presence, jump, Reader, annotations and narrow layout'] })
+        window.smoke.result({ ok: true, checks: ['existing composer setting changes across menu closure; canonical canvas presentation in ordinary threads, context cleanup, unchanged main canvas layout and a single board; Canvas panel controls, real browser navigation, retained board and close/reopen', 'Atlas Topics, active plan, leaf previews, zoom, live edits, presence, jump, Reader, annotations and narrow layout'] })
         return
       }
       if (new URLSearchParams(location.search).get('suite') === 'model-picker') {

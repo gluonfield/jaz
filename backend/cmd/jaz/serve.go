@@ -17,6 +17,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
 	"github.com/gluonfield/jaz/backend/internal/app"
 	appscore "github.com/gluonfield/jaz/backend/internal/apps"
+	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
@@ -93,6 +94,7 @@ func serveOptions(args []string) []fx.Option {
 			app.NewStore,
 			cloudsync.New,
 			projects.New,
+			atlas.New,
 			app.NewRuntimeAuthKey,
 			app.NewWorkspace,
 			app.NewMemory,

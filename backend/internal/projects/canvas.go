@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 )
 
 // The status canvas keeps Jaz Cloud's limits.
@@ -99,7 +101,7 @@ func (s *Service) UpdateCanvas(id string, in CanvasUpdate) (StatusCanvas, error)
 	}
 	now := time.Now().UTC()
 	canvas := StatusCanvas{Title: title, Summary: summary, HTML: in.HTML, Revision: revision + 1, UpdatedAt: &now}
-	if err := writeJSON(filepath.Join(s.root, id), canvasFile, canvas); err != nil {
+	if err := runtimefiles.WriteJSON(filepath.Join(s.root, id), canvasFile, canvas); err != nil {
 		return StatusCanvas{}, err
 	}
 	p.StatusCanvasRevision = canvas.Revision

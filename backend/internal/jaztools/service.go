@@ -8,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/apps"
+	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
@@ -90,6 +91,7 @@ type Service struct {
 	mapTools       *places.MCPTools
 	boardPublisher *boards.SessionPublisher
 	appsService    *apps.Service
+	atlas          *atlas.Service
 	projectTools   *projects.MCPTools
 	sessions       sessionSource
 
@@ -164,6 +166,7 @@ func New(
 	connectionService *connections.Service,
 	installed *plugins.Store,
 	visualizeTools *visualize.Service,
+	atlas *atlas.Service,
 ) *Service {
 	return &Service{
 		Memory:         memory,
@@ -174,6 +177,7 @@ func New(
 		connections:    connectionService,
 		pluginStore:    installed,
 		visualizeTools: visualizeTools,
+		atlas:          atlas,
 		pluginTools:    &plugins.MCPTools{Plugins: installed, Presenter: visualizeTools},
 		mapTools:       &places.MCPTools{Presenter: visualizeTools, Client: &http.Client{Timeout: 10 * time.Second}},
 		goalTools:      newGoalTools(events, sessions, usage),
@@ -269,9 +273,6 @@ func (s *Service) syncProjectToolsFor(slot *serverSlot, surface toolSurface) {
 		return
 	}
 	s.projectTools.AddTo(slot.server)
-	if surface != cloudThreadSurface {
-		s.projectTools.AddAtlas(slot.server)
-	}
 	slot.projectTools = true
 }
 
@@ -353,6 +354,9 @@ func (s *Service) newServer(surface toolSurface) *mcp.Server {
 		return server
 	}
 	s.titleTools.AddTo(server)
+	if surface != cloudThreadSurface && surface != widgetSurface {
+		s.atlas.AddTo(server, s.sessions)
+	}
 	if surface != cloudThreadSurface {
 		s.loopTools.AddTo(server)
 		if s.botTools != nil {

@@ -163,7 +163,7 @@ func queryAuthAllowed(r *http.Request) bool {
 	}
 	if spacePath, ok := strings.CutPrefix(r.URL.Path, "/v1/spaces/"); ok {
 		id, action, _ := strings.Cut(spacePath, "/")
-		return id != "" && (action == "atlas/events" || action == "overview/events" || action == "files/content")
+		return id != "" && (action == "overview/events" || action == "files/content")
 	}
 	if botPath, ok := strings.CutPrefix(r.URL.Path, "/v1/bots/"); ok {
 		id, action, _ := strings.Cut(botPath, "/")

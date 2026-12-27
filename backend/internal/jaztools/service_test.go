@@ -13,6 +13,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
+	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
@@ -136,6 +137,7 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	executor := &fakeExecutor{started: make(chan loops.Run, 1)}
 	service.SetLoops(loops.NewService(store, executor, nil))
@@ -354,6 +356,7 @@ func TestPublishWidgetToolOnlyAdvertisedForWidgetSurfaceSessions(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetAgents(fakeACPService{spawned: make(chan acp.SpawnRequest, 1)})
@@ -457,6 +460,7 @@ func TestCanvasThreadsGetThreadToolsWithoutInlineArtifacts(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetAgents(fakeACPService{spawned: make(chan acp.SpawnRequest, 1)})
@@ -508,6 +512,7 @@ func TestSourceWorkerSurfaceIsRestrictedToMemoryTools(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	// Configure the full kit so the absence of these tools proves a real
 	// restriction, not just unconfigured services.
@@ -576,6 +581,7 @@ func TestBotOnlyToolsStayOnTheBotSurface(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetBots(bots.NewMCPTools(nil))
@@ -663,6 +669,7 @@ func TestWidgetSurfaceGetsAgentToolsAfterServerCreated(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
@@ -705,6 +712,7 @@ func TestSearchWorkerSurfaceOnlyAdvertisesRawMemoryTools(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
@@ -769,6 +777,7 @@ func TestMemoryToolsFollowEnabledSetting(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 
@@ -839,6 +848,7 @@ func TestBrowserToolsUseDirectThreadSurface(t *testing.T) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	service.SetBrowser(store, fakeBrowserBackend{})

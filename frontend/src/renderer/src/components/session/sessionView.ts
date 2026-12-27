@@ -322,6 +322,7 @@ export function deriveSessionView(
   let livePlan: LivePlan | undefined
   if (running && panelProgress && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt) {
     const activeStep = panelProgress.entries.find((entry) => taskStepState(entry) === 'active')
+      ?? (session.runtime_ref?.artifact_surface === 'atlas' ? panelProgress.entries.find((entry) => entry.status === 'pending') : undefined)
     if (activeStep) livePlan = { entries: panelProgress.entries, activeText: activeStep.content, updatedAt: panelProgressEvent.at }
   }
   // The working row owns live progress. Approvals stay inline and errors use toasts.

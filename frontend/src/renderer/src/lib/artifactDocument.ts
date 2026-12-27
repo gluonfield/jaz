@@ -380,8 +380,7 @@ export interface ArtifactTheme {
   vars: Record<string, string>
 }
 
-export function readArtifactTheme(): ArtifactTheme {
-  const root = document.documentElement
+export function readArtifactTheme(root: HTMLElement = document.documentElement): ArtifactTheme {
   const style = getComputedStyle(root)
   const dark = root.classList.contains('dark')
   const vars = Object.fromEntries(THEME_VARS.map((name) => [name, style.getPropertyValue(name).trim()]))

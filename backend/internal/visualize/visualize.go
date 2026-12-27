@@ -175,11 +175,8 @@ func BuildArtifact(input WidgetInput) (*sessionevents.ArtifactEvent, error) {
 		return nil, errors.New("title is required")
 	}
 	code := input.HTML
-	if strings.TrimSpace(code) == "" {
-		return nil, errors.New("html is required")
-	}
-	if len(code) > MaxArtifactBytes {
-		return nil, fmt.Errorf("html exceeds %d bytes", MaxArtifactBytes)
+	if err := ValidateWidgetHTML(code); err != nil {
+		return nil, err
 	}
 	messages, err := normalizeLoadingMessages(input.LoadingMessages)
 	if err != nil {
@@ -191,6 +188,16 @@ func BuildArtifact(input WidgetInput) (*sessionevents.ArtifactEvent, error) {
 		LoadingMessages: messages,
 		ArtifactType:    ArtifactKind(code),
 	}, nil
+}
+
+func ValidateWidgetHTML(code string) error {
+	if strings.TrimSpace(code) == "" {
+		return errors.New("html is required")
+	}
+	if len(code) > MaxArtifactBytes {
+		return fmt.Errorf("html exceeds %d bytes", MaxArtifactBytes)
+	}
+	return nil
 }
 
 func ArtifactKind(code string) string {

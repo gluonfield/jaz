@@ -87,19 +87,17 @@ type Store interface {
 }
 
 type Service struct {
-	atlases map[string]*Atlas
-	root    string
-	chats   string
-	store   Store
-	events  *sessionevents.Bus
-	mu      sync.Mutex
+	root   string
+	store  Store
+	events *sessionevents.Bus
+	mu     sync.Mutex
 	// CloudFolders returns a Cloud project's folders on this device; without
 	// it Cloud projects run only in their legacy bound folder.
 	CloudFolders func(ctx context.Context, workspace, spaceID string) ([]storage.ProjectLocalFolder, error)
 }
 
 func New(layout runtimefiles.Layout, store Store, events *sessionevents.Bus) *Service {
-	return &Service{atlases: make(map[string]*Atlas), root: layout.Projects, chats: layout.Chats, store: store, events: events}
+	return &Service{root: layout.Projects, store: store, events: events}
 }
 
 func ValidID(id string) bool {
@@ -284,14 +282,9 @@ func (s *Service) Delete(id string) error {
 	if err := s.store.DeleteSpaceLoops(id, time.Now().UTC()); err != nil {
 		return err
 	}
-	if atlas := s.atlases[id]; atlas != nil {
-		atlas.mu.Lock()
-		defer atlas.mu.Unlock()
-	}
 	if err := os.RemoveAll(filepath.Join(s.root, id)); err != nil {
 		return err
 	}
-	delete(s.atlases, id)
 	s.Changed(id)
 	return nil
 }
@@ -319,28 +312,7 @@ func (s *Service) read(id string) (Project, error) {
 }
 
 func (s *Service) write(p Project) error {
-	return writeJSON(filepath.Join(s.root, p.ID), "project.json", p)
-}
-
-// writeJSON replaces the named file in dir whole.
-func writeJSON(dir, name string, value any) error {
-	data, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(dir, ".write-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	if _, err := temp.Write(data); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), filepath.Join(dir, name))
+	return runtimefiles.WriteJSON(filepath.Join(s.root, p.ID), "project.json", p)
 }
 
 func (s *Service) eachLocalSession(fn func(storage.Session) error) error {

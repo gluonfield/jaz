@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/cloudsync"
+	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/projects"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
@@ -26,12 +26,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func atlasTools(t *testing.T, service *projects.Service, store *sqlitestore.Store) func(string, string, string) projects.AtlasView {
+func atlasTools(t *testing.T, service *atlas.Service, store *sqlitestore.Store) func(string, string, string) atlas.View {
 	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "atlas-test", Version: "1"}, nil)
-	(&projects.MCPTools{Projects: service, Sessions: store}).AddAtlas(server)
+	service.AddTo(server, store)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return func(session, name, args string) projects.AtlasView {
+	return func(session, name, args string) atlas.View {
 		t.Helper()
 		request := httptest.NewRequest("POST", "/", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`))
 		request.Header.Set(mcpsession.HeaderName, session)
@@ -41,7 +41,7 @@ func atlasTools(t *testing.T, service *projects.Service, store *sqlitestore.Stor
 		handler.ServeHTTP(w, request)
 		var response struct {
 			Result struct {
-				View *projects.AtlasView `json:"structuredContent"`
+				View *atlas.View `json:"structuredContent"`
 			} `json:"result"`
 		}
 		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Result.View == nil {
@@ -59,12 +59,13 @@ func TestStandaloneAtlasToolStream(t *testing.T) {
 	}
 	defer store.Close()
 	bus := sessionevents.New()
-	service := projects.New(layout, store, bus)
+	service := atlas.New(layout, bus)
+	local := projects.New(layout, store, bus)
 	call := atlasTools(t, service, store)
 	manager := acp.NewManager(store, acp.Config{Root: layout.Root, Workspace: layout.DefaultWorkspace, Agents: map[string]acp.AgentConfig{"fixture": {}}}, nil)
 	defer manager.Close()
-	manager.Projects = service
-	srv := httptest.NewServer((&server.Server{Store: store, ACP: manager, Projects: service, AuthKey: "key", Routes: projectRoutes(service, nil, nil, nil)}).Handler())
+	manager.Projects = local
+	srv := httptest.NewServer((&server.Server{Store: store, ACP: manager, Projects: local, AuthKey: "key", ThreadRoutes: NewThreadRoutes(nil, nil, service)}).Handler())
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -83,11 +84,11 @@ func TestStandaloneAtlasToolStream(t *testing.T) {
 	resp := open(t, ctx, "GET", srv.URL+"/v1/threads/"+one+"/atlas/events", "")
 	defer resp.Body.Close()
 	reader := bufio.NewReader(resp.Body)
-	if view := nextAtlas(t, reader); view.Seq != 0 || view.Root != filepath.ToSlash(cwd) {
+	if view := nextAtlas(t, reader); view.Seq != 0 || len(view.Topics) != 0 || view.Root != filepath.ToSlash(cwd) {
 		t.Fatalf("initial board: %+v", view)
 	}
 	call(one, "edit_atlas", `{"op":"init","nodes":[{"id":"a","rev":0,"title":"Plan","file":"plan.md"}]}`)
-	if view := nextAtlas(t, reader); view.Seq != 1 || len(view.Nodes) != 1 || view.Nodes[0].File != "plan.md" {
+	if view := nextAtlas(t, reader); view.Topic != "Overview" || !slices.Equal(view.Topics, []string{"Overview"}) || view.Seq != 1 || len(view.Nodes) != 1 || view.Nodes[0].File != "plan.md" {
 		t.Fatalf("edit: %+v", view)
 	}
 	call(one, "atlas_presence", `{"node":"a","x":0.5,"y":0.5}`)
@@ -97,101 +98,112 @@ func TestStandaloneAtlasToolStream(t *testing.T) {
 	if view := call(two, "read_atlas", "{}"); view.Seq != 0 || len(view.Nodes)+len(view.Cursors) != 0 {
 		t.Fatalf("shared cwd leaked state: %+v", view)
 	}
-	dir := filepath.Join(layout.Chats, one, "atlas")
-	if _, err := os.Stat(filepath.Join(dir, "nodes", "a.json")); err != nil {
+	dir := filepath.Join(layout.Atlases, one)
+	if _, err := os.Stat(filepath.Join(dir, "topics", "1", "nodes", "a.json")); err != nil {
 		t.Fatal(err)
 	}
 	log, err := os.ReadFile(filepath.Join(dir, "events.jsonl"))
 	if err != nil || bytes.Count(log, []byte("\n")) != 1 {
 		t.Fatalf("journal %s, %v", log, err)
 	}
-	reopen := atlasTools(t, projects.New(layout, store, bus), store)
+	reopen := atlasTools(t, atlas.New(layout, bus), store)
 	if view := reopen(one, "read_atlas", "{}"); view.Seq != 1 || len(view.Nodes) != 1 || view.Nodes[0].Title != "Plan" || len(view.Cursors) != 0 {
 		t.Fatalf("reopened board: %+v", view)
 	}
 }
 
-func nextAtlas(t *testing.T, reader *bufio.Reader) projects.AtlasView {
+func nextAtlas(t *testing.T, reader *bufio.Reader) atlas.View {
 	t.Helper()
 	frame := readFrame(t, reader)
-	var view projects.AtlasView
-	if frame.event != "atlas" || json.Unmarshal([]byte(frame.data), &view) != nil {
+	var view atlas.View
+	if frame.event != "atlas_topic" || json.Unmarshal([]byte(frame.data), &view) != nil {
 		t.Fatalf("unexpected event %+v", frame)
 	}
 	return view
 }
 
-func TestAtlasProjectToolStream(t *testing.T) {
-	root := t.TempDir()
-	store, err := sqlitestore.New(root)
+func TestAtlasTopicsSurviveProjectChanges(t *testing.T) {
+	layout := runtimefiles.New(t.TempDir())
+	store, err := sqlitestore.New(layout.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	bus := sessionevents.New()
-	service := projects.New(runtimefiles.New(root), store, bus)
-	create := func(in storage.CreateSession) string {
-		thread, err := store.CreateSession(in)
+	local := projects.New(layout, store, bus)
+	project, err := local.Create(t.Context(), projects.Project{Name: "Research"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func() string {
+		t.Helper()
+		session, err := store.CreateSession(storage.CreateSession{SpaceID: project.ID, RuntimeRef: &storage.RuntimeRef{ArtifactSurface: "atlas"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return thread.ID
+		return session.ID
 	}
-	bot := create(storage.CreateSession{SourceType: storage.SourceBot, Title: "Coordinator"})
-	if err := store.SaveBot(storage.BotRecord{ThreadID: bot, WorkspaceID: storage.LocalWorkspaceID, Kind: "bot"}); err != nil {
-		t.Fatal(err)
-	}
-	project, err := service.Create(t.Context(), projects.Project{Name: "Research", CoordinatorBotID: bot})
-	if err != nil {
-		t.Fatal(err)
-	}
-	parent := create(storage.CreateSession{SpaceID: project.ID})
-	child := create(storage.CreateSession{ParentID: parent, Title: "Researcher"})
-	call := atlasTools(t, service, store)
-	call(bot, "edit_atlas", `{"op":"init","nodes":[{"id":"a","rev":0,"title":"Notes"}]}`)
-	call(parent, "read_atlas", "{}")
-	call(child, "edit_atlas", `{"op":"file","nodes":[{"id":"b","parent":"a","rev":0,"title":"Outline"}]}`)
-	srv := overviewServer(t, store, cloudsync.New(store, nil), service, bus)
+	one, two := create(), create()
+	boards := atlas.New(layout, bus)
+	call := atlasTools(t, boards, store)
+	srv := httptest.NewServer((&server.Server{Store: store, AuthKey: "key", Routes: projectRoutes(local, nil, nil, nil), ThreadRoutes: NewThreadRoutes(nil, nil, boards)}).Handler())
+	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	resp := open(t, ctx, "GET", srv.URL+"/v1/spaces/"+project.ID+"/atlas/events?after_seq=1", "")
+	events := srv.URL + "/v1/threads/" + one + "/atlas/events"
+	call(one, "edit_atlas", `{"topic":"Decisions","op":"start","nodes":[{"id":"a","rev":0,"title":"Launch"}]}`)
+	resp := open(t, ctx, "GET", events+"?after_seq=1", "")
 	defer resp.Body.Close()
 	reader := bufio.NewReader(resp.Body)
-	next := func() projects.AtlasView {
-		t.Helper()
-		view := nextAtlas(t, reader)
-		if view.Seq != 2 {
-			t.Fatalf("unexpected revision %+v", view)
-		}
-		return view
+	if v := nextAtlas(t, reader); v.Topic != "Decisions" || len(v.Topics) != 1 || len(v.Nodes) != 0 || v.Seq != 1 {
+		t.Fatalf("resume: %+v", v)
 	}
-	if view := next(); len(view.Nodes) != 1 || view.Nodes[0].ID != "b" {
-		t.Fatalf("resume: %+v", view)
+	call(one, "edit_atlas", `{"topic":"Cost / unit","op":"start","nodes":[{"id":"a","rev":0,"title":"Cost","html":"<b>£2.41 per unit</b>"}]}`)
+	if v := nextAtlas(t, reader); !slices.Equal(v.Topics, []string{"Decisions", "Cost / unit"}) || v.Topic != "Decisions" || len(v.Nodes) != 0 || v.Seq != 1 {
+		t.Fatalf("topic list update: %+v", v)
 	}
-	kinds := map[string]string{bot: "bot", parent: "thread", child: "child"}
-	for i, session := range []string{bot, parent, child} {
-		call(session, "atlas_presence", `{"node":"b","x":0.4,"y":0.7}`)
-		view := next()
-		if len(view.Nodes) != 0 || len(view.Cursors) != i+1 || !slices.ContainsFunc(view.Cursors, func(c projects.AtlasCursor) bool {
-			return c.ID == session && c.Kind == kinds[session]
-		}) {
-			t.Fatalf("presence: %+v", view)
-		}
+	if v := call(two, "read_atlas", "{}"); len(v.Topics) != 0 || len(v.Nodes) != 0 {
+		t.Fatalf("thread shared a board: %+v", v)
 	}
-	for len(next().Cursors) > 0 {
+	if session, err := store.LoadSession(one); err != nil || session.SpaceID != project.ID {
+		t.Fatalf("thread placement changed: %+v, %v", session, err)
 	}
-	dir, err := service.Dir(project.ID)
-	if err != nil {
+	if err := local.Delete(project.ID); err != nil {
 		t.Fatal(err)
 	}
-	log, err := os.ReadFile(filepath.Join(dir, "atlas", "events.jsonl"))
-	if err != nil || bytes.Contains(log, []byte(child)) || bytes.Count(log, []byte("\n")) != 2 {
-		t.Fatalf("presence entered log: %s %v", log, err)
+	call(one, "edit_atlas", `{"op":"decision","nodes":[{"id":"a","rev":1,"title":"Defer launch"}]}`)
+	if v := nextAtlas(t, reader); v.Seq != 2 || len(v.Nodes) != 1 || v.Nodes[0].Title != "Defer launch" {
+		t.Fatalf("lost topic after project deletion: %+v", v)
 	}
-	if err := service.Delete(project.ID); err != nil {
-		t.Fatal(err)
+	selected := open(t, ctx, "GET", events+"?topic=Cost+%2F+unit", "")
+	defer selected.Body.Close()
+	other := bufio.NewReader(selected.Body)
+	if v := nextAtlas(t, other); v.Topic != "Cost / unit" || v.Seq != 1 || len(v.Nodes) != 1 || v.Nodes[0].Title != "Cost" {
+		t.Fatalf("selected topic: %+v", v)
 	}
-	if frame := readFrame(t, reader); frame.event != "closed" {
-		t.Fatalf("deleted project kept streaming: %+v", frame)
+	call(one, "atlas_presence", `{"topic":"Cost / unit","child":"Analyst","node":"a","x":0.4,"y":0.7}`)
+	if v := nextAtlas(t, other); len(v.Cursors) != 1 || v.Cursors[0].Kind != "child" || v.Cursors[0].Name != "Analyst" || len(v.Nodes) != 0 {
+		t.Fatalf("child presence: %+v", v)
+	}
+	if v := call(one, "read_atlas", `{"topic":"Decisions"}`); len(v.Cursors) != 0 {
+		t.Fatalf("cursor crossed topics: %+v", v)
+	}
+	if v := nextAtlas(t, other); len(v.Cursors) != 0 || v.Seq != 1 {
+		t.Fatalf("expired cursor: %+v", v)
+	}
+	reopen := atlasTools(t, atlas.New(layout, bus), store)
+	if v := reopen(one, "read_atlas", `{"topic":"Cost / unit"}`); v.Seq != 1 || len(v.Nodes) != 1 || v.Nodes[0].HTML != "<b>£2.41 per unit</b>" || len(v.Cursors) != 0 {
+		t.Fatalf("reopen: %+v", v)
+	}
+	for path, status := range map[string]int{
+		events + "?topic=Missing":                              http.StatusNotFound,
+		events + "?after_seq=-1":                               http.StatusBadRequest,
+		srv.URL + "/v1/spaces/" + project.ID + "/atlas/events": http.StatusNotFound,
+	} {
+		res := open(t, ctx, "GET", path, "")
+		res.Body.Close()
+		if res.StatusCode != status {
+			t.Errorf("%s: got %d, want %d", path, res.StatusCode, status)
+		}
 	}
 }

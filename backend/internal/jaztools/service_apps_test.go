@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/apps"
+	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/canvas"
 	"github.com/gluonfield/jaz/backend/internal/connections"
@@ -54,6 +55,7 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
+		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))

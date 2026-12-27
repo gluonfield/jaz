@@ -1,20 +1,10 @@
 import { Layers, MousePointer2 } from 'lucide-react'
 import { memo, useState } from 'react'
 import type { AtlasCursor, AtlasNode } from '@/lib/api/atlas'
-import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
+import type { FileReference } from '@shared/fileReader'
+import { AtlasContent, AtlasImage, Trend } from './AtlasContent'
 import { illustration } from './illustrations'
-import { metricPoints } from './tree'
-
-function Sparkline({ metric }: Pick<AtlasNode, 'metric'>) {
-  const points = metricPoints(metric)
-  if (!points) return null
-  return (
-    <svg viewBox="0 0 53 17" fill="none" aria-hidden>
-      <polyline points={points.line} stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
-      <circle cx={points.end.x} cy={points.end.y} r="2.25" fill="var(--rust)" />
-    </svg>
-  )
-}
+import { hasContent } from './tree'
 
 export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string }) {
   return cursors
@@ -27,20 +17,12 @@ export function Cursors({ cursors, id }: { cursors: AtlasCursor[]; id: string })
     ))
 }
 
-function AtlasImage({ sessionId, path, fallback }: { sessionId: string; path: string; fallback: string }) {
-  const { url, renewExpired } = useSessionFileRawUrl(sessionId, { path })
-  const [failed, setFailed] = useState(false)
-  function onError() {
-    if (!renewExpired()) setFailed(true)
-  }
-  return <img draggable={false} src={failed || !url ? fallback : url} alt="" onError={onError} />
-}
-
 export const AtlasTile = memo(function AtlasTile({
   node,
   sessionId,
   root,
   branch,
+  onOpenFile,
   jump,
   cursors,
 }: {
@@ -48,36 +30,44 @@ export const AtlasTile = memo(function AtlasTile({
   sessionId: string
   root: string
   branch?: AtlasNode[]
+  onOpenFile: (file: FileReference) => void
   jump: (id: string) => void
   cursors: AtlasCursor[]
 }) {
   const [peek, setPeek] = useState(false)
-  const icon = illustration(node.icon ?? (node.file ? 'pages' : 'folder'))
+  const folder = branch && branch.length > 0
+  const content = !folder && hasContent(node)
+  const icon = node.icon && node.icon !== 'folder' ? node.icon : folder ? 'folder' : 'pages'
+  const showTrend = Boolean(node.metric?.length && (folder || node.image || node.file || node.html))
   return (
     <div
       className="atlas-tile"
       data-atlas-node={node.id}
+      tabIndex={folder || content ? undefined : -1}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setPeek(false)
       }}
       onPointerLeave={() => setPeek(false)}
     >
-      <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title}>
-        {node.image ? (
-          <AtlasImage key={node.image} sessionId={sessionId} path={`${root}/${node.image}`} fallback={icon} />
+      <div className="atlas-preview" inert aria-hidden>
+        {content ? (
+          <AtlasContent node={node} sessionId={sessionId} root={root} preview onOpenFile={onOpenFile} />
+        ) : node.image ? (
+          <AtlasImage key={node.image} sessionId={sessionId} path={`${root}/${node.image}`} title={node.title} />
         ) : (
-          <img draggable={false} src={icon} alt="" />
+          <img draggable={false} src={illustration(icon)} alt="" />
         )}
-        <span className="atlas-title">{node.title}</span>
-        {node.description && <span className="atlas-desc">{node.description}</span>}
-        {(node.label || node.metric) && (
-          <span className="atlas-label">
-            <Sparkline metric={node.metric} />
-            {node.label}
-          </span>
-        )}
-      </button>
-      {branch && (
+      </div>
+      <span className="atlas-title">{node.title}</span>
+      {node.description && <span className="atlas-desc">{node.description}</span>}
+      {(node.label || showTrend) && (
+        <span className="atlas-label">
+          {showTrend && node.metric && <Trend series={node.metric} />}
+          {node.label}
+        </span>
+      )}
+      {(folder || content) && <button className="atlas-enter" onClick={() => jump(node.id)} aria-label={node.title} />}
+      {folder && (
         <div
           className="atlas-nest"
           onPointerEnter={(event) => {

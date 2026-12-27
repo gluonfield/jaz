@@ -5,6 +5,10 @@ import type { Tree } from './tree'
 
 type Destination = { id: string; inward: boolean; origin?: string }
 
+function focusFact(stage: HTMLElement | null, id: string) {
+  stage?.querySelector<HTMLElement>(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${id}"]`)?.focus()
+}
+
 function enter(tile: HTMLElement) {
   const rect = tile.getBoundingClientRect()
   const scene = tile.parentElement!.getBoundingClientRect()
@@ -24,10 +28,10 @@ function useFrame(progress: MotionValue<number>, target: Destination | undefined
 export function useAtlasCamera(tree: Tree) {
   const stage = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState('')
-  const current = tree.nodes.get(focus)
-  const id = current?.id ?? ''
+  const id = tree.destination(focus)
+  const current = tree.nodes.get(id)
   const parent = current?.parent ?? ''
-  const isFile = Boolean(current?.file)
+  const reading = Boolean(id && !tree.children.has(id))
   const [preview, setPreview] = useState<Destination>()
   const progress = useMotionValue(0)
   const committing = useRef(false)
@@ -66,8 +70,22 @@ export function useAtlasCamera(tree: Tree) {
     if (!preview) progress.jump(0)
   }, [preview, progress])
 
+  // A search or map result can be a plain fact. Reveal it on its own level.
+  const fact = useRef('')
+  useLayoutEffect(() => {
+    if (fact.current) focusFact(stage.current, fact.current)
+    fact.current = ''
+  }, [id])
+
   const jump = useCallback(
-    (to: string) => {
+    (target: string) => {
+      const to = tree.destination(target)
+      fact.current = target !== to ? target : ''
+      if (to === id && fact.current) {
+        focusFact(stage.current, target)
+        fact.current = ''
+        return
+      }
       const tile = stage.current?.querySelector<HTMLElement>(`.atlas-tile[data-atlas-node="${to}"]`)
       move(tile ? enter(tile) : { id: to, inward: !!to && !tree.path(id).some((node) => node.parent === to) })
     },
@@ -89,7 +107,7 @@ export function useAtlasCamera(tree: Tree) {
         const distance = Math.hypot(left - rect.left - rect.width / 2, top - rect.top - rect.height / 2)
         if (distance < nearest) {
           nearest = distance
-          into = enter(tile)
+          into = tile.querySelector('.atlas-enter') ? enter(tile) : undefined
         }
       }
     }
@@ -104,7 +122,7 @@ export function useAtlasCamera(tree: Tree) {
     }
     function wheel(event: WheelEvent) {
       if (!event.ctrlKey && !amount) {
-        if (isFile || world.scrollHeight > world.clientHeight) return
+        if (reading || world.scrollHeight > world.clientHeight) return
         if (event.target instanceof Element && event.target.closest('.atlas-peek')) return
       }
       event.preventDefault()
@@ -137,7 +155,7 @@ export function useAtlasCamera(tree: Tree) {
       world.removeEventListener('touchend', end)
       world.removeEventListener('touchcancel', end)
     }
-  }, [id, parent, isFile, move])
+  }, [id, parent, reading, move])
 
-  return { stage, id, jump, next: preview?.id, outgoing, incoming }
+  return { stage, id, jump, next: preview && tree.destination(preview.id), outgoing, incoming }
 }

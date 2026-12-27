@@ -12,6 +12,7 @@ type Layout struct {
 	Sessions string
 	Chats    string
 	Canvases string
+	Atlases  string
 	// ViewStates holds what each plugin view saved for a thread.
 	ViewStates       string
 	Workspaces       string
@@ -39,6 +40,7 @@ func New(root string) Layout {
 		Sessions:          filepath.Join(root, "sessions"),
 		Chats:             filepath.Join(root, "chats"),
 		Canvases:          filepath.Join(root, "canvases"),
+		Atlases:           filepath.Join(root, "atlases"),
 		ViewStates:        filepath.Join(root, "view-state"),
 		Workspaces:        filepath.Join(root, "workspaces"),
 		DefaultWorkspace:  filepath.Join(root, "workspaces", "default"),

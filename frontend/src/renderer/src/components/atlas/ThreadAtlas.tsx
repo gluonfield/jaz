@@ -1,15 +1,15 @@
 import { motion, type MotionStyle } from 'motion/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Layers, Search } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Layers, ListChecks, Search } from 'lucide-react'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
-import { FileReaderPanel } from '@/components/session/FileReaderPanel'
+import { AtlasContent } from '@/components/atlas/AtlasContent'
+import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 import { PaletteScope } from '@/components/search/useCommandPaletteItems'
 import { MenuButton } from '@/components/ui/ActionMenu'
 import { MenuRow } from '@/components/ui/Popover'
 import { watchAtlas, type AtlasSnapshot } from '@/lib/api/atlas'
-import { projectsQuery, type Project } from '@/lib/api/projects'
-import type { Session } from '@/lib/api/types'
+import type { LivePlan } from '@/lib/taskSurface'
+import { ArtifactThemeRoot } from '@/lib/hooks/useArtifactThemeCSS'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { modalDialogOpen } from '@/lib/dom/modal'
 import { AtlasTile, Cursors } from './AtlasTile'
@@ -20,7 +20,8 @@ import { atlasTree } from './tree'
 import './atlas.css'
 
 interface Props {
-  session: Session
+  sessionId: string
+  plan?: LivePlan
   inset: number
   working: boolean
   onOpenFile: (file: FileReference) => void
@@ -29,58 +30,29 @@ interface Props {
 }
 
 export function ThreadAtlas(props: Props) {
-  const projects = useQuery(projectsQuery)
-  const [selected, select] = useState<string>()
-  const home = props.session.space_id ?? ''
-  const list = projects.data ?? []
-  const all = home ? list : [{ id: '', name: 'No project' }, ...list]
-  const project = all.find((item) => item.id === selected) ?? all.find((item) => item.id === home)
+  const [selected, select] = useState('')
+  const [root, setRoot] = useState<HTMLElement | null>(null)
   return (
-    <section className="atlas" style={{ paddingLeft: props.inset }} aria-label="Atlas">
+    <section ref={setRoot} className="atlas" style={{ paddingLeft: props.inset }} aria-label="Atlas">
       <div className="atlas-space">
-        {project ? (
-          <Board key={project.id} {...props} project={project} all={all} select={select} />
-        ) : all.length ? (
-          <AtlasHeader all={all} select={select} />
-        ) : (
-          <div className="atlas-empty">
-            {projects.isPending ? 'Opening Atlas…' : projects.isError ? 'Could not load projects.' : 'Project unavailable.'}
-          </div>
-        )}
+        <ArtifactThemeRoot value={root}>
+          <Board key={selected} {...props} selected={selected} select={select} />
+        </ArtifactThemeRoot>
       </div>
     </section>
   )
 }
 
-type AtlasChoice = Pick<Project, 'id' | 'name'>
+type SelectTopic = (topic: string) => void
 
-interface ProjectChoice {
-  all: AtlasChoice[]
-  select: (id: string) => void
-}
-
-type ProjectProps = Props & ProjectChoice & { project: AtlasChoice }
-
-function Board({ project, all, select, session, working, onComment, onOpenFile, onReport }: ProjectProps) {
-  const client = useQueryClient()
+function Board({ selected, select, sessionId, plan, working, onComment, onOpenFile, onReport }: Props & { selected: string; select: SelectTopic }) {
   const [snapshot, receive] = useState<AtlasSnapshot>()
   const [connected, setConnected] = useState<boolean>()
-  useEffect(
-    () =>
-      watchAtlas(
-        session.id,
-        project.id,
-        (next) => {
-          receive(next)
-          if (!next) void client.invalidateQueries({ queryKey: projectsQuery.queryKey })
-        },
-        setConnected,
-      ),
-    [client, session.id, project.id],
-  )
-  const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), project.name), [snapshot?.nodes, project.name])
+  useEffect(() => watchAtlas(sessionId, selected, receive, setConnected), [sessionId, selected])
+  const topic = snapshot?.topic ?? selected
+  const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), topic), [snapshot?.nodes, topic])
   const { stage, id, jump, next, outgoing, incoming } = useAtlasCamera(tree)
-  const { open, menu } = useAtlasMenu(tree, project.id || `thread/${session.id}`, onComment)
+  const { open, menu } = useAtlasMenu(tree, sessionId, topic, onComment)
   const [ink, setInk] = useState(100)
   const register = useContext(PaletteScope)?.register
   const path = tree.path(id)
@@ -102,11 +74,10 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   }, [tree, jump, register])
   const title = tree.nodes.get(id)?.title
   useEffect(() => {
-    const switched = project.id !== (session.space_id ?? '')
-    const state = id || switched ? JSON.stringify({ project: project.id || undefined, node: id || undefined, title }) : ''
+    const state = id || selected ? JSON.stringify({ topic, node: id || undefined, title }) : ''
     onReport('atlas', 'Atlas', state)
     return () => onReport('atlas', 'Atlas', '')
-  }, [id, title, project.id, session.space_id, onReport])
+  }, [id, title, topic, selected, onReport])
   useWindowEvent(
     'keydown',
     (event) => {
@@ -130,27 +101,28 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
     const layout = { ...style, '--columns': columns, '--ink-level': ink / 100 }
     return (
       <motion.div key={focus} className="atlas-scene" inert={preview} style={layout}>
-        {node?.file ? (
+        {node && !tiles.length ? (
           <div className="atlas-reader" data-atlas-node={focus}>
-            <FileReaderPanel
-              sessionId={session.id}
-              fileRef={{ path: `${snapshot.root}/${node.file}` }}
-              visible={!preview}
-              working={working}
-              onOpenFile={onOpenFile}
-            />
+            <AtlasContent node={node} sessionId={sessionId} root={snapshot.root} working={working} visible={!preview} onOpenFile={onOpenFile} />
             <Cursors id={focus} cursors={snapshot.cursors} />
           </div>
         ) : tiles.length ? (
           tiles.map((tile) => (
-            <AtlasTile key={tile.id} node={tile} sessionId={session.id} root={snapshot.root} branch={tree.children.get(tile.id)} jump={jump} cursors={snapshot.cursors} />
+            <AtlasTile
+              key={tile.id}
+              node={tile}
+              sessionId={sessionId}
+              root={snapshot.root}
+              branch={tree.children.get(tile.id)}
+              onOpenFile={onOpenFile}
+              jump={jump}
+              cursors={snapshot.cursors}
+            />
           ))
         ) : (
-          <div className="atlas-empty" data-atlas-node={focus}>
-            <h2>{node?.title ?? project.name}</h2>
-            <p>{node?.description ?? 'Ask Jaz to organise files into Atlas.'}</p>
-            {node?.label && <small>{node.label}</small>}
-            <Cursors id={focus} cursors={snapshot.cursors} />
+          <div className="atlas-empty">
+            <h2>Keep what matters in view</h2>
+            <p>Atlas saves the key decisions, insights, visuals and dated metrics from this thread.</p>
           </div>
         )}
       </motion.div>
@@ -159,7 +131,7 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
 
   return (
     <>
-      <AtlasHeader project={project} all={all} select={select} home={() => jump('')} />
+      <AtlasHeader topic={topic} topics={snapshot?.topics ?? []} plan={plan} select={select} home={() => jump('')} />
       {id && (
         <nav className="atlas-path">
           <button aria-label="Back one level" onClick={() => jump(back)}>
@@ -184,7 +156,7 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
       )}
       {tree.nodes.size > 0 && (
         <aside className="atlas-guide">
-          <AtlasMap tree={tree} focus={id} home={project.name} jump={jump} />
+          <AtlasMap tree={tree} focus={id} home={topic} jump={jump} />
           <label>
             Evolution <span>{ink < 23 ? 'Sketch' : ink < 50 ? 'Ink' : ink < 84 ? 'Wash' : 'Print'}</span>
             <input type="range" aria-label="Evolution from sketch to print" value={ink} onChange={(e) => setInk(e.target.valueAsNumber)} />
@@ -195,46 +167,65 @@ function Board({ project, all, select, session, working, onComment, onOpenFile, 
   )
 }
 
-function AtlasHeader({ project, all, select, home }: ProjectChoice & { project?: AtlasChoice; home?: () => void }) {
+function AtlasHeader({
+  topic,
+  topics,
+  plan,
+  select,
+  home,
+}: {
+  topic: string
+  topics: string[]
+  plan?: LivePlan
+  select: SelectTopic
+  home: () => void
+}) {
   const palette = useContext(PaletteScope)
   return (
     <header className="atlas-head">
-      <button aria-label="Project overview" disabled={!home} onClick={home}>
+      <button aria-label="Topic overview" onClick={home}>
         <svg width="25" height="26" viewBox="0 0 28 29" aria-hidden>
           <path d="M2 4Q2 2 5 2L23 1.5Q26 1.5 26 5L26.5 24Q26 27 23 27L4 27.5Q1 27 1.5 24Z" fill="var(--rust)" />
           <path d="M5 16H23M8 19H20M11 22H17M8 14a6 6 0 0 1 12 0" fill="none" stroke="#F5F0E6" strokeWidth="1.45" strokeLinecap="round" />
         </svg>
       </button>
-      {(all.length > 1 || !project) && (
+      {topics.length > 1 && (
         <MenuButton
-          label="Projects"
+          label="Topics"
           face={
             <>
-              Projects <ChevronDown size={14} />
+              Topics <ChevronDown size={14} />
             </>
           }
         >
           {(close) =>
-            all.map((entry) => (
+            topics.map((entry) => (
               <MenuRow
-                key={entry.id}
+                key={entry}
                 role="menuitem"
-                selected={entry.id === project?.id}
+                selected={entry === topic}
                 onClick={() => {
-                  select(entry.id)
+                  select(entry)
                   close()
                 }}
               >
-                {entry.name}
+                {entry}
               </MenuRow>
             ))
           }
         </MenuButton>
       )}
-      {project && (
-        <button className="atlas-project" onClick={home}>
-          {project.name}
+      {topic && (
+        <button className="atlas-topic" title={topic} onClick={home}>
+          <span className="truncate">{topic}</span>
         </button>
+      )}
+      {plan && (
+        <div className="atlas-plan">
+          <SessionPlanPopover plan={plan}>
+            <ListChecks size={15} className="shrink-0" />
+          </SessionPlanPopover>
+        </div>
       )}
       <button className="atlas-search" aria-label="Search Atlas" onClick={() => palette?.show(true)}>
         <Search size={16} />⌘ K

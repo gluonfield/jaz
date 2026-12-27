@@ -17,7 +17,7 @@ export async function exerciseAtlas(
   chatToggle: () => HTMLButtonElement,
 ) {
   await until(() => Boolean(element.querySelector('[data-atlas-node="desktop"]')))
-  if (element.querySelector('button[aria-label="Projects"]')) throw new Error('Atlas offered a project switch for a single project')
+  if (element.querySelector('button[aria-label="Topics"]')) throw new Error('Atlas offered a switch for a single topic')
   const capture = async (name: string) => {
     await new Promise((resolve) => setTimeout(resolve, 480))
     await window.smoke.capture('atlas-' + name)
@@ -30,6 +30,27 @@ export async function exerciseAtlas(
   await until(() => !element.querySelector('.canvas-chat')!.checkVisibility({ visibilityProperty: true }))
   if (element.querySelectorAll('.atlas-label svg').length !== 1) throw new Error('Atlas charted a non-metric label or omitted a dated metric')
   await capture('home')
+  const image = element.querySelector<HTMLButtonElement>('[data-atlas-node="harness"] .atlas-enter')!
+  image.click()
+  await until(() => !image.isConnected && Boolean(element.querySelector<HTMLImageElement>('.atlas-reader img')?.naturalWidth))
+  await capture('image')
+  element.querySelector<HTMLButtonElement>('button[aria-label="Back one level"]')!.click()
+  await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
+  const plan = () => element.querySelector<HTMLButtonElement>('.atlas-plan button')
+  if (plan()) throw new Error('Atlas showed progress without active steps')
+  const setPlan = async (status: string) => {
+    const response = await fetch(`${backend}/atlas-plan/${status}`, { method: 'POST' })
+    if (!response.ok) throw new Error(await response.text())
+  }
+  await setPlan('in_progress')
+  await until(() => plan()?.textContent === 'Check the latency trend')
+  await capture('plan')
+  plan()!.click()
+  await until(() => Boolean(document.querySelector('[aria-label="Plan steps"]')?.textContent?.includes('Compare response times')))
+  await capture('steps')
+  await window.smoke.key('Escape')
+  await setPlan('completed')
+  await until(() => !plan())
   await callTool(backend, 'atlas-view', 'atlas_presence', { node: 'desktop', child: 'Reader check', x: 0.67, y: 0.46 })
   await until(() => tile().querySelector('.atlas-cursor[data-kind="child"]')?.textContent === 'Reader check')
   await capture('presence')
@@ -50,6 +71,8 @@ export async function exerciseAtlas(
   await window.smoke.wheel(Math.round(bounds.x + 90), Math.round(bounds.y + 50), -64)
   await until(() => !tile() && Boolean(element.querySelector('[data-atlas-node="reader"]')))
   const reader = element.querySelector('[data-atlas-node="reader"]')
+  await until(() => Boolean(reader?.querySelector('.atlas-preview')?.textContent?.includes('Reading documents')))
+  if (element.querySelector('[data-atlas-node="threads"] .atlas-enter')) throw new Error('Plain leaf led to an empty view')
   await callTool(backend, 'atlas-view', 'edit_atlas', {
     op: 'rename',
     nodes: [{ id: 'threads', parent: 'desktop', rev: 1, title: 'Team threads', description: 'Conversation history' }],
@@ -57,6 +80,11 @@ export async function exerciseAtlas(
   await until(() => element.querySelector('[data-atlas-node="threads"] .atlas-title')?.textContent === 'Team threads')
   if (!reader?.isConnected) throw new Error('Atlas replaced a neighbouring tile during an edit')
   await capture('nested')
+  element.querySelector<SVGGElement>('.atlas-map [aria-label="Mobile"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await until(() => document.activeElement?.getAttribute('data-atlas-node') === 'phone')
+  if (element.querySelector('.atlas-reader')) throw new Error('Map opened a plain fact in a reader')
+  tile().querySelector<HTMLButtonElement>('.atlas-enter')!.click()
+  await until(() => !tile() && Boolean(element.querySelector('[data-atlas-node="reader"]')))
   await window.smoke.wheel(Math.round(bounds.x + 90), Math.round(bounds.y + 50), 60, true)
   await until(() => Boolean(tile()) && !element.querySelector('[data-atlas-node="reader"]'))
   await window.smoke.key('k', ['meta'])
@@ -65,11 +93,11 @@ export async function exerciseAtlas(
   await until(() => Boolean(document.querySelector('[aria-label="Command palette"]')?.textContent?.includes('Reader · Jaz › Desktop/Web')))
   await capture('search')
   await window.smoke.key('Enter')
-  await until(() => Boolean(element.querySelector('.atlas-reader')?.textContent?.includes('Open a project file directly')))
+  await until(() => Boolean(element.querySelector('.atlas-reader')?.textContent?.includes('Open a linked document directly')))
   await capture('reader')
   element.querySelector<HTMLButtonElement>('button[aria-label="Back one level"]')!.click()
   await until(() => !element.querySelector('.atlas-reader') && Boolean(element.querySelector('[data-atlas-node="reader"]')))
-  element.querySelector<HTMLButtonElement>('button[aria-label="Project overview"]')!.click()
+  element.querySelector<HTMLButtonElement>('button[aria-label="Topic overview"]')!.click()
   await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
   const menu = async (label: string) => {
     tile().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 240 }))
@@ -93,7 +121,11 @@ export async function exerciseAtlas(
   await capture('draft')
   await window.smoke.resize(390, 820)
   await until(() => tile().getBoundingClientRect().width > 150 && tile().getBoundingClientRect().width < 200)
+  await setPlan('pending')
+  await until(() => Boolean(plan()))
   await capture('narrow')
+  await setPlan('completed')
+  await until(() => !plan())
   await window.smoke.wheel(100, 200, 160)
   await until(() => element.querySelector('.atlas-stage')!.scrollTop > 0)
   chatToggle().click()
@@ -107,43 +139,91 @@ export async function exerciseStandaloneAtlas(
 ) {
   await until(() => Boolean(element.querySelector('button[aria-label="Atlas"]')))
   element.querySelector<HTMLButtonElement>('button[aria-label="Atlas"]')!.click()
-  await until(() => Boolean(element.querySelector('[placeholder="What should we map in Atlas?"]:enabled')))
-  const picker = element.querySelector<HTMLButtonElement>('[aria-label="Project: No project"]')
-  if (!picker) throw new Error('Atlas auto-selected the only project')
-  picker.click()
-  const row = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((item) => item.textContent === name)
-  await until(() => Boolean(row('Jaz')))
-  row('Jaz')!.click()
-  const selected = () => element.querySelector<HTMLButtonElement>('[aria-label="Project: Jaz"]')
-  await until(() => Boolean(selected()))
-  selected()!.click()
-  await until(() => Boolean(row('No project')))
-  row('No project')!.click()
-  await until(() => Boolean(element.querySelector('[aria-label="Project: No project"]')))
+  await until(() => Boolean(element.querySelector('[placeholder="What should Atlas remember?"]:enabled')))
   const composer = element.querySelector<HTMLTextAreaElement>('.composer-input')!
   composer.focus()
-  document.execCommand('insertText', false, 'Map my notes')
-  await until(() => composer.value === 'Map my notes')
+  document.execCommand('insertText', false, 'Keep the key insights')
+  await until(() => composer.value === 'Keep the key insights')
   await window.smoke.key('Enter')
-  await until(() => element.querySelector('.atlas-empty h2')?.textContent === 'No project')
+  await until(() => Boolean(element.querySelector('.atlas-empty h2')))
+  if (element.querySelector('.atlas-plan, .atlas-head [aria-label="Topics"]')) throw new Error('Empty Atlas has a plan or picker')
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  await window.smoke.capture('atlas-empty')
+  element.querySelector<HTMLButtonElement>('button[aria-label="Hide chat"]')!.click()
+  await until(() => Boolean(element.querySelector('.atlas-floating .composer-input')))
   const thread = threadId()
   const view = await callTool(backend, thread, 'read_atlas', {})
   if (view.seq || !view.root.endsWith('/chats/' + thread)) throw new Error('Wrong standalone Atlas root')
-  await callTool(backend, thread, 'edit_atlas', { op: 'init', nodes: [{ id: 'notes', rev: 0, title: 'My notes' }] })
-  const tile = () => element.querySelector('[data-atlas-node="notes"]')
-  await until(() => tile()?.querySelector('.atlas-title')?.textContent === 'My notes')
-  await callTool(backend, thread, 'atlas_presence', { node: 'notes', x: 0.2, y: 0.5 })
-  await until(() => Boolean(tile()?.querySelector('.atlas-cursor')))
-  await window.smoke.capture('atlas-no-project')
+  await callTool(backend, thread, 'edit_atlas', {
+    topic: 'Performance',
+    op: 'init',
+    nodes: [
+      {
+        id: 'notes',
+        rev: 0,
+        title: 'Latency fell',
+        label: 'Response time · ms',
+        metric: [
+          { date: '2026-05-01', value: 110 },
+          { date: '2026-05-03', value: 92 },
+          { date: '2026-05-05', value: 101 },
+          { date: '2026-05-08', value: 82 },
+        ],
+      },
+      {
+        id: 'capacity',
+        rev: 0,
+        title: 'Capacity remaining',
+        label: '12 of 48 slots',
+        order: 1,
+        html: `<svg viewBox="0 0 320 164" xmlns="http://www.w3.org/2000/svg"><circle cx="160" cy="82" r="62" fill="none" stroke="#274c771c" stroke-width="15"/><circle cx="160" cy="82" r="62" fill="none" stroke="#274c77" stroke-width="15" stroke-dasharray="97.39 400" transform="rotate(-90 160 82)"/><text x="160" y="96" text-anchor="middle" font-size="42" font-family="Georgia" fill="#274c77">25%</text></svg>`,
+      },
+    ],
+  })
+  const tile = () => element.querySelector('.atlas-tile[data-atlas-node="notes"]')
+  await until(() => tile()?.querySelector('.atlas-title')?.textContent === 'Latency fell')
+  const widget = () => element.querySelector('[data-atlas-node="capacity"]')
+  await until(() => Boolean(tile()?.querySelector('.atlas-metric svg') && widget()?.querySelector('iframe[sandbox]')))
+  if (element.querySelector('.atlas-nest, .atlas-head [aria-label="Topics"]')) throw new Error('Leaf or single topic had a dropdown')
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  await window.smoke.capture('atlas-leaves')
+  const back = async () => {
+    element.querySelector<HTMLButtonElement>('button[aria-label="Back one level"]')!.click()
+    await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
+  }
+  tile()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
+  await until(() => !tile() && element.querySelectorAll('.atlas-reader .atlas-metric tbody tr').length === 4)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await window.smoke.capture('atlas-metric')
+  await back()
+  widget()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
+  await until(() => !tile() && Boolean(element.querySelector('.atlas-reader iframe[sandbox]')))
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await window.smoke.capture('atlas-artifact')
+  await back()
+  await callTool(backend, thread, 'edit_atlas', {
+    topic: 'Next / launch',
+    op: 'init',
+    nodes: [{ id: 'notes', rev: 0, title: 'Ready to launch', html: '<p style="text-align:center;font-size:32px">Go live on Friday</p>' }],
+  })
+  await until(() => Boolean(element.querySelector('button[aria-label="Topics"]')))
   async function choose(name: string) {
-    element.querySelector<HTMLButtonElement>('button[aria-label="Projects"]')!.click()
+    element.querySelector<HTMLButtonElement>('button[aria-label="Topics"]')!.click()
     const item = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((button) => button.textContent === name)
     await until(() => Boolean(item()))
+    if (name === 'Next / launch') {
+      await new Promise((resolve) => setTimeout(resolve, 320))
+      await window.smoke.capture('atlas-topics')
+    }
     item()!.click()
   }
-  await choose('Jaz')
-  await until(() => !tile() && element.querySelector<HTMLImageElement>('[data-atlas-node="harness"] img')?.naturalWidth === 91)
-  await choose('No project')
-  await until(() => Boolean(tile()) && !element.querySelector('[data-atlas-node="desktop"]'))
-  console.log('ATLAS_NO_PROJECT_PASSED')
+  await choose('Next / launch')
+  await until(() => tile()?.querySelector('.atlas-title')?.textContent === 'Ready to launch' && Boolean(tile()?.querySelector('iframe[sandbox]')))
+  await callTool(backend, thread, 'atlas_presence', { topic: 'Next / launch', node: 'notes', x: 0.2, y: 0.5 })
+  await until(() => Boolean(tile()?.querySelector('.atlas-cursor')))
+  await new Promise((resolve) => setTimeout(resolve, 480))
+  await window.smoke.capture('atlas-html')
+  await choose('Performance')
+  await until(() => Boolean(tile()?.querySelector('.atlas-metric')) && !element.querySelector('.atlas-cursor'))
+  console.log('ATLAS_TOPICS_PASSED')
 }

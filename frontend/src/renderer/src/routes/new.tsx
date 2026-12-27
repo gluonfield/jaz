@@ -318,7 +318,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       <NewSessionHome
         creating={creating}
         disabled={isViewer || !runtimeAvailable || !canStart}
-        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? 'What should we map in Atlas?' : undefined}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? 'What should Atlas remember?' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         model={isMobile ? null : agentControls}

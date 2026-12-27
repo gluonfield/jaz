@@ -728,7 +728,7 @@ export function ThreadView({
                   ) : null}
                   <Composer
                     ref={composer}
-                    placeholder={canvasContexts.present ? canvasContexts.placeholder : atlas ? 'Ask Jaz…' : placeholder}
+                    placeholder={canvasContexts.present ? canvasContexts.placeholder : atlas ? 'What should we keep in view?' : placeholder}
                     streaming={sessionRunning}
                     suggestedPrompt={derived.suggestedPrompt}
                     commands={derived.agentSession?.commands ?? undefined}
@@ -765,7 +765,8 @@ export function ThreadView({
               <div ref={boardChat.containerRef} className={`relative h-full min-w-0 flex-1${boardChat.resizing ? ' canvas-chat-resizing' : ''}`}>
                 {atlas ? <ThreadAtlas
                   key={session.id}
-                  session={session}
+                  sessionId={session.id}
+                  plan={livePlan}
                   inset={boardChat.shown && !isMobile ? boardChat.width + 8 : 0}
                   working={sessionRunning}
                   onOpenFile={sidePanel.openFile}

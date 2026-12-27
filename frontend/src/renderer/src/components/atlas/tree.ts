@@ -1,6 +1,10 @@
 import type { AtlasNode } from '@/lib/api/atlas'
 
-export function atlasTree(nodes: Map<string, AtlasNode>, project: string) {
+export function hasContent(node: AtlasNode) {
+  return Boolean(node.file || node.html || node.image || node.metric?.length)
+}
+
+export function atlasTree(nodes: Map<string, AtlasNode>, topic: string) {
   const children = new Map<string, AtlasNode[]>()
   for (const node of nodes.values()) {
     const parent = node.parent ?? ''
@@ -23,7 +27,7 @@ export function atlasTree(nodes: Map<string, AtlasNode>, project: string) {
   }
 
   function breadcrumb(id: string) {
-    return [project, ...path(id).map((node) => node.title)].join(' › ')
+    return [topic, ...path(id).map((node) => node.title)].join(' › ')
   }
 
   function find(query: string) {
@@ -36,7 +40,13 @@ export function atlasTree(nodes: Map<string, AtlasNode>, project: string) {
       .sort((a, b) => Number(b.title.toLowerCase().includes(words[0])) - Number(a.title.toLowerCase().includes(words[0])))
   }
 
-  return { nodes, children, path, breadcrumb, find }
+  function destination(id: string) {
+    const node = nodes.get(id)
+    if (!node) return ''
+    return children.has(id) || hasContent(node) ? id : (node.parent ?? '')
+  }
+
+  return { nodes, children, path, breadcrumb, find, destination }
 }
 
 export type Tree = ReturnType<typeof atlasTree>

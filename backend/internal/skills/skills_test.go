@@ -146,7 +146,7 @@ func TestBuiltinSkills(t *testing.T) {
 			}
 			byName[sk.Name] = sk
 		}
-		wantNames := []string{"anatomy", "impeccable", "make-interfaces-feel-better", "pptx", "web-artifacts-builder"}
+		wantNames := []string{"anatomy", "atlas", "impeccable", "make-interfaces-feel-better", "pptx", "web-artifacts-builder"}
 		if got := slices.Sorted(maps.Keys(byName)); !slices.Equal(got, wantNames) {
 			t.Fatalf("skill names = %q, want %q", got, wantNames)
 		}

@@ -117,7 +117,7 @@ const dial = `<g transform="translate(240 150)">${dot(0, 0, 151, 'url(#haze)')}$
 const illustrations = new Map<string, string>()
 
 export function illustration(icon: string) {
-  const name = Object.hasOwn(art, icon) ? icon : 'folder'
+  const name = Object.hasOwn(art, icon) ? icon : 'pages'
   const cached = illustrations.get(name)
   if (cached) return cached
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" stroke-linecap="round" stroke-linejoin="round">${wash}${dial}${art[name]()}</svg>`

@@ -1,4 +1,4 @@
-package projects
+package atlas
 
 import (
 	"encoding/json"
@@ -8,13 +8,19 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
+	domain "github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
-	"github.com/gluonfield/jaz/backend/internal/projects"
+	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
-func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
+type Handler struct {
+	Service *domain.Service
+}
+
+func (h Handler) Events(w http.ResponseWriter, r *http.Request, session storage.Session) {
 	after := int64(0)
 	if raw := r.URL.Query().Get("after_seq"); raw != "" {
 		var err error
@@ -24,20 +30,15 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var atlas *projects.Atlas
-	var err error
-	if thread := r.PathValue("thread"); thread != "" {
-		atlas, err = h.projects.ThreadAtlas(thread)
-	} else {
-		atlas, err = h.projects.ProjectAtlas(r.PathValue("id"))
-	}
+	name := strings.TrimSpace(r.URL.Query().Get("topic"))
+	board, err := h.Service.Board(session)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	ctx := r.Context()
-	changes := atlas.Watch(ctx)
-	view, err := atlas.View(after)
+	changes := board.Watch(ctx)
+	view, err := board.View(name, after)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -45,14 +46,14 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	controller := http.NewResponseController(w)
-	keepalive := time.NewTicker(overviewKeepalive)
+	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
-	send := func(view projects.AtlasView) error {
+	send := func(view domain.View) error {
 		data, err := json.Marshal(view)
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(w, "id: %d\nevent: atlas\ndata: %s\n\n", view.Seq, data); err != nil {
+		if _, err := fmt.Fprintf(w, "id: %d\nevent: atlas_topic\ndata: %s\n\n", view.Seq, data); err != nil {
 			return err
 		}
 		return controller.Flush()
@@ -71,14 +72,14 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 		case <-keepalive.C:
 			// The keepalive also picks up journal entries from other processes.
 		}
-		current, err := atlas.View(view.Seq)
+		current, err := board.View(name, view.Seq)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				fmt.Fprint(w, "event: closed\ndata: {}\n\n")
 			}
 			return
 		}
-		if current.Seq == view.Seq && slices.Equal(current.Cursors, view.Cursors) {
+		if current.Seq == view.Seq && slices.Equal(current.Topics, view.Topics) && slices.Equal(current.Cursors, view.Cursors) {
 			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil || controller.Flush() != nil {
 				return
 			}
@@ -87,4 +88,12 @@ func (h *Handler) AtlasEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		view = current
 	}
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	if errors.Is(err, fs.ErrNotExist) {
+		status = http.StatusNotFound
+	}
+	httpapi.WriteError(w, status, err)
 }

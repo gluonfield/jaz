@@ -9,7 +9,7 @@ type Target = { x: number; y: number; title: string; path: string; annotation: B
 
 export type Annotate = (note: BrowserAnnotation, draft?: string) => void
 
-export function useAtlasMenu(tree: Tree, scope: string, annotate?: Annotate) {
+export function useAtlasMenu(tree: Tree, thread: string, topic: string, annotate?: Annotate) {
   const [target, setTarget] = useState<Target>()
   const [editing, setEditing] = useState(false)
   function open(event: MouseEvent) {
@@ -27,7 +27,7 @@ export function useAtlasMenu(tree: Tree, scope: string, annotate?: Annotate) {
       title: node.title,
       path,
       annotation: {
-        url: `jaz://atlas/${scope}/${node.id}`,
+        url: `jaz://atlas/thread/${encodeURIComponent(thread)}/topic/${encodeURIComponent(topic)}/${node.id}`,
         target: quote || node.title,
         path: node.file ? `${path} · ${node.file}` : path,
         selector: `[data-atlas-node="${node.id}"]`,
@@ -41,7 +41,7 @@ export function useAtlasMenu(tree: Tree, scope: string, annotate?: Annotate) {
   }
   function attach(comment?: string) {
     if (!target) return
-    const draft = comment ? undefined : `Please remove “${target.title}” from Atlas (${target.path}). Keep the source files.`
+    const draft = comment ? undefined : `Please remove “${target.title}” from Atlas (${target.path}).`
     annotate?.({ ...target.annotation, comment }, draft)
     close()
   }
