@@ -3,8 +3,10 @@ package skills
 import (
 	"bytes"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -147,10 +149,9 @@ func TestBuiltinSkills(t *testing.T) {
 		return byName
 	}
 	bundled := load()
-	for _, name := range []string{"anatomy", "emil-design-eng", "impeccable", "make-interfaces-feel-better", "no-ai-slop", "pptx", "web-artifacts-builder"} {
-		if _, found := bundled[name]; !found {
-			t.Errorf("missing built-in skill %q", name)
-		}
+	wantNames := []string{"anatomy", "impeccable", "make-interfaces-feel-better", "pptx", "web-artifacts-builder"}
+	if got := slices.Sorted(maps.Keys(bundled)); !slices.Equal(got, wantNames) {
+		t.Fatalf("built-in skills = %q, want %q", got, wantNames)
 	}
 	anatomy := bundled["anatomy"]
 	dir := filepath.Dir(filepath.Dir(anatomy.Path))
