@@ -40,7 +40,10 @@ function readProfileKeychainEntitlements(profilePath, appId, execute) {
 }
 
 export function prepareMacSigning(options, packager, execute = execFileSync, env = process.env) {
-  const executable = resolve(options.app, 'Contents/MacOS', packager.appInfo.productFilename)
+  const bin = resolve(options.app, 'Contents/MacOS')
+  const executable = join(bin, packager.appInfo.productFilename)
+  const keychain = join(bin, 'jaz-keychain')
+  const notch = join(bin, 'jaz-notch')
   const envProfile = env.JAZ_MAC_PROVISIONING_PROFILE?.trim()
   const provisioningProfile = options.provisioningProfile || (envProfile && existsSync(resolve(envProfile)) ? resolve(envProfile) : undefined)
   let mergedEntitlements
@@ -69,16 +72,13 @@ export function prepareMacSigning(options, packager, execute = execFileSync, env
     ...(provisioningProfile ? { provisioningProfile } : {}),
     optionsForFile: (file) => {
       const fileOptions = options.optionsForFile(file)
-      const isKeychainHelper = file.endsWith('/Contents/MacOS/jaz-keychain')
-      const isAppHelper = isKeychainHelper || file.endsWith('/Contents/MacOS/jaz-notch')
-      const entitlements = mergedEntitlements && (file === options.app || isKeychainHelper) ? mergedEntitlements : undefined
-      if (!entitlements && !isAppHelper) {
-        return fileOptions
-      }
+      const isHelper = file === keychain || file === notch
+      const entitlements = file === options.app || file === keychain ? mergedEntitlements : undefined
+      if (!entitlements && !isHelper) return fileOptions
       return {
         ...fileOptions,
         ...(entitlements ? { entitlements } : {}),
-        ...(isAppHelper ? { additionalArguments: [...(fileOptions.additionalArguments ?? []), '--identifier', packager.appInfo.id] } : {}),
+        ...(isHelper ? { additionalArguments: [...(fileOptions.additionalArguments ?? []), '--identifier', packager.appInfo.id] } : {}),
       }
     },
   }

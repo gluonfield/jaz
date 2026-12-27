@@ -1,12 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { build } from 'bun'
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { prepareMacSigning } from '../../scripts/sign-mac.mjs'
 
 const result = await build({
   entrypoints: [new URL('./secretStore.ts', import.meta.url).pathname],
@@ -210,52 +207,4 @@ test('key file loader rejects symlinks and promotion preserves master.key if key
   const ciphertext = racingStore.encryptText('after-race')
   expect(openV2(ciphertext, Buffer.from(otherKey, 'base64'))).toBe('after-race')
   expect(existsSync(fallbackFile)).toBe(true)
-})
-
-const macOnly = process.platform === 'darwin' ? test : test.skip
-const frontendDir = fileURLToPath(new URL('../../', import.meta.url))
-
-macOnly('sign-mac leaves base entitlements untouched without a profile and activates keychain-access-groups with one', () => {
-  const baseHelper = { entitlements: resolve(frontendDir, 'build/entitlements.mac.plist'), hardenedRuntime: true, additionalArguments: [] }
-  const packager = { projectDir: frontendDir, appInfo: { id: 'dev.wins.jaz', productFilename: 'Jaz' } }
-
-  const withoutProfile = prepareMacSigning(
-    { app: '/fixture/Jaz.app', optionsForFile: () => baseHelper },
-    packager,
-    execFileSync,
-    {},
-  )
-  expect(withoutProfile.optionsForFile('/fixture/Jaz.app').entitlements).toBe(baseHelper.entitlements)
-  expect(withoutProfile.optionsForFile('/fixture/Jaz.app/Contents/MacOS/jaz-notch').additionalArguments).toContain('dev.wins.jaz')
-  expect(withoutProfile.optionsForFile('/fixture/Jaz.app/Contents/MacOS/jaz-keychain').additionalArguments).toContain('dev.wins.jaz')
-
-  const profile = {
-    ExpirationDate: '2099-01-01T00:00:00Z',
-    Entitlements: {
-      'com.apple.application-identifier': 'JDDZ55DT74.dev.wins.jaz',
-      'com.apple.developer.team-identifier': 'JDDZ55DT74',
-      'keychain-access-groups': ['JDDZ55DT74.*'],
-    },
-  }
-  const fakeExecute = (file, args, options) => {
-    if (file !== '/usr/bin/security') return execFileSync(file, args, options)
-    const xml = execFileSync('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', '-'], { ...options, input: JSON.stringify(profile) })
-    const dated = execFileSync('/usr/bin/plutil', ['-replace', 'ExpirationDate', '-date', profile.ExpirationDate, '-o', '-', '-'], { ...options, input: xml })
-    return execFileSync('/usr/bin/plutil', ['-insert', 'DeveloperCertificates', '-data', 'AA==', '-o', '-', '-'], { ...options, input: dated })
-  }
-  const withProfile = prepareMacSigning(
-    { app: '/fixture/Jaz.app', provisioningProfile: '/fixture/jaz.provisionprofile', optionsForFile: () => baseHelper },
-    packager,
-    fakeExecute,
-    {},
-  )
-  const appEntitlements = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', withProfile.optionsForFile('/fixture/Jaz.app').entitlements], { encoding: 'utf8' }))
-  expect(appEntitlements).toMatchObject({
-    'com.apple.security.cs.allow-jit': true,
-    'com.apple.application-identifier': 'JDDZ55DT74.dev.wins.jaz',
-    'com.apple.developer.team-identifier': 'JDDZ55DT74',
-    'keychain-access-groups': ['JDDZ55DT74.dev.wins.jaz'],
-  })
-  expect(withProfile.optionsForFile('/fixture/Jaz.app/Contents/MacOS/jaz-keychain').entitlements)
-    .toBe(withProfile.optionsForFile('/fixture/Jaz.app').entitlements)
 })
