@@ -1,8 +1,9 @@
-# v0.0.343
+# v0.0.344
 
 Changes since v0.0.340
 
 - Install Jaz on Intel Macs, Windows on Arm, and Linux on x64 or Arm64.
+- Play MP4, WebM, and MOV videos in the chat and project side panels.
 - Zooming in Canvas and opening or closing the sidebar feel smoother.
 - Choose Sonnet 5.6 alongside Opus 5.6 in the Claude model picker.
 - Send audio recordings to coding agents that support audio attachments.
