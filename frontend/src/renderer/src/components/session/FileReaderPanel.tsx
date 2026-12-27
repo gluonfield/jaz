@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileText, LoaderCircle } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useContext, useMemo, useState } from 'react'
 import type { AppSource } from '@/components/apps/SaveAsApp'
-import { SandboxedFrame } from '@/components/artifacts/SandboxedFrame'
+import { FrameBridge, SandboxedFrame } from '@/components/artifacts/SandboxedFrame'
 import { HighlightedCodeLine, useSyntaxHighlightedLines } from '@/components/session/HighlightedCode'
 import { DocumentEditor, isEditableDocument } from '@/components/document/DocumentEditor'
 import { FileReaderLinkProvider, RenderedMarkdown } from '@/components/session/MessageMarkdown'
@@ -235,7 +235,8 @@ function HTMLFileView({ sessionId, cloudRunId, file, fileRoot, visible, onOpenFi
 }) {
   const { data, error, isPending } = useQuery({ ...sessionHTMLFileQuery(sessionId, file, cloudRunId), enabled: visible })
   const theme = useArtifactThemeCSS()
-  const doc = useMemo(() => data && buildHTMLFileDocument(data, theme), [data, theme])
+  const hostScript = useContext(FrameBridge)?.hostScript
+  const doc = useMemo(() => data && buildHTMLFileDocument(data, theme, { hostScript }), [data, theme, hostScript])
   const path = !cloudRunId && fileRoot && !isAbsoluteFilePath(file.path)
     ? normalizeFilePath(`${fileRoot}/${file.path}`)
     : data?.path ?? file.path

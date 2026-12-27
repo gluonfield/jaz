@@ -121,19 +121,17 @@
 }
 .atlas-stage {
   position: absolute;
-  inset: clamp(52px, 8cqh, 84px) 2.5% max(70px, 13cqh, var(--dock, 0px));
+  inset: max(88px, 13cqh) 2.5% max(70px, 13cqh, var(--dock, 0px));
+  overflow: clip;
+}
+.atlas-scene {
+  position: absolute;
+  inset: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   touch-action: pan-y;
-}
-.atlas-path + .atlas-stage {
-  top: max(88px, 13cqh);
-}
-.atlas-scene {
-  position: absolute;
-  inset: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -183,7 +181,13 @@
   align-self: end;
   border-radius: 9px;
 }
-.atlas-preview > div:not(.atlas-metric) {
+.atlas-widget {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.atlas-preview > :is(.atlas-widget, div:not(.atlas-metric)) {
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -474,7 +478,8 @@
   .atlas-plan + .atlas-search {
     margin-left: auto;
   }
-  .atlas-head:has(.atlas-plan) ~ :is(.atlas-path, .atlas-stage) {
+  .atlas-path,
+  .atlas-stage {
     margin-top: 34px;
   }
 }

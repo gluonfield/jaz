@@ -1,156 +1,178 @@
 import { animate, useMotionValue, useTransform, type MotionValue } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { motionReduced } from '@/lib/motionReduced'
+import { listenToAtlas } from './gestures'
 import type { Tree } from './tree'
 
-type Location = { id: string; fact?: string }
-type Destination = Location & { inward: boolean; origin?: string }
+type View = { tree: Tree; id: string; fact?: string; key: number; origin?: string }
+type Move = { to: View; direction: -1 | 0 | 1; origin?: string; goal: number }
 
-function enter(tile: HTMLElement) {
-  const rect = tile.getBoundingClientRect()
-  const scene = tile.parentElement!.getBoundingClientRect()
+function crossesLevel(delta: number) {
+  return delta >= 0.29 || delta <= -0.34
+}
+
+function useFrame(progress: MotionValue<number>, move: Move | undefined, entering: boolean) {
+  const direction = (move?.direction ?? 0) * (entering ? -1 : 1)
+  const depth = direction > 0 ? 1.55 : direction < 0 ? 0.55 : 1
+  const opacity = useTransform(progress, [0, 1], entering ? [0, 1] : [1, 0])
+  const scale = useTransform(progress, [0, 1], entering ? [depth, 1] : [1, depth])
+  return { scale, opacity, transformOrigin: move?.origin }
+}
+
+function destination(view: View, target: string, tile?: Element): Move {
+  const { tree, id, key } = view
+  const to = tree.destination(target)
+  const ancestor = !to || tree.path(id).some((node) => node.parent === to)
+  let origin
+  if (tile) {
+    const rect = tile.getBoundingClientRect()
+    const scene = tile.parentElement!.getBoundingClientRect()
+    origin = `${((rect.left + rect.width / 2 - scene.left) / scene.width) * 100}% ${((rect.top + rect.height / 2 - scene.top) / scene.height) * 100}%`
+  }
   return {
-    id: tile.dataset.atlasNode!,
-    inward: true,
-    origin: `${rect.left + rect.width / 2 - scene.left}px ${rect.top + rect.height / 2 - scene.top}px`,
+    to: { tree, id: to, key: key + 1, fact: to !== target ? target : undefined, origin },
+    direction: ancestor ? -1 : 1,
+    origin: ancestor && to === (tree.nodes.get(id)?.parent ?? '') ? view.origin : origin,
+    goal: 1,
   }
 }
 
-function useFrame(progress: MotionValue<number>, target: Destination | undefined, entering: boolean) {
-  const opacity = useTransform(progress, [0, 1], entering ? [0, 1] : [1, 0])
-  const scale = useTransform(opacity, [0, 1], [target?.inward === entering ? 0.22 : 3.4, 1])
-  return target && { scale, opacity, transformOrigin: target.origin }
+function nearestTile(stage: HTMLElement, x: number, y: number) {
+  let nearest: HTMLElement | undefined
+  let best = Infinity
+  for (const tile of stage.querySelectorAll<HTMLElement>('.atlas-scene:not([inert]) > .atlas-tile')) {
+    const rect = tile.getBoundingClientRect()
+    const distance = Math.hypot(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2)
+    if (distance < best) {
+      nearest = tile
+      best = distance
+    }
+  }
+  return nearest?.querySelector('.atlas-enter') ? nearest : undefined
+}
+
+function replaceScene(view: View, tree: Tree, id: string) {
+  if (id !== view.id || view.tree.topic !== tree.topic || view.tree.targets.get(id)?.kind !== tree.targets.get(id)?.kind) return true
+  const before = view.tree.nodes.get(id)
+  const after = tree.nodes.get(id)
+  if (before?.html !== after?.html || before?.file !== after?.file || before?.image !== after?.image) return true
+  const tiles = view.tree.children.get(id) ?? []
+  const next = tree.children.get(id) ?? []
+  return tiles.length !== next.length || tiles.some((tile, index) => tile.id !== next[index].id)
 }
 
 export function useAtlasCamera(tree: Tree) {
   const stage = useRef<HTMLDivElement>(null)
-  const [focus, setFocus] = useState<Location>({ id: '' })
-  const id = tree.destination(focus.id)
-  // Retire a closed level if a live edit removes its last child.
-  if (id !== focus.id) setFocus({ id })
-  const current = tree.nodes.get(id)
-  const parent = current?.parent ?? ''
-  const reading = Boolean(id && tree.targets.get(id)?.kind !== 'branch')
-  const [preview, setPreview] = useState<Destination>()
+  const [view, setView] = useState<View>({ id: '', tree, key: 0 })
+  const [move, setMove] = useState<Move>()
   const progress = useMotionValue(0)
-  const committing = useRef(false)
-  const outgoing = useFrame(progress, preview, false)
-  const incoming = useFrame(progress, preview, true)
-
-  const move = useCallback(
-    (target?: Destination, distance = 1) => {
-      if (committing.current) return
-      if (target?.fact && target.id === id) {
-        setFocus(target)
-        return
-      }
-      const goal = target && target.id !== id ? distance : 0
-      if (motionReduced()) {
-        if (goal === 1 && target) setFocus(target)
-        return
-      }
-      if (goal === 0 && progress.get() === 0) return
-      if (goal) setPreview(target)
-      if (goal > 0 && goal < 1) {
-        progress.jump(goal)
-        return
-      }
-      committing.current = goal === 1
-      animate(progress, goal, {
-        duration: goal ? 0.32 : 0.16,
-        ease: [0.2, 0, 0, 1],
-        onComplete() {
-          if (target && goal) setFocus(target)
-          setPreview(undefined)
-          committing.current = false
-        },
-      })
-    },
-    [id, progress],
-  )
-
-  useLayoutEffect(() => {
-    if (!preview) progress.jump(0)
-  }, [preview, progress])
-
-  useLayoutEffect(() => {
-    if (focus.fact) stage.current?.querySelector<HTMLElement>(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${focus.fact}"]`)?.focus()
-  }, [focus])
+  const outgoing = useFrame(progress, move, false)
+  const incoming = useFrame(progress, move, true)
+  const positions = useRef(new Map<string, number>())
+  const pending = useRef<string | { delta: number; x: number; y: number } | undefined>(undefined)
 
   const jump = useCallback(
     (target: string) => {
-      const to = tree.destination(target)
-      const tile = stage.current?.querySelector<HTMLElement>(`.atlas-tile[data-atlas-node="${to}"]`)
-      const destination = tile ? enter(tile) : { id: to, inward: !!to && !tree.path(id).some((node) => node.parent === to) }
-      move(to === target ? destination : { ...destination, fact: target })
+      const tile = stage.current?.querySelector(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${target}"]`)
+      const next = destination(view, target, tile ?? undefined)
+      if (move) {
+        if (!move.direction) {
+          pending.current = target
+          return
+        }
+        if (move.to.id === next.to.id) {
+          pending.current = undefined
+          setMove({ ...move, to: { ...move.to, fact: next.to.fact }, goal: 1 })
+        } else {
+          pending.current = target
+          setMove({ ...move, goal: 0 })
+        }
+      } else if (next.to.id !== view.id) setMove(next)
+      else if (next.to.fact) setView({ ...view, fact: next.to.fact })
     },
-    [id, move, tree],
+    [view, move],
   )
 
-  useEffect(() => {
-    const world = stage.current!
-    let wheelEnd: ReturnType<typeof setTimeout>
-    let amount = 0
-    let start = 0
-    let into: Destination | undefined
-    const out = { id: parent, inward: false }
-    function begin(left: number, top: number) {
-      into = undefined
-      let nearest = Infinity
-      for (const tile of world.querySelectorAll<HTMLElement>('.atlas-scene:not([inert]) > .atlas-tile')) {
-        const rect = tile.getBoundingClientRect()
-        const distance = Math.hypot(left - rect.left - rect.width / 2, top - rect.top - rect.height / 2)
-        if (distance < nearest) {
-          nearest = distance
-          into = tile.querySelector('.atlas-enter') ? enter(tile) : undefined
-        }
-      }
-    }
-    function zoom(value: number) {
-      const distance = Math.abs(value)
-      move(value > 0 ? into : out, distance >= (value > 0 ? 0.29 : 0.34) ? 1 : distance)
-    }
-    function end() {
-      move()
-      start = 0
-      amount = 0
-    }
-    function wheel(event: WheelEvent) {
-      if (!event.ctrlKey && !amount) {
-        if (reading || world.scrollHeight > world.clientHeight) return
-        if (event.target instanceof Element && event.target.closest('.atlas-peek')) return
-      }
-      event.preventDefault()
-      if (!amount) begin(event.clientX, event.clientY)
-      amount -= event.deltaY * (event.deltaMode ? 16 : 1) * (event.ctrlKey ? 0.015 : 0.0085)
-      zoom(amount)
-      clearTimeout(wheelEnd)
-      wheelEnd = setTimeout(end, 140)
-    }
-    function pinch(event: TouchEvent) {
-      if (event.touches.length !== 2) return
-      event.preventDefault()
-      const [a, b] = event.touches
-      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-      if (!start) {
-        start = distance
-        begin((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
-      } else zoom(distance / start - 1)
-    }
-    world.addEventListener('wheel', wheel, { passive: false })
-    world.addEventListener('touchstart', pinch, { passive: false })
-    world.addEventListener('touchmove', pinch, { passive: false })
-    world.addEventListener('touchend', end)
-    world.addEventListener('touchcancel', end)
-    return () => {
-      clearTimeout(wheelEnd)
-      world.removeEventListener('wheel', wheel)
-      world.removeEventListener('touchstart', pinch)
-      world.removeEventListener('touchmove', pinch)
-      world.removeEventListener('touchend', end)
-      world.removeEventListener('touchcancel', end)
-    }
-  }, [id, parent, reading, move])
+  const next = move?.to
+  useLayoutEffect(() => {
+    if (!next) return
+    const current = stage.current!.querySelector('.atlas-scene:not([inert])')!
+    const incoming = stage.current!.querySelector('.atlas-scene[inert]')!
+    if (next.tree.topic !== view.tree.topic) positions.current.clear()
+    else positions.current.set(view.id, current.scrollTop)
+    incoming.scrollTop = positions.current.get(next.id) ?? 0
+  }, [next, view])
 
-  return { stage, id, jump, next: preview && tree.destination(preview.id), outgoing, incoming }
+  useLayoutEffect(() => {
+    if (move) return
+    progress.jump(0)
+    // An edit that arrived mid-zoom starts its own transition at zero.
+    if (view.tree !== tree) {
+      const id = tree.topic === view.tree.topic ? (view.tree.path(view.id).findLast((node) => tree.targets.has(node.id))?.id ?? '') : ''
+      if (view.tree.nodes.size && replaceScene(view, tree, id)) {
+        const origin = id === view.id ? view.origin : undefined
+        setMove({ to: { id, tree, key: view.key + 1, origin }, direction: 0, goal: 1 })
+      } else setView({ ...view, tree })
+      return
+    }
+    const target = pending.current
+    pending.current = undefined
+    if (typeof target === 'string') jump(target)
+    else if (target) zoom(target.delta, target.x, target.y)
+  }, [move, progress, jump, tree, view])
+
+  useLayoutEffect(() => {
+    if (!move) return
+    const settling = move.goal === 0 || move.goal === 1
+    const finish = () => {
+      if (move.goal) setView(move.to)
+      setMove(undefined)
+    }
+    if (motionReduced()) return settling ? finish() : undefined
+    const animation = animate(progress, move.goal, {
+      duration: !settling ? 0.075 : move.goal && move.direction ? 0.32 : 0.18,
+      ease: settling ? [0.25, 0, 0.25, 1] : 'easeOut',
+      onComplete: settling ? finish : undefined,
+    })
+    return () => animation.stop()
+  }, [move, progress])
+
+  const zoom = useEffectEvent((delta: number, x: number, y: number) => {
+    if (move?.direction === 0) {
+      const queued = pending.current
+      if (typeof queued !== 'string' && !crossesLevel(queued?.delta ?? 0)) {
+        pending.current = delta ? { delta: (queued?.delta ?? 0) + delta, x, y } : undefined
+      }
+      return
+    }
+    if (!delta) {
+      setMove((active) => (active && active.goal > 0 && active.goal < 1 ? { ...active, goal: 0 } : active))
+      return
+    }
+    const tile = delta > 0 && !move ? nearestTile(stage.current!, x, y) : undefined
+    const target = delta > 0 ? tile?.dataset.atlasNode : (view.tree.nodes.get(view.id)?.parent ?? '')
+    const start = !move && target !== undefined && target !== view.id ? destination(view, target, tile) : undefined
+    const current = progress.get()
+    setMove((active) => {
+      const next = active ?? start
+      if (!next?.direction) return active
+      const change = delta * next.direction
+      if (active?.goal === 1) return change > 0 ? active : { ...active, goal: 0 }
+      if (active?.goal === 0 && change < 0) return active
+      const value = (active?.goal || current) + change
+      const goal = Math.max(0, value)
+      return { ...next, goal: crossesLevel(goal * next.direction) ? 1 : goal }
+    })
+  })
+
+  useLayoutEffect(() => listenToAtlas(stage.current!, zoom), [])
+
+  useLayoutEffect(() => {
+    if (!view.fact) return
+    const tile = stage.current?.querySelector<HTMLElement>(`.atlas-scene:not([inert]) > .atlas-tile[data-atlas-node="${view.fact}"]`)
+    tile?.focus({ preventScroll: true })
+    tile?.scrollIntoView({ block: 'nearest', behavior: motionReduced() ? 'instant' : 'smooth' })
+  }, [view.fact, view.key])
+
+  return { stage, view, jump, next, outgoing, incoming }
 }

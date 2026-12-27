@@ -1,9 +1,9 @@
 import { LoaderCircle } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { buildArtifactDocument, forwardCanvasWheel } from '@/lib/artifactDocument'
 import { ARTIFACT_START_HEIGHT, artifactSourceKey, createHeightThrottle, type AgentState, type ArtifactInput, type ResolvedAsset } from '@/lib/artifacts'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
-import { SandboxedFrame, type ArtifactMessage } from './SandboxedFrame'
+import { FrameBridge, SandboxedFrame, type ArtifactMessage } from './SandboxedFrame'
 
 // How tall each artifact last drew, so that one drawn again has its room from
 // the first frame.
@@ -26,6 +26,7 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
   onResolveAsset?: (path: string) => Promise<ResolvedAsset>
 }) {
   const theme = useArtifactThemeCSS()
+  const hostScript = useContext(FrameBridge)?.hostScript
   const frameRef = useRef<HTMLIFrameElement>(null)
   const savedViewState = useRef(viewState)
   const key = useMemo(() => artifactSourceKey(input), [input])
@@ -36,13 +37,14 @@ export function ArtifactFrame({ input, data, agentState, viewState, pluginView =
     if (executionError) return ''
     return buildArtifactDocument(input, theme, {
       ...built,
+      hostScript,
       viewState: savedViewState.current,
       pluginView,
       forwardWheel,
       assetOrigin,
       resolveAsset: hasResolveAsset,
     })
-  }, [assetOrigin, built, executionError, forwardWheel, hasResolveAsset, input, pluginView, theme])
+  }, [assetOrigin, built, executionError, forwardWheel, hasResolveAsset, hostScript, input, pluginView, theme])
   const sendData = useCallback(() => {
     const frame = frameRef.current?.contentWindow
     if (data !== built.data) frame?.postMessage({ type: 'jaz:canvas-data', data }, '*')

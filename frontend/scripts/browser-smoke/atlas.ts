@@ -1,3 +1,12 @@
+async function pinchOut(target: Element) {
+  const box = target.getBoundingClientRect()
+  const x = Math.round(box.x + box.width / 2)
+  const y = Math.round(box.y + box.height / 2)
+  if (document.elementFromPoint(x, y) !== target) throw new Error('Pinch missed the open artifact')
+  await window.smoke.wheel(x, y, 8, true)
+  await window.smoke.wheel(x, y, 20, true)
+}
+
 async function capture(name: string) {
   await new Promise((resolve) => setTimeout(resolve, 480))
   await window.smoke.capture('atlas-' + name)
@@ -35,7 +44,7 @@ export async function exerciseAtlas(
   image.click()
   await until(() => !image.isConnected && Boolean(element.querySelector<HTMLImageElement>('.atlas-reader img')?.naturalWidth))
   await capture('image')
-  element.querySelector<HTMLButtonElement>('button[aria-label="Back one level"]')!.click()
+  await pinchOut(element.querySelector('.atlas-reader img')!)
   await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
   const plan = () => element.querySelector<HTMLButtonElement>('.atlas-plan button')
   if (plan()) throw new Error('Atlas showed progress without active steps')
@@ -128,7 +137,7 @@ export async function exerciseAtlas(
   await setPlan('completed')
   await until(() => !plan())
   await window.smoke.wheel(100, 200, 160)
-  await until(() => element.querySelector('.atlas-stage')!.scrollTop > 0)
+  await until(() => element.querySelector('.atlas-scene')!.scrollTop > 0)
   chatToggle().click()
 }
 
@@ -197,11 +206,13 @@ export async function exerciseStandaloneAtlas(
   widget()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
   await until(() => !tile() && Boolean(element.querySelector('.atlas-reader iframe[sandbox]')))
   await capture('artifact')
-  await back()
+  await pinchOut(element.querySelector('.atlas-reader iframe')!)
+  await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
   await callTool(backend, thread, 'edit_atlas', {
     topic: 'Next / launch',
     op: 'init',
-    nodes: [{ id: 'notes', rev: 0, title: 'Ready to launch', html: '<p style="text-align:center;font-size:32px">Go live on Friday</p>' }],
+    nodes: [{ id: 'notes', rev: 0, title: 'Ready to launch', html: `<div style="height:1400px;text-align:center;font-size:32px">Go live on Friday</div>
+      <script>addEventListener('scroll', () => parent.postMessage({ offset: scrollY }, '*'))</script>` }],
   })
   await until(() => Boolean(element.querySelector('button[aria-label="Topics"]')))
   async function choose(name: string) {
@@ -218,6 +229,24 @@ export async function exerciseStandaloneAtlas(
   await callTool(backend, thread, 'atlas_presence', { topic: 'Next / launch', node: 'notes', x: 0.2, y: 0.5 })
   await until(() => Boolean(tile()?.querySelector('.atlas-cursor')))
   await capture('html')
+  tile()!.querySelector<HTMLButtonElement>('.atlas-enter')!.click()
+  await until(() => !tile() && Boolean(element.querySelector('.atlas-reader iframe')))
+  const frame = element.querySelector<HTMLIFrameElement>('.atlas-reader iframe')!
+  let scrolled = false
+  const receive = (event: MessageEvent) => {
+    if (event.source === frame.contentWindow && event.data?.offset > 0) scrolled = true
+  }
+  window.addEventListener('message', receive)
+  try {
+    const { x, y } = frame.getBoundingClientRect()
+    await window.smoke.pointer('mouseMove', Math.round(x + 60), Math.round(y + 60))
+    await window.smoke.wheel(Math.round(x + 60), Math.round(y + 60), 90)
+    await until(() => scrolled)
+  } finally {
+    window.removeEventListener('message', receive)
+  }
+  await pinchOut(frame)
+  await until(() => Boolean(tile()) && !element.querySelector('.atlas-reader'))
   await choose('Performance')
   await until(() => Boolean(tile()?.querySelector('.atlas-metric')) && !element.querySelector('.atlas-cursor'))
   // A live edit can close the current level. Restoring a child must not reopen it.

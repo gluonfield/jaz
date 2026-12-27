@@ -2,6 +2,8 @@ import { motion, type MotionStyle } from 'motion/react'
 import { ArrowLeft, ChevronDown, Layers, ListChecks, Search } from 'lucide-react'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
+import { FrameBridge } from '@/components/artifacts/SandboxedFrame'
+import { pinchBridge } from './gestures'
 import { AtlasContent } from '@/components/atlas/AtlasContent'
 import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
 import { PaletteScope } from '@/components/search/useCommandPaletteItems'
@@ -36,7 +38,7 @@ export function ThreadAtlas(props: Props) {
     <section ref={setRoot} className="atlas" style={{ paddingLeft: props.inset }} aria-label="Atlas">
       <div className="atlas-space">
         <ArtifactThemeRoot value={root}>
-          <Board key={selected} {...props} selected={selected} select={select} />
+          <Board {...props} selected={selected} select={select} />
         </ArtifactThemeRoot>
       </div>
     </section>
@@ -53,12 +55,12 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
   const root = snapshot?.root ?? ''
   const reader = useMemo(() => ({ sessionId, root, onOpenFile }), [sessionId, root, onOpenFile])
   const tree = useMemo(() => atlasTree(snapshot?.nodes ?? new Map(), topic), [snapshot?.nodes, topic])
-  const { stage, id, jump, next, outgoing, incoming } = useAtlasCamera(tree)
+  const { stage, view, jump, next, outgoing, incoming } = useAtlasCamera(tree)
+  const { id } = view
   const { open, menu } = useAtlasMenu(tree, sessionId, topic, onComment)
   const [ink, setInk] = useState(100)
   const register = useContext(PaletteScope)?.register
-  const path = tree.path(id)
-  const back = path.at(-1)?.parent ?? ''
+  const back = view.tree.nodes.get(id)?.parent ?? ''
   useEffect(() => {
     register?.((query) =>
       tree
@@ -74,12 +76,12 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
     )
     return () => register?.(undefined)
   }, [tree, jump, register])
-  const title = tree.nodes.get(id)?.title
+  const title = view.tree.nodes.get(id)?.title
   useEffect(() => {
-    const state = id || selected ? JSON.stringify({ topic, node: id || undefined, title }) : ''
+    const state = id || selected ? JSON.stringify({ topic: view.tree.topic, node: id || undefined, title }) : ''
     onReport('atlas', 'Atlas', state)
     return () => onReport('atlas', 'Atlas', '')
-  }, [id, title, topic, selected, onReport])
+  }, [id, title, view.tree.topic, selected, onReport])
   useWindowEvent(
     'keydown',
     (event) => {
@@ -95,18 +97,36 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
     Boolean(id),
   )
 
-  function scene(focus: string, style?: MotionStyle, preview = false) {
+  function path({ id, tree, key }: typeof view, style?: MotionStyle) {
+    if (!id) return null
+    return (
+      <motion.nav key={key} className="atlas-path" inert={key !== view.key} style={{ opacity: style?.opacity }}>
+        <button aria-label="Back one level" onClick={() => jump(back)}>
+          <ArrowLeft size={19} />
+        </button>
+        {tree.path(id).map((node) => (
+          <button key={node.id} onClick={() => jump(node.id)}>
+            {node.title}
+          </button>
+        ))}
+      </motion.nav>
+    )
+  }
+
+  function scene({ id, key, tree }: typeof view, style?: MotionStyle) {
     if (!snapshot) return null
-    const target = tree.targets.get(focus)
-    const tiles = tree.children.get(focus) ?? []
+    const target = tree.targets.get(id)
+    const tiles = tree.children.get(id) ?? []
     const columns = tiles.length === 4 ? 2 : Math.min(tiles.length, 4)
     const layout = { ...style, '--columns': columns, '--ink-level': ink / 100 }
     return (
-      <motion.div key={focus} className="atlas-scene" inert={preview} style={layout}>
+      <motion.div key={key} className="atlas-scene" inert={key !== view.key} style={layout}>
         {target && target.kind !== 'branch' ? (
-          <div className="atlas-reader" data-atlas-node={focus}>
-            <AtlasContent detail={target} reader={reader} working={working} visible={!preview} />
-            <Cursors id={focus} />
+          <div className="atlas-reader" data-atlas-node={id}>
+            <FrameBridge value={pinchBridge}>
+              <AtlasContent detail={target} reader={reader} working={working} />
+            </FrameBridge>
+            <Cursors id={id} />
           </div>
         ) : tiles.length ? (
           tiles.map((tile) => <AtlasTile key={tile.id} node={tile} reader={reader} target={tree.targets.get(tile.id)} jump={jump} />)
@@ -123,22 +143,12 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
   return (
     <>
       <AtlasHeader topic={topic} topics={snapshot?.topics ?? []} plan={plan} select={select} home={() => jump('')} />
-      {id && (
-        <nav className="atlas-path">
-          <button aria-label="Back one level" onClick={() => jump(back)}>
-            <ArrowLeft size={19} />
-          </button>
-          {path.map((node) => (
-            <button key={node.id} onClick={() => jump(node.id)}>
-              {node.title}
-            </button>
-          ))}
-        </nav>
-      )}
+      {path(view, next && outgoing)}
+      {next && path(next, incoming)}
       <div ref={stage} className="atlas-stage" onContextMenu={open}>
         <AtlasCursors value={snapshot?.cursors ?? []}>
-          {scene(id, outgoing)}
-          {next !== undefined && next !== id && scene(next, incoming, true)}
+          {scene(view, next && outgoing)}
+          {next && scene(next, incoming)}
         </AtlasCursors>
       </div>
       {menu}

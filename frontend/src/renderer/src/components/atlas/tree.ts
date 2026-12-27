@@ -61,7 +61,7 @@ export function atlasTree(nodes: Map<string, AtlasNode>, topic: string) {
     return targets.has(id) ? id : (nodes.get(id)?.parent ?? '')
   }
 
-  return { nodes, children, targets, path, breadcrumb, find, destination }
+  return { topic, nodes, children, targets, path, breadcrumb, find, destination }
 }
 
 export type Tree = ReturnType<typeof atlasTree>

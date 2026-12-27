@@ -1,6 +1,8 @@
-import { memo, useState } from 'react'
+import { memo, useContext, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
-import { ArtifactFrame } from '@/components/artifacts/ArtifactFrame'
+import { FrameBridge, SandboxedFrame } from '@/components/artifacts/SandboxedFrame'
+import { buildArtifactDocument } from '@/lib/artifactDocument'
+import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import type { AtlasNode } from '@/lib/api/atlas'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
@@ -71,26 +73,31 @@ export interface Reader {
   onOpenFile: (file: FileReference) => void
 }
 
+function AtlasWidget({ title, html }: Extract<Detail, { kind: 'widget' }>) {
+  const theme = useArtifactThemeCSS()
+  const hostScript = useContext(FrameBridge)?.hostScript
+  const doc = buildArtifactDocument({ title, code: html, loadingMessages: [] }, theme, { hostScript })
+  return <SandboxedFrame title={title} document={doc} className="atlas-widget" />
+}
+
 export const AtlasContent = memo(function AtlasContent({
   detail,
   reader,
   preview = false,
-  visible = true,
   working,
 }: {
   detail: Detail
   reader: Reader
   preview?: boolean
-  visible?: boolean
   working?: boolean
 }) {
-  if (detail.kind === 'widget') return <ArtifactFrame input={{ title: detail.title, code: detail.html, loadingMessages: [] }} />
+  if (detail.kind === 'widget') return <AtlasWidget {...detail} />
   if (detail.kind === 'metric') return <Metric series={detail.series} preview={preview} />
   return (
     <FileReaderPanel
       sessionId={reader.sessionId}
       fileRef={{ path: `${reader.root}/${detail.path}` }}
-      visible={visible}
+      visible
       working={working}
       preview={preview}
       onOpenFile={reader.onOpenFile}
