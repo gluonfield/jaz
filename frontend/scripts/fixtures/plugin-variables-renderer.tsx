@@ -17,7 +17,10 @@ const reports: Plugin = {
 const orders: Plugin = {
   ...plugin, id: 'orders', name: 'orders', display_name: 'Orders', auth: undefined,
 }
-const catalog = [plugin, reports, orders]
+const calendar: Plugin = {
+  ...plugin, id: 'calendar', name: 'calendar', display_name: 'Calendar', config_variables: undefined,
+}
+const catalog = [plugin, reports, orders, calendar]
 const calls: Array<string | Record<string, string>> = []
 window.open = () => null
 window.fetch = async (input, init) => {
@@ -62,11 +65,14 @@ const until = async (ready: () => unknown) => {
     await new Promise(requestAnimationFrame)
   }
 }
-const open = async (name: string) => {
+const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')
+const openWithPlus = async (name: string) => {
   const button = () => document.querySelector<HTMLButtonElement>(`[aria-label="Connect ${name}"]`)
   await until(button)
+  const before = calls.length
   button()!.click()
-  await until(() => document.querySelector('[role=dialog] input'))
+  await until(() => dialog()?.getAttribute('aria-label') === name)
+  if (calls.length !== before) throw new Error(`Opening ${name} sent a request before Connect`)
 }
 const submit = () => [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find((el) => el.innerText === 'Connect')!.click()
 const field = () => document.querySelector<HTMLInputElement>('[role=dialog] input')!
@@ -76,28 +82,39 @@ const enter = (value: string) => {
 }
 Object.assign(window, {
   scenario: async () => {
-    await open('Inventory')
-    const optional = !field().required && field().closest('label')!.innerText.includes('Optional')
+    await openWithPlus('Inventory')
+    const optional = field().checkVisibility() && !field().required && field().closest('label')!.innerText.includes('Optional')
+    const plusDetails = dialog()!.innerText
+    dialog()!.querySelector<HTMLButtonElement>('[aria-label=Close]')!.click()
+    await until(() => !dialog())
+    const card = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Inventory'))
+    card!.click()
+    await until(dialog)
+    const sameDetails = dialog()!.innerText === plusDetails
     enter('invalid')
     submit()
     await until(() => document.querySelector('[role=dialog] [role=alert]'))
     const retained = field().value
     enter('https://inventory.example')
     submit()
-    await until(() => !document.querySelector('[role=dialog]'))
-    await open('Inventory')
+    await until(() => !dialog())
+    await openWithPlus('Inventory')
     enter('temporary')
     enter('')
     submit()
-    await until(() => !document.querySelector('[role=dialog]'))
-    await open('Reports')
+    await until(() => !dialog())
+    await openWithPlus('Reports')
     submit()
-    await until(() => !document.querySelector('[role=dialog]'))
-    await open('Orders')
-    const beforeSubmit = calls.slice()
+    await until(() => dialog()?.querySelector('input:enabled'))
+    submit()
+    await until(() => !dialog())
+    await openWithPlus('Orders')
     enter('https://orders.example/api/mcp')
     submit()
-    await until(() => !document.querySelector('[role=dialog]'))
-    return { beforeSubmit, afterSubmit: calls.slice(beforeSubmit.length), optional, retained }
+    await until(() => !dialog())
+    await openWithPlus('Calendar')
+    submit()
+    await until(() => !dialog())
+    return { sameDetails, optional, retained, calls }
   },
 })

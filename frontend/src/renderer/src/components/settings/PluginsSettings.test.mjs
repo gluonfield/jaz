@@ -308,7 +308,7 @@ function catalogPlugins(count) {
 
 const renderedRows = (html) => html.match(/>Plugin \d{3}</g) ?? []
 
-test('the Marketplace grid offers a + that connects, and Disconnect says who it is for', () => {
+test('the Marketplace grid labels + with the plugin name, and Disconnect says who it is for', () => {
   const git = { origin: 'git', installed: true, enabled: true, icon: { kind: 'initials', value: 'Pl' } }
   const plugins = [
     { ...git, id: 'reports', name: 'reports', display_name: 'Reports' },
@@ -385,7 +385,7 @@ test('PluginsSettings keeps loaded plugins and offers Retry when a catalog refet
   expect(loadFailed.html).not.toContain('No plugins available')
 })
 
-test('a Cloud member disconnects the device’s 3D Model Viewer from its details and connects it again from the catalog', async () => {
+test('a Cloud member can use + to reopen the device viewer details and reconnect from the modal', async () => {
   expect(await offscreen('plugins', 'plugins', { '@/lib/cloudSession': 'plugins-cloud.ts' })).toEqual({
     seen: false,
     result: {
@@ -398,17 +398,20 @@ test('a Cloud member disconnects the device’s 3D Model Viewer from its details
   })
 }, 30_000)
 
-test('Connect offers optional variables, saves before sign-in, and preserves the draft on failure and saved values on blank input', async () => {
+test('+ opens the same details as the card and waits for Connect before adding, saving variables or signing in', async () => {
   expect(await offscreen('plugin-variables', null)).toEqual({
     seen: false,
     result: {
+      sameDetails: true,
       optional: true,
       retained: 'invalid',
-      beforeSubmit: [
+      calls: [
         { SERVER_URL: 'invalid' }, { SERVER_URL: 'https://inventory.example' },
-        '/v1/plugins/inventory/connect', '/v1/plugins/inventory/connect', 'reports', '/v1/plugins/reports/connect',
+        '/v1/plugins/inventory/connect', '/v1/plugins/inventory/connect',
+        'reports', '/v1/plugins/reports/connect',
+        'orders', { SERVER_URL: 'https://orders.example/api/mcp' }, '/v1/plugins/orders/connect',
+        '/v1/plugins/calendar/connect',
       ],
-      afterSubmit: ['orders', { SERVER_URL: 'https://orders.example/api/mcp' }, '/v1/plugins/orders/connect'],
     },
   })
 }, 20_000)

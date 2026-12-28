@@ -31,7 +31,7 @@ import { browsePlugins, type CatalogGroup, indexPlugins, PLUGIN_BATCH, revealedG
 import { pluginCanConnect, pluginRemovable, pluginSummary } from './pluginFormatting'
 import { PluginAvatar } from './PluginVisuals'
 import { CLOUD_GITHUB_ACCOUNT_ID } from './useCloudGitHubPlugin'
-import { usePluginActions, type PluginAction } from './usePluginActions'
+import { usePluginActions } from './usePluginActions'
 
 const CONNECTED_PREVIEW_LIMIT = 4
 const PLUGIN_GRID = 'grid grid-cols-1 gap-x-8 sm:grid-cols-2'
@@ -179,6 +179,29 @@ export function PluginsSettings({
     )
   }
 
+  const renderCatalogRow = (plugin: Plugin) => {
+    const action = quickAction(plugin)
+    const label = action && `${action.label} ${plugin.display_name}`
+    const open = () => setSelectedID(plugin.id)
+    return (
+      <PluginRow key={plugin.id} plugin={plugin} subtitle={plugin.description} onOpen={open}>
+        {action ? (
+          <IconButton
+            variant="ghost"
+            size="sm"
+            aria-label={label}
+            aria-haspopup="dialog"
+            title={label}
+            disabled={action.busy}
+            onClick={open}
+          >
+            {action.busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
+          </IconButton>
+        ) : null}
+      </PluginRow>
+    )
+  }
+
   const catalogAuthExpired = catalog.isError && isCloudAuthExpiredError(catalog.error)
   const catalogError = catalog.isError && !catalogAuthExpired ? (
     <div className="flex items-center justify-between gap-3" role="alert">
@@ -286,14 +309,7 @@ export function PluginsSettings({
             top={header}
             groups={groups}
             total={total}
-            renderPlugin={(plugin) => (
-              <CatalogPluginRow
-                key={plugin.id}
-                plugin={plugin}
-                action={quickAction(plugin)}
-                onOpen={() => setSelectedID(plugin.id)}
-              />
-            )}
+            renderPlugin={renderCatalogRow}
           />
         </div>
       )}
@@ -492,30 +508,6 @@ function CatalogSections({
   )
 }
 
-function CatalogPluginRow({ plugin, action, onOpen }: {
-  plugin: Plugin
-  action?: PluginAction
-  onOpen: () => void
-}) {
-  const actionLabel = action && `${action.label} ${plugin.display_name}`
-  return (
-    <PluginRow plugin={plugin} subtitle={plugin.description} onOpen={onOpen}>
-      {action ? (
-        <IconButton
-          variant="ghost"
-          size="sm"
-          aria-label={actionLabel}
-          title={actionLabel}
-          disabled={action.busy}
-          onClick={action.run}
-        >
-          {action.busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
-        </IconButton>
-      ) : null}
-    </PluginRow>
-  )
-}
-
 function PluginRow({
   plugin,
   subtitle,
@@ -529,7 +521,7 @@ function PluginRow({
 }) {
   return (
     <div className="flex items-center gap-3 rounded-[10px] px-2 py-2.5 transition-colors hover:bg-surface">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
+      <button type="button" aria-haspopup="dialog" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
         <PluginAvatar plugin={plugin} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

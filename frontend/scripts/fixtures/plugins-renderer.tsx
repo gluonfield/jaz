@@ -42,7 +42,7 @@ const button = (scope: ParentNode | null, label: string) =>
 // What the viewer's details offer: its action, and whether the Enabled switch shows.
 const details = () => ({ disconnect: Boolean(button(dialog(), 'Disconnect')), connect: Boolean(button(dialog(), 'Connect')), switch: Boolean(dialog()?.querySelector('[role=switch]')) })
 
-// Disconnects the viewer from its details, closes them, and connects it again from the catalog.
+// Reopening the details with + must leave the viewer disconnected until Connect.
 Object.assign(window, {
   scenario: async () => {
     await until(() => section('Connected'))
@@ -57,6 +57,8 @@ Object.assign(window, {
     await until(() => !dialog())
     const offered = { connected: names('Connected'), popular: names('Popular') }
     button(document, 'Connect 3D Model Viewer')!.click()
+    await until(() => button(dialog(), 'Connect'))
+    button(dialog(), 'Connect')!.click()
     await until(() => names('Connected').includes('3D Model Viewer'))
     return { connected, open, disconnected, offered, reconnected: names('Connected') }
   },
