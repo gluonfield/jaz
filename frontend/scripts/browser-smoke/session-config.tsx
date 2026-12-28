@@ -1,12 +1,11 @@
 import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { useState } from 'react'
 import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
-import { ThreadView } from '@/components/session/ThreadView'
+import { Route as sessionRoute } from '@/routes/sessions.$sessionId'
 import type { PreviewWebviewElement } from '@/components/session/previewWebview'
 import { ToastProvider } from '@/components/ui/toast'
 import type { AgentSessionConfigOption, Session } from '@/lib/api/types'
@@ -17,7 +16,6 @@ import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 
 export async function exerciseSessionConfig(): Promise<void> {
   const originalBackend = apiBaseUrl()
-  let changeThread: (id: string) => void
   const originalSize = { width: window.innerWidth, height: window.innerHeight }
   const savedChatWidth = localStorage.getItem('jaz.canvasChatWidth')
   localStorage.setItem('jaz.canvasChatWidth', '420')
@@ -80,22 +78,28 @@ export async function exerciseSessionConfig(): Promise<void> {
   element.append(content, slot)
   const root = createRoot(content)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const route = createRootRoute({ component: () => {
-    const [threadId, setThreadId] = useState(session.id)
-    changeThread = setThreadId
-    return (
+  const layout = createRootRoute({
+    component: () => (
       <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
         <div className="flex h-full flex-col">
           <header className="relative z-shell flex h-12 shrink-0 items-center gap-3 px-4">
             <TitlebarSlotOutlet />
             <div className="ml-auto"><TitlebarActionsOutlet /></div>
           </header>
-          <div className="min-h-0 flex-1"><ThreadView key={threadId} sessionId={threadId} /></div>
+          <div className="min-h-0 flex-1"><Outlet /></div>
         </div>
       </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
-    )
-  } })
-  const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })
+    ),
+  })
+  const router = createRouter({
+    routeTree: layout.addChildren([createRoute({
+      getParentRoute: () => layout,
+      path: '/sessions/$sessionId',
+      component: sessionRoute.options.component,
+      validateSearch: sessionRoute.options.validateSearch,
+    })]),
+    history: createMemoryHistory({ initialEntries: [`/sessions/${session.id}`] }),
+  })
   const until = async (check: () => boolean | Promise<boolean>) => {
     const deadline = Date.now() + 5000
     while (!await check()) {
@@ -297,7 +301,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     await window.smoke.capture('canvas-side-panel-mobile')
     await window.smoke.resize(1440, 900)
     setApiBaseUrl(await window.smoke.backend())
-    changeThread('canvas-agent')
+    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'canvas-agent' } })
     await until(() => element.querySelector('textarea') !== null && !element.querySelector('.canvas'))
     await new Promise((resolve) => setTimeout(resolve, 200))
     const presented = await fetch(`${apiBaseUrl()}/exercise-canvas-present`, { method: 'POST' })

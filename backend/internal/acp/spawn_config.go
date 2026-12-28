@@ -42,7 +42,7 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 	if req.MCPServerPolicy == "" {
 		req.MCPServerPolicy = mcpServerPolicyForSourceType(req.SourceType)
 	}
-	if req.MCPServerPolicy == "" && visualize.NormalizeSurface(req.ArtifactSurface) == visualize.SurfaceWidget {
+	if req.MCPServerPolicy == "" && req.ArtifactSurface == string(visualize.SurfaceWidget) {
 		req.MCPServerPolicy = MCPServerPolicyWidget
 	}
 	cfg, err := m.sessionAgentConfig(req.ACPAgent, req.CloudCredentialProfileID)

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -178,7 +177,7 @@ func TestCanonicalOpeningTurnIsAtomicAndReplayable(t *testing.T) {
 	}
 	defer store.Close()
 	manager := acp.NewManager(store, acp.Config{
-		Root: root, Workspace: filepath.Join(root, "workspaces", "default"),
+		Root: root, Workspace: t.TempDir(),
 		Agents: map[string]acp.AgentConfig{acp.AgentClaude: {Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}, Model: "opus"}},
 	}, nil)
 	defer manager.Close()

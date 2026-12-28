@@ -30,9 +30,10 @@ const (
 )
 
 func NormalizeSurface(surface string) Surface {
-	switch Surface(strings.TrimSpace(surface)) {
+	value := Surface(strings.TrimSpace(surface))
+	switch value {
 	case SurfaceWidget, SurfaceCanvas:
-		return Surface(strings.TrimSpace(surface))
+		return value
 	default:
 		return SurfaceChat
 	}

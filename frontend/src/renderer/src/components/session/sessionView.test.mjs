@@ -32,8 +32,11 @@ const data = (events = [], userAt = 1) => ({
   events,
 })
 
-test('a plan from the previous turn does not become the current working label', () => {
-  const plan = [{ content: 'Verify the layout', status: 'in_progress' }]
+test('the working label uses only an active step from the current turn', () => {
+  const pending = { content: 'Review', status: 'pending' }
+  const queued = event(2, 'plan_update', { acp: undefined, plan: { plan: [pending] } })
+  expect(deriveSessionView(data([queued]), []).livePlan).toBeUndefined()
+  const plan = [pending, { content: 'Verify the layout', status: 'in_progress' }]
   const progress = event(2, 'plan_update', { acp: undefined, plan: { plan } })
   const history = data([progress])
   expect(deriveSessionView(history, []).livePlan?.activeText).toBe('Verify the layout')

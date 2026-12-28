@@ -89,10 +89,6 @@ func (b *Builder) WithCloudScopeProvider(provider func(context.Context) *CloudSc
 	return b
 }
 
-func (b *Builder) SystemPromptForContext(ctx context.Context, surface visualize.Surface) (string, error) {
-	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.Direct), nil
-}
-
 func (b *Builder) ACPPromptForContext(ctx context.Context, surface string) (string, error) {
 	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.ACP), nil
 }

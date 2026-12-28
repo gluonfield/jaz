@@ -2,11 +2,12 @@ package coordinator
 
 import (
 	"context"
+	"time"
+
 	"github.com/gluonfield/jaz/backend/internal/connections"
 	"github.com/gluonfield/jaz/backend/internal/instructions"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
 	shared "github.com/gluonfield/jaz/protocol/prompt"
-	"time"
 )
 
 func previewPrompt(ctx context.Context, root, workspace, memoryRoot, skillsPrompt string, connections []connections.AgentConnection, agentNames []string, browserEnabled bool, surface visualize.Surface, now time.Time, inst instructions.Store, cloud *CloudScope) (string, error) {
@@ -19,7 +20,7 @@ func previewPrompt(ctx context.Context, root, workspace, memoryRoot, skillsPromp
 
 func (b *Builder) SystemPrompt() (string, error) {
 	ctx := context.Background()
-	base, _ := b.SystemPromptForContext(ctx, visualize.SurfaceChat)
+	base := shared.Prefix(promptRole(ctx), shared.Chat, shared.Direct)
 	sections, err := b.TurnContext(ctx, b.workspace, string(visualize.SurfaceChat))
 	return base + "\n\n" + sections.Text(), err
 }

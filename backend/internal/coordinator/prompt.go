@@ -133,7 +133,6 @@ func platformContext(ctx context.Context, root, cwd, workspace, memoryRoot, skil
 	if err != nil {
 		return nil, err
 	}
-	surface = visualize.NormalizeSurface(string(surface))
 	canvasDir := ""
 	if surface == visualize.SurfaceCanvas {
 		sessionID := mcpsession.ID(ctx)
