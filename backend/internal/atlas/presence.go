@@ -16,7 +16,6 @@ type Cursor struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	position
-	running bool
 }
 
 type activeCursor struct {
@@ -24,7 +23,19 @@ type activeCursor struct {
 	timer *time.Timer
 }
 
-func (a *Board) point(name string, c Cursor) error {
+const activePointerTTL = 15 * time.Second
+
+func (a *Board) pointAtEdit(t *topic, editor Cursor, nodes []Node) {
+	for _, n := range nodes {
+		if !n.Delete {
+			editor.position = position{Node: n.ID, X: 0.55, Y: 0.35}
+			a.setCursor(t, editor, activePointerTTL)
+			return
+		}
+	}
+}
+
+func (a *Board) point(name string, c Cursor, ttl time.Duration) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.sync(nil); err != nil {
@@ -38,20 +49,16 @@ func (a *Board) point(name string, c Cursor) error {
 	if n, ok := t.nodes[c.Node]; !ok || n.Delete || !(c.X >= 0 && c.X <= 1 && c.Y >= 0 && c.Y <= 1) {
 		return errors.New("expected a live Atlas node and relative coordinates from 0 to 1")
 	}
-	a.setCursor(t, c)
+	a.setCursor(t, c, ttl)
 	a.changed()
 	return nil
 }
 
-func (a *Board) setCursor(t *topic, c Cursor) {
+func (a *Board) setCursor(t *topic, c Cursor, ttl time.Duration) {
 	if prev, ok := t.cursors[c.ID]; ok {
 		prev.timer.Stop()
 	}
 	active := &activeCursor{Cursor: c}
-	ttl := 3 * time.Second
-	if c.running {
-		ttl = 15 * time.Second
-	}
 	active.timer = time.AfterFunc(ttl, func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -72,11 +79,15 @@ func (s *Service) TurnEnded(id string) {
 	}
 	board.mu.Lock()
 	defer board.mu.Unlock()
+	changed := false
 	for _, topic := range board.topics {
 		for _, c := range topic.cursors {
 			c.timer.Stop()
+			changed = true
 		}
 		clear(topic.cursors)
 	}
-	board.changed()
+	if changed {
+		board.changed()
+	}
 }

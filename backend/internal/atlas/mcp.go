@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -47,8 +48,11 @@ func (s *Service) AddTo(server *mcp.Server, sessions Sessions) {
 		Description: "Persist only key decisions, insights, visuals or dated metrics in this thread. Never inventory files or routine outputs. Read first. A new topic name creates a topic. Omit for the first. Replace whole nodes atomically with a unique op, stable IDs (letters, digits, _ or -), short titles and current rev (0 for new IDs). Reread on conflict. Use parent only for real children. On leaves attach html (SVG or HTML widget), image or optional file relative to root. Sparklines require two or more dated readings. Delete with id, rev and delete=true, moving or deleting children together. A subagent sharing this thread should set child to its own name for the live pointer.",
 	}, func(board *Board, session storage.Session, in editInput) (receipt, error) {
 		in.Topic = strings.TrimSpace(in.Topic)
-		in.editor = actor(session, in.Child)
-		seq, err := board.Update(in.Edit)
+		var editor *Cursor
+		if session.Status == storage.StatusRunning {
+			editor = actor(session, in.Child)
+		}
+		seq, err := board.update(in.Edit, editor)
 		return receipt{seq}, err
 	})
 	addTool(server, s, sessions, &mcp.Tool{
@@ -57,7 +61,11 @@ func (s *Service) AddTo(server *mcp.Server, sessions Sessions) {
 	}, func(board *Board, session storage.Session, in presenceInput) (struct{}, error) {
 		cursor := actor(session, in.Child)
 		cursor.position = in.position
-		return struct{}{}, board.point(strings.TrimSpace(in.Topic), cursor)
+		ttl := 3 * time.Second
+		if session.Status == storage.StatusRunning {
+			ttl = activePointerTTL
+		}
+		return struct{}{}, board.point(strings.TrimSpace(in.Topic), *cursor, ttl)
 	})
 }
 
@@ -77,11 +85,8 @@ func addTool[In, Out any](server *mcp.Server, service *Service, sessions Session
 	})
 }
 
-func actor(session storage.Session, child string) Cursor {
-	cursor := Cursor{
-		ID: session.ID, Name: cmp.Or(session.Title, session.Slug, "Agent"),
-		Kind: "thread", running: session.Status == storage.StatusRunning,
-	}
+func actor(session storage.Session, child string) *Cursor {
+	cursor := &Cursor{ID: session.ID, Name: cmp.Or(session.Title, session.Slug, "Agent"), Kind: "thread"}
 	if child = strings.TrimSpace(child); child != "" {
 		cursor.ID += "/" + child
 		cursor.Name = child

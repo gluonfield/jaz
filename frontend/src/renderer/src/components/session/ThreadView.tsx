@@ -659,7 +659,7 @@ export function ThreadView({
                               running={sessionRunning}
                               activity={activity}
                               retrying={retrying}
-                              activeOperation={detail.data?.acp_active_operation}
+                              activeOperation={derived.activeOperation}
                               plan={activePlan}
                               updatedAt={session.updated_at}
                               lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}

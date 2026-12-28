@@ -135,7 +135,12 @@ func (a *Board) replay(file *os.File) error {
 	return nil
 }
 
-func (a *Board) sync(edit *Edit) error {
+type pendingEdit struct {
+	Edit
+	committed *topic // nil on retries, including edits recovered by replay
+}
+
+func (a *Board) sync(edit *pendingEdit) error {
 	log := filepath.Join(a.dir, "events.jsonl")
 	if edit == nil && a.topics != nil {
 		if info, err := os.Stat(log); err == nil && info.Size() == a.offset {
@@ -174,10 +179,11 @@ func (a *Board) sync(edit *Edit) error {
 		return nil
 	}
 	edit.Topic = cmp.Or(a.resolve(edit.Topic), "Overview")
-	return a.append(file, *edit)
+	return a.append(file, edit)
 }
 
-func (a *Board) append(file *os.File, edit Edit) error {
+func (a *Board) append(file *os.File, pending *pendingEdit) error {
+	edit := pending.Edit
 	t := a.target(edit.Topic)
 	seq := int64(len(t.ops)) + 1
 	prior, retry := t.ops[edit.Op]
@@ -213,14 +219,6 @@ func (a *Board) append(file *os.File, edit Edit) error {
 		}
 	}
 	a.apply(t, e, line)
-	if edit.editor.running {
-		for _, node := range edit.Nodes {
-			if !node.Delete {
-				edit.editor.position = position{Node: node.ID, X: 0.55, Y: 0.35}
-				a.setCursor(t, edit.editor)
-				break
-			}
-		}
-	}
+	pending.committed = t
 	return nil
 }

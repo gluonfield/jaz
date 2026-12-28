@@ -50,7 +50,7 @@ function Board() {
   return (
     <ThreadAtlas
       sessionId="activity"
-      work={atlasWork(session, view, view.running)}
+      work={atlasWork(session, view)}
       inset={0}
       onOpenFile={() => {}}
       onReport={() => {}}

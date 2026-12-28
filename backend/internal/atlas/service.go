@@ -110,16 +110,24 @@ func (a *Board) View(name string, after int64) (View, error) {
 }
 
 func (a *Board) Update(edit Edit) (int64, error) {
+	return a.update(edit, nil)
+}
+
+func (a *Board) update(edit Edit, editor *Cursor) (int64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	before := a.offset
-	if err := a.sync(&edit); err != nil {
+	write := pendingEdit{Edit: edit}
+	if err := a.sync(&write); err != nil {
 		return 0, err
+	}
+	if editor != nil && write.committed != nil {
+		a.pointAtEdit(write.committed, *editor, edit.Nodes)
 	}
 	if a.offset != before {
 		a.changed()
 	}
-	return a.topics[edit.Topic].ops[edit.Op].seq, nil
+	return a.topics[write.Topic].ops[write.Op].seq, nil
 }
 
 func (a *Board) Watch(ctx context.Context) <-chan sessionevents.Event {

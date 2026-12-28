@@ -46,10 +46,9 @@ type Reading struct {
 }
 
 type Edit struct {
-	Topic  string `json:"topic,omitempty"`
-	Op     string `json:"op"`
-	Nodes  []Node `json:"nodes"`
-	editor Cursor
+	Topic string `json:"topic,omitempty"`
+	Op    string `json:"op"`
+	Nodes []Node `json:"nodes"`
 }
 
 var keyPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,96}$")

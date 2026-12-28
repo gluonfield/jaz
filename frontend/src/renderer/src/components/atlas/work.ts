@@ -6,13 +6,13 @@ import type { ACPToolCall, Session } from '@/lib/api/types'
 import { mcpLabel } from '@/lib/mcpApps'
 import { humanizeSubagentTask, subagentRunning, subagentTitle } from '@/lib/providerSubagents'
 import { threadRunning } from '@/lib/spawnedThreads'
-import { isJazTool, isRunningToolStatus } from '@/lib/toolVisibility'
+import { isJazTool } from '@/lib/toolVisibility'
 
-const phases = { starting: 'Starting', thinking: 'Thinking', writing: 'Writing', working: 'Working' }
+const phases = { thinking: 'Thinking', writing: 'Writing', working: 'Working' }
 
 function toolActivity(call: ACPToolCall) {
   const mcp = mcpInvocation(call)
-  const name = call.tool_name || call.title
+  const name = mcp?.server_id === 'jaztools' ? mcp.tool : call.tool_name || call.title
   if (isJazTool(name, ['edit_atlas'])) return 'Updating Atlas'
   if (isJazTool(name, ['read_atlas'])) return 'Reading Atlas'
   if (mcp) return mcpLabel(mcp)
@@ -30,30 +30,21 @@ function toolActivity(call: ACPToolCall) {
   }[toolCallCategory(call)]
 }
 
-function turnStatus(sessionId: string, view: SessionView) {
+function currentStep(view: SessionView) {
+  if (!view.running || view.activity === 'starting') return 'Starting'
   if (view.retrying) return 'Retrying'
-  for (let i = view.transcriptEvents.length - 1; i >= 0; i--) {
-    const event = view.transcriptEvents[i]
-    if (!event.acp?.tool_calls || event.acp.id !== sessionId || Date.parse(event.at) < view.latestUserAt) continue
-    const call = event.acp.tool_calls.findLast((call) => isRunningToolStatus(call.status))
-    if (call) return toolActivity(call)
-  }
-  return phases[view.activity]
+  if (view.activeOperation === 'compact') return 'Compacting'
+  return view.livePlan ?? (view.activeTool ? toolActivity(view.activeTool) : phases[view.activity])
 }
 
-export function atlasWork(session: Session, view: SessionView, working: boolean) {
+export function atlasWork(session: Session, view: SessionView, working = view.running) {
+  const agent = working ? agentLabel(session.runtime_ref?.agent) : undefined
   const helpers = [
     ...view.providerSubagents.filter(subagentRunning).map(subagentTitle),
     ...view.spawnedThreads.filter((t) => !t.archived && threadRunning(t)).map((t) => t.title || t.slug || agentLabel(t.agent)),
   ]
-  if (!working && !helpers.length) return
-  return {
-    agent: working ? agentLabel(session.runtime_ref?.agent) : undefined,
-    plan: view.livePlan,
-    status: working ? turnStatus(session.id, view) : undefined,
-    helpers,
-    subagents: view.providerSubagents,
-  }
+  if (!agent && !helpers.length) return
+  return { agent, step: agent && currentStep(view), helpers, subagents: view.providerSubagents }
 }
 
 export type AtlasWork = ReturnType<typeof atlasWork>
@@ -65,8 +56,11 @@ export function atlasCursors(cursors: AtlasCursor[] | undefined, work: AtlasWork
   return cursors.flatMap((cursor) => {
     if (cursor.kind === 'thread') return work.agent ? { ...cursor, name: work.agent } : []
     if (cursor.kind !== 'child') return cursor
-    const child = work.subagents.find((a) => a.name === cursor.name || a.task === cursor.name)
+    const name = humanizeSubagentTask(cursor.name)
+    const child = work.subagents.find((a) =>
+      a.id === cursor.name || a.name === cursor.name || a.task === cursor.name || subagentTitle(a) === name,
+    )
     if (child && !subagentRunning(child)) return []
-    return { ...cursor, name: child ? subagentTitle(child) : humanizeSubagentTask(cursor.name) }
+    return { ...cursor, name: child ? subagentTitle(child) : name }
   })
 }

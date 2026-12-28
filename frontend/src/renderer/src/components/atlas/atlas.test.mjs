@@ -77,22 +77,26 @@ test('Atlas follows current tools across a snapshot, concurrent calls, a plan an
   const read = tool(3, 'read', 'read')
   const work = (events, data = history) => {
     const view = deriveSessionView(data, events)
-    return atlasWork(session, view, view.running)
+    return atlasWork(session, view)
   }
-  expect(work([], { ...history, acp_last_event_at: now(3), acp_tool_calls: read.acp.tool_calls }).status).toBe('Reading files')
+  expect(work([], { ...history, acp_last_event_at: now(3), acp_tool_calls: read.acp.tool_calls }).step).toBe('Reading files')
+  const edit = { id: 'edit', status: 'running', mcp: { server_id: 'jaztools', tool: 'edit_atlas' } }
+  expect(work([], { ...history, acp_last_event_at: now(3), acp_tool_calls: [...read.acp.tool_calls, edit] }).step).toBe('Updating Atlas')
   const events = [tool(1, 'old', 'search'), read, tool(4, 'run', 'execute')]
-  expect(work(events).status).toBe('Running a command')
+  expect(work(events).step).toBe('Running a command')
   events.push(tool(5, 'run', 'execute', 'completed'))
-  expect(work(events).status).toBe('Reading files')
+  expect(work(events).step).toBe('Reading files')
   events.push(tool(6, 'read', 'read', 'failed'))
-  expect(work(events).status).toBe('Working')
+  expect(work(events).step).toBe('Working')
   events.push({ type: 'acp_thought', seq: 7, at: now(7), session_id: 'a', acp: { id: 'a', thought: 'Private reasoning' } })
-  expect(work(events).status).toBe('Thinking')
+  expect(work(events).step).toBe('Thinking')
   const plan = [{ content: 'Check latency', status: 'in_progress' }]
   events.push({ type: 'acp', seq: 8, at: now(8), session_id: 'a', acp: { id: 'a', plan } })
-  expect(work(events).plan.activeText).toBe('Check latency')
+  expect(work(events).step.activeText).toBe('Check latency')
+  expect(work(events, { ...history, acp_active_operation: 'compact' }).step).toBe('Compacting')
   session.status = 'idle'
   expect(work(events)).toBeUndefined()
+  expect(atlasWork(session, deriveSessionView(history, events), true).step).toBe('Starting')
 })
 
 test('Atlas names live provider agents and child threads and retires each independently', () => {
@@ -106,7 +110,7 @@ test('Atlas names live provider agents and child threads and retires each indepe
   ]
   const work = () => {
     const view = deriveSessionView({ session, messages: [] }, events)
-    return atlasWork(session, view, view.running)
+    return atlasWork(session, view)
   }
   const cursors = [{ kind: 'child', name: 'trend_check' }]
   expect(work().helpers).toEqual(['Trend check', 'Reader review'])
@@ -114,6 +118,7 @@ test('Atlas names live provider agents and child threads and retires each indepe
   events.push({ ...events[0], provider_subagent: { ...agent, status: 'completed' } })
   expect(work().helpers).toEqual(['Reader review'])
   expect(atlasCursors(cursors, work())).toEqual([])
+  expect(atlasCursors([{ kind: 'child', name: 'Trend check' }], work())).toEqual([])
   session.status = 'idle'
   expect(work().agent).toBeUndefined()
   expect(work().helpers).toEqual(['Reader review'])

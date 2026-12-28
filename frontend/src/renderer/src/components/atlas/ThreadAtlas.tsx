@@ -223,13 +223,13 @@ function AtlasHeader({
       )}
       {work && (
         <div className="atlas-plan">
-          {work.plan ? (
-            <SessionPlanPopover plan={work.plan}>
+          {typeof work.step === 'object' ? (
+            <SessionPlanPopover plan={work.step}>
               <ListChecks size={15} className="shrink-0" />
             </SessionPlanPopover>
-          ) : work.agent && (
+          ) : work.step && (
             <span role="status" className="truncate">
-              {work.agent} · {work.status}
+              {work.agent} · {work.step}
             </span>
           )}
           {work.helpers.length > 0 && (
