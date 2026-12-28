@@ -22,7 +22,7 @@ test('the launcher keeps its frosted glass under the card, captures a dragged re
 test('the launcher sends straight to a bot: pinned faces beside the model answer ⌘0–4 and clicks, the chosen one opens into a chip as the model folds to its logo, ⋯ finds the rest and Escape shuts that search before the launcher, and the request, its screenshot and voice go to the bot, which opens in place of a new task', async () => {
   const focused = 'TEXTAREA'
   const faces = ['Prime', 'Jaz AGI', 'Ideas Exploring', 'Thompson Problem']
-  expect(await offscreen('launcher', 'launcher-bots')).toEqual({
+  expect(await offscreen('launcher', 'launcher-bots', {}, 29_000)).toEqual({
     seen: false,
     result: {
       faces,

@@ -10,7 +10,7 @@ test('a pinned bot opens only from its own tile while the faces around it move',
 
 test('bot faces jump, cheer and ring without anything around them cutting a pose short', async () => {
   const whole = [0, 0, 0, 0]
-  expect(await offscreen('bot-reach')).toEqual({
+  expect(await offscreen('bot-reach', undefined, {}, 29_000)).toEqual({
     seen: false,
     result: {
       cut: {

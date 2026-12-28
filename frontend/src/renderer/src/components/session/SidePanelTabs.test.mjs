@@ -47,7 +47,9 @@ test('the showing tab stands out on its panel, the others stay quiet until point
       quiet: [0, 0],
       hovered: { close: '1', shows: true, belowActive: true },
     }
-    expect(JSON.parse(stdout)).toEqual({
+    const actual = JSON.parse(stdout)
+    const { samples, ...result } = actual.result
+    expect({ ...actual, result }, JSON.stringify(samples)).toEqual({
       seen: false,
       result: {
         themes: { light: theme, dark: theme },

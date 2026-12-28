@@ -6,9 +6,13 @@ import { once } from 'node:events'
 export default async function drive(window) {
   const page = (script) => window.webContents.executeJavaScript(script)
   await page('window.showTabs()')
+  await page(`[...document.querySelectorAll('[role="tab"]')].forEach((tab) => {
+    tab.parentElement.style.transition = 'none'
+    tab.parentElement.querySelector('button[aria-label^="Close"]').style.transition = 'none'
+  })`)
   const cdp = (method, params) => window.webContents.debugger.sendCommand(method, params)
   const point = (at) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
-  const settled = () => page('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame)).then(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished))).then(() => true)')
+  const settled = () => page('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame)).then(() => true)')
   const look = async () => {
     await settled()
     const strip = await page(`[...document.querySelectorAll('[role="tab"]')].map((tab) => {
@@ -36,12 +40,14 @@ export default async function drive(window) {
   // glance and 6 is still plain to see.
   const apart = (a, b) => Math.max(...a.map((value, index) => Math.abs(value - b[index])))
   const themes = {}
+  const samples = {}
   for (const theme of ['light', 'dark']) {
     await page(`document.documentElement.classList.toggle('dark', ${theme === 'dark'}); true`)
     await point({ x: 5, y: 590 })
     const rest = await look()
     await point(rest.at['notes.txt'])
     const hover = await look()
+    samples[theme] = { rest, hover }
     themes[theme] = {
       closes: rest.closes,
       active: apart(rest.fill['main.go'], rest.ground) >= 12,
@@ -58,5 +64,5 @@ export default async function drive(window) {
   for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   await settled()
   const tabbed = await page('({ label: document.activeElement.getAttribute("aria-label"), opacity: getComputedStyle(document.activeElement).opacity })')
-  return { themes, tabbed }
+  return { themes, tabbed, samples }
 }
