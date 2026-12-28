@@ -152,16 +152,6 @@ const choose = async (label: string) => {
 }
 const writes = () => requests.filter((request) => request.method !== 'GET')
 
-// Opens the document, the source file and the note, with the source file showing.
-const showTabs = async () => {
-  await until(() => panel)
-  for (const path of [plan, code, notes]) panel!.openFile(path)
-  panel!.selectTab(`file:${code}`)
-  await until(() => document.getElementById(`panel-tab-file:${code}`)?.getAttribute('aria-selected') === 'true')
-  await frame()
-  return true
-}
-
 // What Command-W leaves: the showing tab, how many are open, whether the panel
 // is, and how often a document asked before discarding edits.
 const label = (tab?: SidePanelTab) => tab?.kind === 'file' ? tab.file?.path.split('/').pop() : tab?.kind
@@ -306,7 +296,6 @@ const htmlPage = async () => {
 // its content and what each tab's menu offers, then saves an unsaved edit as an
 // artifact from the menu and recovers from the failed save.
 Object.assign(window, {
-  showTabs,
   closing,
   models,
   videos,
