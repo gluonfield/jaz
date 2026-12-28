@@ -20,9 +20,13 @@ export default async function drive(window) {
       const close = tab.parentElement.querySelector('button[aria-label^="Close"]')
       return { name: tab.textContent, x: Math.round(box.left), y: Math.round(box.top + box.height / 2), close: getComputedStyle(close).opacity }
     })`)
-    const painted = once(window.webContents, 'paint', { signal: globalThis.AbortSignal.timeout(15_000) })
-    window.webContents.invalidate()
-    const [, , image] = await painted
+    const signal = globalThis.AbortSignal.timeout(15_000)
+    let image
+    for (let frame = 0; frame < 2; frame++) {
+      const painted = once(window.webContents, 'paint', { signal })
+      window.webContents.invalidate()
+      image = (await painted)[2]
+    }
     const scale = image.getSize().width / window.getContentSize()[0]
     const bitmap = image.toBitmap()
     const pixel = (x, y) => {
