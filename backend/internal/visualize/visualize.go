@@ -27,12 +27,11 @@ const (
 	SurfaceChat   Surface = "chat"
 	SurfaceWidget Surface = "widget"
 	SurfaceCanvas Surface = "canvas"
-	SurfaceAtlas  Surface = "atlas"
 )
 
 func NormalizeSurface(surface string) Surface {
 	switch Surface(strings.TrimSpace(surface)) {
-	case SurfaceWidget, SurfaceCanvas, SurfaceAtlas:
+	case SurfaceWidget, SurfaceCanvas:
 		return Surface(strings.TrimSpace(surface))
 	default:
 		return SurfaceChat
@@ -175,8 +174,11 @@ func BuildArtifact(input WidgetInput) (*sessionevents.ArtifactEvent, error) {
 		return nil, errors.New("title is required")
 	}
 	code := input.HTML
-	if err := ValidateWidgetHTML(code); err != nil {
-		return nil, err
+	if strings.TrimSpace(code) == "" {
+		return nil, errors.New("html is required")
+	}
+	if len(code) > MaxArtifactBytes {
+		return nil, fmt.Errorf("html exceeds %d bytes", MaxArtifactBytes)
 	}
 	messages, err := normalizeLoadingMessages(input.LoadingMessages)
 	if err != nil {
@@ -188,16 +190,6 @@ func BuildArtifact(input WidgetInput) (*sessionevents.ArtifactEvent, error) {
 		LoadingMessages: messages,
 		ArtifactType:    ArtifactKind(code),
 	}, nil
-}
-
-func ValidateWidgetHTML(code string) error {
-	if strings.TrimSpace(code) == "" {
-		return errors.New("html is required")
-	}
-	if len(code) > MaxArtifactBytes {
-		return fmt.Errorf("html exceeds %d bytes", MaxArtifactBytes)
-	}
-	return nil
 }
 
 func ArtifactKind(code string) string {

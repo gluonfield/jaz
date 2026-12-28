@@ -223,46 +223,6 @@ export type ArtifactEvent = {
 
 export type AssistantPhase = "commentary" | "partial_answer" | "final_answer"
 
-export type AtlasCursor = {
-  id: string
-  kind: "bot" | "child" | "thread"
-  name: string
-  node: string
-  x: number
-  y: number
-}
-
-export type AtlasNode = {
-  description?: string
-  file?: string
-  html?: string
-  icon?: string
-  id: string
-  image?: string
-  label?: string
-  metric?: Array<{
-    date: string
-    value: number
-  }>
-  order?: number
-  parent?: string
-  rev: number
-  title: string
-}
-
-export type AtlasTopicEvent = {
-  cursors?: Array<AtlasCursor>
-  nodes: Array<AtlasNode | {
-    delete: true
-    id: string
-    rev: number
-  }>
-  root?: string
-  seq: Sequence
-  topic: string
-  topics: Array<string>
-}
-
 export type Attachment = {
   id: string
   mime_type?: string
@@ -354,7 +314,7 @@ export type Citation = {
 
 export type CreateThread = {
   agent?: string
-  artifact_surface?: "chat" | "canvas" | "atlas"
+  artifact_surface?: "chat" | "canvas"
   backend?: "cloud"
   client_message_id?: string
   cloud_credential_profile_id?: string
@@ -760,7 +720,7 @@ export type RoomMessageEvent = {
 
 export type RuntimeRef = {
   agent?: string
-  artifact_surface?: "chat" | "widget" | "canvas" | "atlas"
+  artifact_surface?: "chat" | "widget" | "canvas"
   cwd?: string
   project_path?: string
   session_id?: string

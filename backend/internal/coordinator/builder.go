@@ -2,7 +2,6 @@ package coordinator
 
 import (
 	"context"
-	_ "embed"
 	"strings"
 	"time"
 
@@ -90,22 +89,12 @@ func (b *Builder) WithCloudScopeProvider(provider func(context.Context) *CloudSc
 	return b
 }
 
-//go:embed atlas.md
-var atlasGuide string
-
-func platformPrefix(ctx context.Context, surface visualize.Surface, runtime prompt.Runtime) string {
-	if surface == visualize.SurfaceAtlas {
-		return prompt.Prefix(promptRole(ctx), prompt.Chat, runtime) + "\n\n" + atlasGuide
-	}
-	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), runtime)
-}
-
 func (b *Builder) SystemPromptForContext(ctx context.Context, surface visualize.Surface) (string, error) {
-	return platformPrefix(ctx, surface, prompt.Direct), nil
+	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.Direct), nil
 }
 
 func (b *Builder) ACPPromptForContext(ctx context.Context, surface string) (string, error) {
-	return platformPrefix(ctx, visualize.Surface(surface), prompt.ACP), nil
+	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.ACP), nil
 }
 
 func (b *Builder) TurnContext(ctx context.Context, cwd, surface string) (prompt.Sections, error) {

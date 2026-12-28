@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { artifactErrorForDisplay, canOpenFrameLink, isWebLink } from '@/lib/artifacts'
 
 // Create the URL in the opaque origin so the page never has a URL on the app's origin.
@@ -24,11 +24,6 @@ export interface ArtifactMessage {
   data?: unknown
 }
 
-export const FrameBridge = createContext<{
-  hostScript: string
-  receive: (frame: HTMLIFrameElement, message: ArtifactMessage) => void
-} | undefined>(undefined)
-
 export function SandboxedFrame({ document, ref, onLoad, onOpenLink, onMessage, onError, ...props }: {
   document: string | Blob
   ref?: RefObject<HTMLIFrameElement | null>
@@ -40,7 +35,6 @@ export function SandboxedFrame({ document, ref, onLoad, onOpenLink, onMessage, o
   onMessage?: (message: ArtifactMessage) => void
   onError?: (error: string) => void
 }) {
-  const bridge = useContext(FrameBridge)
   const ownRef = useRef<HTMLIFrameElement>(null)
   const frame = ref ?? ownRef
   const sent = useRef(-1)
@@ -59,7 +53,6 @@ export function SandboxedFrame({ document, ref, onLoad, onOpenLink, onMessage, o
       if (onError) onError(error)
       else setCurrent({ ...current, error })
     } else {
-      bridge?.receive(frame.current, data)
       onMessage?.(data)
     }
   })

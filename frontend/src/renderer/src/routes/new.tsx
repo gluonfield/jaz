@@ -102,7 +102,6 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
   const voiceAvailable = useNewThreadVoice()
   const projects = useQuery(projectsQuery)
   const [mode, setMode] = useState<ThreadMode>('chat')
-  const atlas = !cloud.active && mode === 'atlas'
   const writableProjects = (projects.data ?? []).filter((item) => item.role !== 'viewer')
   const selectedProject = projects.data?.find((item) => item.id === spaceId)
   const controls = useNewThreadControls({ preset: selectedProject?.default_model })
@@ -318,7 +317,7 @@ function NewSession({ scope }: { scope: ReturnType<typeof useCloudCatalogScope> 
       <NewSessionHome
         creating={creating}
         disabled={isViewer || !runtimeAvailable || !canStart}
-        placeholder={isViewer ? 'Viewers cannot start new chats' : atlas ? 'What should Atlas remember?' : undefined}
+        placeholder={isViewer ? 'Viewers cannot start new chats' : undefined}
         notice={access?.notice}
         goalAvailable={!cloud.active && acpAgentSupportsGoal(runtime)}
         model={isMobile ? null : agentControls}

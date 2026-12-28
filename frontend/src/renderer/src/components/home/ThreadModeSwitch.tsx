@@ -1,4 +1,4 @@
-import { Map as AtlasIcon, MessageSquare } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import type { CreateThread } from '@/lib/api/canonicalThreadTypes'
 import { Segmented } from '@/components/ui/Segmented'
 
@@ -23,7 +23,6 @@ export function ThreadModeSwitch({ mode, disabled, onChange }: { mode: ThreadMod
       options={[
         { value: 'chat', label: 'Chat', icon: <MessageSquare size={14} /> },
         { value: 'canvas', label: 'Canvas', icon: <DotsIcon /> },
-        { value: 'atlas', label: 'Atlas', icon: <AtlasIcon size={14} /> },
       ]}
     />
   )

@@ -157,16 +157,14 @@ func TestAuthMiddlewareRejectsRemoteBrowserExtensionWithoutKey(t *testing.T) {
 	}
 }
 
-func TestAuthMiddlewareAcceptsResourceTicketOnEventStreams(t *testing.T) {
+func TestAuthMiddlewareAcceptsResourceTicketOnProjectOverviewStream(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	handler := (&Server{AuthKey: "secret", Routes: Routes{
 		{Pattern: "GET /v1/spaces/{id}/overview/events", Handler: ok},
-		{Pattern: "GET /v1/threads/{thread}/atlas/events", Handler: ok},
 		{Pattern: "GET /v1/spaces/{id}/overview", Handler: ok},
 	}}).Handler()
 	ticket := issueResourceTicket("secret", time.Now()).Token
 	for path, want := range map[string]int{
-		"/v1/threads/t1/atlas/events?ticket=" + ticket:        http.StatusOK,
 		"/v1/spaces/prj_1/overview/events?ticket=" + ticket:   http.StatusOK,
 		"/v1/spaces/prj_1/overview?ticket=" + ticket:          http.StatusUnauthorized,
 		"/v1/spaces/prj_1/overview/events?ticket=tk_forged.x": http.StatusUnauthorized,

@@ -51,7 +51,7 @@ func botToolCaller(t *testing.T, jaz *jazProcess, botID string) func(string, map
 	}
 }
 
-func TestBotStartsAtlasThreads(t *testing.T) {
+func TestBotStartsCanvasThreads(t *testing.T) {
 	store, root := newTestStore(t)
 	jaz := startJaz(t, testContext(t), store, root, map[string]string{"JAZ_FAKE_ACP_UNIQUE_SESSION": "1"})
 	service := projects.New(runtimefiles.New(root), store, jaz.events)
@@ -71,7 +71,7 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 	dir := t.TempDir()
 	start := func(projectName, directory, wantProject, wantDir string) {
 		t.Helper()
-		args := map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas"}
+		args := map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "canvas"}
 		if directory != "" {
 			args["directory"] = directory
 		}
@@ -83,8 +83,8 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 		jaz.idle(thread.ThreadID)
 		jaz.idle(bot.ID)
 		saved, err := store.LoadSession(thread.ThreadID)
-		if err != nil || saved.SpaceID != wantProject || saved.RuntimeRef == nil || saved.RuntimeRef.SessionID == "" || saved.RuntimeRef.ArtifactSurface != "atlas" || saved.RuntimeRef.Cwd != wantDir {
-			t.Fatalf("bot Atlas worker: %+v, %v", saved, err)
+		if err != nil || saved.SpaceID != wantProject || saved.RuntimeRef == nil || saved.RuntimeRef.SessionID == "" || saved.RuntimeRef.ArtifactSurface != "canvas" || saved.RuntimeRef.Cwd != wantDir {
+			t.Fatalf("bot canvas worker: %+v, %v", saved, err)
 		}
 	}
 	start("", dir, "", dir)
@@ -93,7 +93,7 @@ func TestBotStartsAtlasThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	start("", dir, "", dir)
-	call("create_thread", map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "atlas", "project": "missing", "directory": dir}, true)
+	call("create_thread", map[string]any{"prompt": "Map quotes", "task": owe(t, store, bot.ID), "artifact_surface": "canvas", "project": "missing", "directory": dir}, true)
 }
 
 func TestBotTaskToolsManageExistingWorkAndDeliverThroughMCP(t *testing.T) {

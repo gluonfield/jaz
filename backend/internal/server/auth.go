@@ -183,7 +183,7 @@ func queryAuthAllowed(r *http.Request) bool {
 		if threadID == "" {
 			return false
 		}
-		if action == "events" || action == "atlas/events" {
+		if action == "events" {
 			return true
 		}
 		screenshot, isScreenshot := strings.CutPrefix(action, "swarm/screenshots/")

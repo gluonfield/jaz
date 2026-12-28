@@ -17,7 +17,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/acpadapter"
 	"github.com/gluonfield/jaz/backend/internal/app"
 	appscore "github.com/gluonfield/jaz/backend/internal/apps"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
@@ -94,7 +93,6 @@ func serveOptions(args []string) []fx.Option {
 			app.NewStore,
 			cloudsync.New,
 			projects.New,
-			atlas.New,
 			app.NewRuntimeAuthKey,
 			app.NewWorkspace,
 			app.NewMemory,
@@ -278,7 +276,6 @@ func startServer(
 	cfg app.Config,
 	catalog acp.AgentCatalog,
 	serverConfig serverconfig.Config,
-	atlases *atlas.Service,
 	boardService *boards.Service,
 	boardPublisher *boards.SessionPublisher,
 	memory *memoryservice.Service,
@@ -409,7 +406,6 @@ func startServer(
 	}
 	manager.TurnEnding = botService.TurnEnding
 	manager.TurnFinished = func(ctx context.Context, job acp.Job) {
-		atlases.TurnEnded(job.ID)
 		handler.HandleACPTurnFinished(ctx, job)
 		botService.TurnEnded(job.ID)
 	}

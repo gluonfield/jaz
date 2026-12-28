@@ -248,9 +248,6 @@ func TestCreateACPSessionFixesTheArtifactSurface(t *testing.T) {
 	if res := create("canvas"); res.Code != http.StatusCreated || manager.created.ArtifactSurface != "canvas" {
 		t.Fatalf("status = %d, surface = %q, body = %s", res.Code, manager.created.ArtifactSurface, res.Body.String())
 	}
-	if res := create("atlas"); res.Code != http.StatusCreated || manager.created.ArtifactSurface != "atlas" || manager.created.SpaceID != "" {
-		t.Fatalf("standalone Atlas: %d %s", res.Code, res.Body)
-	}
 	if res := create("widget"); res.Code != http.StatusBadRequest {
 		t.Fatalf("widget surface status = %d, want 400: loop widgets are not a thread mode", res.Code)
 	}
@@ -343,11 +340,6 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 	manager := acp.NewManager(store, acp.Config{Root: root, Workspace: workspace, Agents: map[string]acp.AgentConfig{"fake": {}}}, nil)
 	t.Cleanup(manager.Close)
 	handler := (&Server{Store: store, ACP: manager, Projects: service, Workspace: workspace}).Handler()
-	response := canonicalRequest(handler, http.MethodPost, "/v1/threads", fmt.Sprintf(`{"agent":"fake","space_id":%q,"artifact_surface":"atlas"}`, inPlace.ID))
-	var atlas storage.Session
-	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &atlas) != nil || atlas.SpaceID != inPlace.ID || atlas.RuntimeRef == nil || atlas.RuntimeRef.ArtifactSurface != "atlas" {
-		t.Fatalf("create Atlas: %d %s", response.Code, response.Body)
-	}
 	for _, tc := range []struct {
 		name, project, choice string
 		wantWorktree          bool
@@ -389,7 +381,7 @@ func TestCreateLocalChatRunsInItsProject(t *testing.T) {
 			}
 		})
 	}
-	response = canonicalRequest(handler, http.MethodPost, "/v1/threads", fmt.Sprintf(`{"agent":"fake","directory":%q}`, plain))
+	response := canonicalRequest(handler, http.MethodPost, "/v1/threads", fmt.Sprintf(`{"agent":"fake","directory":%q}`, plain))
 	var created storage.Session
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusCreated || created.SpaceID != project.ID {
 		t.Fatalf("chat in a project folder = %d %s (%v)", response.Code, response.Body, err)

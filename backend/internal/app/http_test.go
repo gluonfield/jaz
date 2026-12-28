@@ -111,7 +111,7 @@ func TestDesktopThreadPluginViewsProxyPreservesStateRevision(t *testing.T) {
 	}
 	handler := (&server.Server{
 		Store: store, Cloud: cloudsync.New(store, nil),
-		ThreadRoutes: NewThreadRoutes(nil, pluginsapi.NewViewHandler(nil), nil),
+		ThreadRoutes: NewThreadRoutes(nil, pluginsapi.NewViewHandler(nil)),
 	}).Handler()
 	state := route + "/state?reference=example%2Fquiz&file=state.json"
 	for _, req := range []struct {

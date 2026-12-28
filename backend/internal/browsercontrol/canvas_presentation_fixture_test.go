@@ -41,11 +41,9 @@ func mountCanvasPresentationFixture(t *testing.T, mux *http.ServeMux, store *sql
 	tools.AddCanvasTo(server)
 	mux.Handle("/mcp/canvas", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 	messages := sessionsapi.NewMessagesHandler(transcript.NewService(store, noLiveHydration{}))
-	api := &serverapi.Server{Store: store, Events: bus, Routes: serverapi.Routes{
+	shell := (&serverapi.Server{Store: store, Events: bus, Routes: serverapi.Routes{
 		{Pattern: "GET /v1/threads/{id}/messages", Handler: messages},
-	}}
-	mountAtlasFixture(t, mux, store, api)
-	shell := api.Handler()
+	}}).Handler()
 	mux.Handle("GET /v1/threads/canvas-agent/events", shell)
 	mux.Handle("GET /v1/threads/canvas-agent/messages", shell)
 	mux.Handle("PUT /v1/threads/canvas-agent/user-state", shell)

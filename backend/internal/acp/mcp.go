@@ -60,7 +60,7 @@ type MCPCreateInput struct {
 	Slug            string `json:"slug,omitempty"`
 	Title           string `json:"title,omitempty" jsonschema:"Two to five plain words."`
 	Project         string `json:"project,omitempty" jsonschema:"Local project ID or exact name. Omit to inherit the current project."`
-	ArtifactSurface string `json:"artifact_surface,omitempty" jsonschema:"Thread view. Defaults to chat. Atlas is local only."`
+	ArtifactSurface string `json:"artifact_surface,omitempty" jsonschema:"Thread view. Defaults to chat."`
 	Directory       string `json:"directory,omitempty" jsonschema:"Server path; relative to workspace."`
 	Worktree        bool   `json:"worktree,omitempty"`
 	Branch          string `json:"branch,omitempty"`
@@ -81,7 +81,7 @@ func (t *MCPTools) CreateDefinition() *mcp.Tool {
 	if err != nil {
 		panic(err)
 	}
-	schema.Properties["artifact_surface"].Enum = []any{visualize.SurfaceChat, visualize.SurfaceCanvas, visualize.SurfaceAtlas}
+	schema.Properties["artifact_surface"].Enum = []any{visualize.SurfaceChat, visualize.SurfaceCanvas}
 	return &mcp.Tool{
 		Name:        ToolCreateThread,
 		Description: "Start an authorized saved thread; reuse work. Omit model unless requested. Returns after dispatch.",

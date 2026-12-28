@@ -1,12 +1,9 @@
-import { exerciseAtlas, exerciseStandaloneAtlas } from './atlas'
-import { Route as newRoute } from '@/routes/new'
 import { historyPage } from '../historyPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { apiBaseUrl, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
-import { CommandPalette } from '@/components/search/CommandPalette'
-import { PaletteScope, usePaletteScope } from '@/components/search/useCommandPaletteItems'
+import { useState } from 'react'
+import { apiBaseUrl, setApiBaseUrl } from '@/lib/api/client'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
@@ -20,8 +17,7 @@ import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 
 export async function exerciseSessionConfig(): Promise<void> {
   const originalBackend = apiBaseUrl()
-  const backend = await window.smoke.backend()
-  const token = cachedApiAuthToken(backend)
+  let changeThread: (id: string) => void
   const originalSize = { width: window.innerWidth, height: window.innerHeight }
   const savedChatWidth = localStorage.getItem('jaz.canvasChatWidth')
   localStorage.setItem('jaz.canvasChatWidth', '420')
@@ -40,12 +36,6 @@ export async function exerciseSessionConfig(): Promise<void> {
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = String(input)
-    if (url.includes('/v1/settings/agents')) {
-      return Response.json({ agents: ['fixture'], acp: { fixture: { enabled: true } }, acp_auth: { fixture: { ready: true } }, providers: [] })
-    }
-    if (url.startsWith(backend + '/v1/threads/') && url.endsWith('/turns') && init?.method === 'POST') {
-      return Response.json({ queued: true })
-    }
     if (url.includes('/v1/sessions/config-smoke/agent/config')) {
       const body = JSON.parse(String(init?.body))
       if (body.id !== fast.id || body.value !== 'on') {
@@ -91,35 +81,21 @@ export async function exerciseSessionConfig(): Promise<void> {
   const root = createRoot(content)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const route = createRootRoute({ component: () => {
-    const palette = usePaletteScope()
+    const [threadId, setThreadId] = useState(session.id)
+    changeThread = setThreadId
     return (
-      <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider><PaletteScope value={palette}>
+      <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
         <div className="flex h-full flex-col">
           <header className="relative z-shell flex h-12 shrink-0 items-center gap-3 px-4">
             <TitlebarSlotOutlet />
             <div className="ml-auto"><TitlebarActionsOutlet /></div>
           </header>
-          <div className="min-h-0 flex-1"><Outlet /></div>
+          <div className="min-h-0 flex-1"><ThreadView key={threadId} sessionId={threadId} /></div>
         </div>
-      <CommandPalette open={palette.open} onOpenChange={palette.show} onOpenConnect={() => {}} onOpenSettings={() => {}} />
-      </PaletteScope></SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
+      </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
     )
   } })
-  const sessionRoute = createRoute({
-    getParentRoute: () => route,
-    path: '/sessions/$sessionId',
-    component: () => {
-      const { sessionId } = sessionRoute.useParams()
-      return <ThreadView key={sessionId} sessionId={sessionId} />
-    },
-  })
-  const router = createRouter({
-    routeTree: route.addChildren([
-      createRoute({ getParentRoute: () => route, path: '/new', component: newRoute.options.component, validateSearch: newRoute.options.validateSearch }),
-      sessionRoute,
-    ]),
-    history: createMemoryHistory({ initialEntries: [`/sessions/${session.id}`] }),
-  })
+  const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })
   const until = async (check: () => boolean | Promise<boolean>) => {
     const deadline = Date.now() + 5000
     while (!await check()) {
@@ -321,7 +297,7 @@ export async function exerciseSessionConfig(): Promise<void> {
     await window.smoke.capture('canvas-side-panel-mobile')
     await window.smoke.resize(1440, 900)
     setApiBaseUrl(await window.smoke.backend())
-    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'canvas-agent' } })
+    changeThread('canvas-agent')
     await until(() => element.querySelector('textarea') !== null && !element.querySelector('.canvas'))
     await new Promise((resolve) => setTimeout(resolve, 200))
     const presented = await fetch(`${apiBaseUrl()}/exercise-canvas-present`, { method: 'POST' })
@@ -330,12 +306,6 @@ export async function exerciseSessionConfig(): Promise<void> {
     if (element.querySelector('.canvas-chat') || !element.querySelector('textarea')) throw new Error('Agent presentation changed the ordinary thread layout')
     await window.smoke.capture('agent-presented-canvas-tab')
     console.log('CANVAS_AGENT_AUTOMATIC_TAB_PASSED')
-    setApiAuthToken(backend, 'browser-smoke-credential')
-    await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'atlas-view' } })
-    await exerciseAtlas(element, backend, until, chatToggle)
-    await window.smoke.resize(1440, 900)
-    await router.navigate({ to: '/new' })
-    await exerciseStandaloneAtlas(element, backend, until, () => router.state.location.pathname.slice('/sessions/'.length))
   } finally {
     save.resolve()
     refresh.resolve()
@@ -343,7 +313,6 @@ export async function exerciseSessionConfig(): Promise<void> {
     client.clear()
     element.remove()
     window.fetch = originalFetch
-    setApiAuthToken(backend, token)
     setApiBaseUrl(originalBackend)
     if (savedChatWidth === null) {
       localStorage.removeItem('jaz.canvasChatWidth')

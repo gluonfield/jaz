@@ -13,7 +13,6 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
@@ -122,7 +121,6 @@ func newTestService(t *testing.T, store *sqlitestore.Store) *Service {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(files),
 		visualize.NewService(store, store, events, canvas.NewService(files)),
-		atlas.New(files, events),
 	)
 }
 
@@ -170,7 +168,6 @@ func TestUnifiedServerMemoryAndLoopTools(t *testing.T) {
 		"create_thread", "send_message_to_thread", "wait_threads", "stop_thread", "list_agent_options",
 		"create_goal", "get_goal", "update_goal",
 		"widget_guide", "show_widget", "show_map",
-		"read_atlas", "edit_atlas", "atlas_presence",
 	} {
 		if !names[name] {
 			t.Fatalf("missing tool %s in %#v", name, names)

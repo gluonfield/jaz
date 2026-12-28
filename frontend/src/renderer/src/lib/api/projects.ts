@@ -138,7 +138,7 @@ export interface ProjectFile {
   updated_at: string
 }
 
-export const projectPath = (id: string, rest = '') => `/v1/spaces/${encodeURIComponent(id)}${rest}`
+const projectPath = (id: string, rest = '') => `/v1/spaces/${encodeURIComponent(id)}${rest}`
 const filePath = (id: string, rest: string, path: string) =>
   projectPath(id, `/files${rest}?path=${encodeURIComponent(path)}`)
 

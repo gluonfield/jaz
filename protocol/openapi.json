@@ -802,169 +802,6 @@
         "type": "string",
         "x-jaz-generated": true
       },
-      "AtlasCursor": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "node",
-          "x",
-          "y"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "bot",
-              "child",
-              "thread"
-            ]
-          },
-          "node": {
-            "type": "string"
-          },
-          "x": {
-            "type": "number"
-          },
-          "y": {
-            "type": "number"
-          }
-        }
-      },
-      "AtlasNode": {
-        "type": "object",
-        "required": [
-          "id",
-          "rev",
-          "title"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "rev": {
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "parent": {
-            "type": "string"
-          },
-          "order": {
-            "type": "integer"
-          },
-          "description": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "file": {
-            "type": "string"
-          },
-          "icon": {
-            "type": "string"
-          },
-          "image": {
-            "type": "string"
-          },
-          "metric": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "date",
-                "value"
-              ],
-              "properties": {
-                "date": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "value": {
-                  "type": "number"
-                }
-              }
-            }
-          },
-          "html": {
-            "type": "string",
-            "description": "Inline SVG or HTML widget rendered in the Jaz artifact sandbox."
-          }
-        }
-      },
-      "AtlasTopicEvent": {
-        "type": "object",
-        "required": [
-          "topic",
-          "topics",
-          "seq",
-          "nodes"
-        ],
-        "properties": {
-          "topic": {
-            "type": "string"
-          },
-          "topics": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "seq": {
-            "$ref": "#/components/schemas/Sequence"
-          },
-          "root": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/AtlasNode"
-                },
-                {
-                  "type": "object",
-                  "required": [
-                    "id",
-                    "rev",
-                    "delete"
-                  ],
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "rev": {
-                      "type": "integer"
-                    },
-                    "delete": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "cursors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AtlasCursor"
-            }
-          }
-        }
-      },
       "Attachment": {
         "properties": {
           "id": {
@@ -1317,8 +1154,7 @@
             "type": "string",
             "enum": [
               "chat",
-              "canvas",
-              "atlas"
+              "canvas"
             ]
           },
           "device_grant_id": {
@@ -2804,8 +2640,7 @@
             "enum": [
               "chat",
               "widget",
-              "canvas",
-              "atlas"
+              "canvas"
             ]
           }
         }
@@ -4141,53 +3976,6 @@
           },
           "404": {
             "$ref": "#/components/responses/Error"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/v1/threads/{id}/atlas/events": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/ThreadID"
-        }
-      ],
-      "get": {
-        "operationId": "streamAtlasTopic",
-        "description": "Local thread Atlas. Each atlas_topic event includes the selected topic, the ordered list of saved topics, changed nodes and current live cursors. Before the first edit the topic is empty. A root marks a full snapshot and resolves optional drill-down links. Presence and topic list updates may repeat the sequence.",
-        "parameters": [
-          {
-            "name": "topic",
-            "in": "query",
-            "description": "Exact topic name. Omit for the first topic in this thread.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after_seq",
-            "in": "query",
-            "description": "Last applied revision in this topic.",
-            "schema": {
-              "$ref": "#/components/schemas/Sequence"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Atlas topic events",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                },
-                "x-event-schema": {
-                  "$ref": "#/components/schemas/AtlasTopicEvent"
-                }
-              }
-            }
           },
           "default": {
             "$ref": "#/components/responses/Error"

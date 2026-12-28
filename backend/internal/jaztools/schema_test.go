@@ -13,7 +13,6 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/apps"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/canvas"
@@ -63,7 +62,6 @@ func TestLocalToolInputsFitAntigravitySchema(t *testing.T) {
 		connections.NewTelegramMCPTools(store, fakeTelegramProvider{}, fakeTelegramProvider{}),
 		connections.NewService(connections.NewCatalog(nil), store), plugins.New(files),
 		visualize.NewService(store, store, events, canvas.NewService(files)),
-		atlas.New(files, events),
 	)
 	service.SetLoops(loops.NewService(store, &fakeExecutor{}, nil), loops.WithBoards(boardService.LoopBoards()))
 	service.SetBots(bots.NewMCPTools(nil))

@@ -1,7 +1,6 @@
 import type {
   ACPJobSnapshot,
   ACPModeState,
-  ACPToolCall,
   ChatMessage,
   GoalEvent,
   Session,
@@ -14,13 +13,13 @@ import { spawnedThreadsFromSources } from '@/lib/spawnedThreads'
 import {
   approvalPlanSurfaceFromEvent,
   hasProgressSignal,
-  livePlanFor,
+  type LivePlan,
   progressSurfaceFromEvent,
+  taskStepState,
   taskSurfaceBelongsToSession,
 } from '@/lib/taskSurface'
 import { coalesceSessionEvents, sessionEventPlacement } from '@/lib/sessionEvents'
 import { reconcileLiveHistory } from '@/lib/sessionHistory'
-import { isRunningToolStatus } from '@/lib/toolVisibility'
 import type { TurnActivity } from '@/components/session/SessionLivenessIndicator'
 import {
   activePermissionIDs,
@@ -188,10 +187,6 @@ function hasStoredAssistantMessage(messages: ChatMessage[], text?: string): bool
   })
 }
 
-function runningCall(call: ACPToolCall) {
-  return isRunningToolStatus(call.status)
-}
-
 // Everything the page derives from server data, computed once per data change
 // (one useMemo) so renders driven by unrelated state — panel width ticks,
 // composer state, live stream flags — skip the O(events) pipeline.
@@ -298,9 +293,9 @@ export function deriveSessionView(
       .map((message) => Date.parse(message.created_at))
       .filter((time) => !Number.isNaN(time)),
   )
-  const inTurn = (event: SessionEvent) => event.acp?.id === session.id && Date.parse(event.at) >= latestUserAt
   const latestActivity = settledTranscriptEvents.findLast((event) => (
-    inTurn(event) &&
+    event.acp?.id === session.id &&
+    Date.parse(event.at) >= latestUserAt &&
     (event.type === 'acp_thought' || event.type === 'acp_message' || event.type === 'acp_tool')
   ))
   const latestPlanDecisionEvent = settledTranscriptEvents.findLast((event) => {
@@ -324,13 +319,11 @@ export function deriveSessionView(
   )
   const panelProgress = panelProgressEvent && progressSurfaceFromEvent(panelProgressEvent)
   const running = session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState))
-  // A completed call may leave another tool running in the same turn.
-  const activeToolEvent = running
-    ? settledTranscriptEvents.findLast((event) => event.acp?.tool_calls?.some(runningCall) && inTurn(event))
-    : undefined
-  const livePlan = running && panelProgress && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt
-    ? livePlanFor(panelProgress.entries, panelProgressEvent.at)
-    : undefined
+  let livePlan: LivePlan | undefined
+  if (running && panelProgress && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt) {
+    const activeStep = panelProgress.entries.find((entry) => taskStepState(entry) === 'active')
+    if (activeStep) livePlan = { entries: panelProgress.entries, activeText: activeStep.content, updatedAt: panelProgressEvent.at }
+  }
   // The working row owns live progress. Approvals stay inline and errors use toasts.
   const displayEvents = coalesceSessionEvents(
     settledTranscriptEvents.flatMap((event) => {
@@ -366,7 +359,6 @@ export function deriveSessionView(
     displayEvents,
     latestUserAt,
     activity,
-    activeTool: activeToolEvent?.acp?.tool_calls?.findLast(runningCall),
     activeOperation: acpActiveOperation,
     retrying,
     planAvailable,

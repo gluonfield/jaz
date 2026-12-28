@@ -43,12 +43,6 @@ export function taskStepState(entry: PlanEntry): TaskStepState | undefined {
   if (status === 'pending') return 'pending'
 }
 
-export function livePlanFor(entries: PlanEntry[], updatedAt: string) {
-  const active = entries.find((entry) => taskStepState(entry) === 'active')
-  const step = active ?? entries.find((entry) => taskStepState(entry) === 'pending')
-  if (step) return { entries, updatedAt, activeText: step.content, active: Boolean(active) }
-}
-
 function progressEntries(entries?: PlanEntry[]): PlanEntry[] | undefined {
   if (!entries) return undefined
   const out: PlanEntry[] = []

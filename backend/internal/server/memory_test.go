@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/boards"
 	"github.com/gluonfield/jaz/backend/internal/canvas"
 	"github.com/gluonfield/jaz/backend/internal/connections"
@@ -70,7 +69,6 @@ func testMemoryServer(t *testing.T) (*Server, *fakeMemoryScheduler) {
 		connections.NewService(connections.NewCatalog(nil), store),
 		plugins.New(runtimefiles.New(t.TempDir())),
 		visualize.NewService(store, store, events, canvas.NewService(runtimefiles.New(store.RootDir()))),
-		atlas.New(runtimefiles.New(store.RootDir()), events),
 	)
 	return &Server{
 		Store:                 store,

@@ -5,14 +5,12 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
-	"github.com/gluonfield/jaz/backend/internal/atlas"
 	"github.com/gluonfield/jaz/backend/internal/browsercontrol"
 	"github.com/gluonfield/jaz/backend/internal/cloudsync"
 	"github.com/gluonfield/jaz/backend/internal/computercontrol"
 	feedcore "github.com/gluonfield/jaz/backend/internal/feed"
 	agentsessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/agentsessions"
 	appsapi "github.com/gluonfield/jaz/backend/internal/httpapi/apps"
-	atlasapi "github.com/gluonfield/jaz/backend/internal/httpapi/atlas"
 	boardsapi "github.com/gluonfield/jaz/backend/internal/httpapi/boards"
 	botsapi "github.com/gluonfield/jaz/backend/internal/httpapi/bots"
 	browserapi "github.com/gluonfield/jaz/backend/internal/httpapi/browser"
@@ -154,7 +152,7 @@ func NewRoutes(deps routeDeps) server.Routes {
 	return append(routes, server.Route{Pattern: "/v1/preview/", Handler: deps.Preview})
 }
 
-func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler, views *pluginsapi.ViewHandler, boards *atlas.Service) server.ThreadRoutes {
+func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler, views *pluginsapi.ViewHandler) server.ThreadRoutes {
 	view := func(pattern string, handle http.HandlerFunc) server.ThreadRoute {
 		return server.ThreadRoute{Pattern: pattern, Handle: func(w http.ResponseWriter, r *http.Request, session storage.Session) {
 			r.SetPathValue("id", session.ID)
@@ -162,7 +160,6 @@ func NewThreadRoutes(reactions *sessionsapi.ReactionsHandler, views *pluginsapi.
 		}}
 	}
 	return server.ThreadRoutes{
-		{Pattern: "GET /v1/threads/{id}/atlas/events", Handle: atlasapi.Handler{Service: boards}.Events},
 		{Pattern: "POST /v1/threads/{id}/messages/{message}/reactions", Handle: reactions.Change},
 		view("GET /v1/threads/{id}/plugin-views", views.List),
 		view("POST /v1/threads/{id}/plugin-views", views.Open),
