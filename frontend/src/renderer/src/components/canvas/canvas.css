@@ -252,29 +252,13 @@ main[data-sliding] .canvas-board:not(.canvas-busy) .react-flow__viewport {
   text-overflow: ellipsis;
 }
 
-.canvas-viewer-controls {
-  display: flex;
-  gap: 2px;
-}
-
-.canvas-viewer-controls button,
 .canvas-focus {
   height: 24px;
   padding: 0 9px;
   border-radius: 7px;
   font-size: 12px;
-  color: var(--color-ink-2);
   transition-property: background-color, color, opacity;
   transition-duration: 150ms;
-}
-
-.canvas-viewer-controls button:hover,
-.canvas-viewer-controls button.on {
-  color: var(--color-ink);
-  background: var(--color-list-hover);
-}
-
-.canvas-focus {
   font-weight: 500;
   color: var(--color-ink);
   background: var(--color-list-hover);

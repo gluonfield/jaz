@@ -16,7 +16,7 @@ import { useCanvas, useCanvasUI } from './canvasContext'
 import { FitContent } from '@/components/canvas/FitContent'
 import { ViewerFrame } from './ViewerFrame'
 
-const CadViewer = lazy(() => import('./CadViewer'))
+const CadViewer = lazy(() => import('@/components/canvas/CadViewer'))
 const DxfViewer = lazy(() => import('./DxfViewer'))
 
 // The viewer a file opens in on the board. Models are plain files while the 3D
@@ -59,15 +59,11 @@ function ModelViewer({ id, path }: { id: string; path: string }) {
   const active = useCanvasUI((ui) => ui.focused === id)
   const load = useCallback((signal: AbortSignal) => sessionFileBytes(sessionId, path, signal, cloudRunId), [sessionId, path, cloudRunId])
   return (
-    <Suspense fallback={<ViewerFrame id={id} focusable><div className="canvas-viewer-empty">Opening…</div></ViewerFrame>}>
-      <CadViewer load={load} path={path} active={active} frame={({ model, status, views, view, choose }) => (
-        <ViewerFrame id={id} status={status} focusable controls={views.map(({ value, label }) => (
-          <button key={value} type="button" className={view === value ? 'on' : ''} onClick={() => choose(value)}>{label}</button>
-        ))}>
-          {model}
-        </ViewerFrame>
-      )} />
-    </Suspense>
+    <ViewerFrame id={id} focusable>
+      <Suspense fallback={<div className="canvas-viewer-empty">Opening…</div>}>
+        <CadViewer load={load} path={path} active={active} />
+      </Suspense>
+    </ViewerFrame>
   )
 }
 

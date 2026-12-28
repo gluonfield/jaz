@@ -24,7 +24,7 @@ const SpreadsheetFileView = lazy(() => import('@/components/session/SpreadsheetF
 const PDFFileView = lazy(() => import('@/components/session/PDFFileView'))
 const PptxFileView = lazy(() => import('@/components/session/PptxFileView'))
 const WordFileView = lazy(() => import('@/components/session/WordFileView'))
-const ModelFileView = lazy(() => import('@/components/session/ModelFileView'))
+const CadViewer = lazy(() => import('@/components/canvas/CadViewer'))
 
 export const FileReaderPanel = memo(function FileReaderPanel({
   sessionId,
@@ -80,7 +80,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
   } else if (format === 'video') {
     reader = <SessionMediaFileView {...source} kind="video" visible={visible} />
   } else if (format === 'cad' && modelViewer) {
-    reader = <ModelFileView load={loadBytes} path={filePath} />
+    reader = <CadViewer load={loadBytes} path={filePath} active={visible} />
   }
   const scrollsInternally = Boolean(reader) || spreadsheet
   const image = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(filePath)

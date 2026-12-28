@@ -1,7 +1,7 @@
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
 import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
-import { IconButton } from '@/components/ui/IconButton'
+import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SidePanelNavigation } from '@/lib/sidePanelSlot'
 import type { Attachment, Session, SessionEvent } from '@/lib/api/types'
@@ -142,7 +142,7 @@ export function SidePanel({
 function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSidePanelState>; overviewLabel?: string }) {
   const { expanded, setExpanded } = panel
   const navigation = useContext(SidePanelNavigation)
-  const label = expanded ? 'Return to split view' : 'Expand side panel'
+  const label = expanded ? 'Exit full view' : 'Expand side panel'
   return (
     <div className="titlebar-drag flex h-[46px] shrink-0 items-center justify-end gap-1 px-2">
       {navigation && <div className="mr-auto pl-1.5">{navigation}</div>}
@@ -159,9 +159,16 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
       {panel.open && (
         <SidebarAnchor className="flex shrink-0 items-center gap-1">
           {setExpanded && (
-            <IconButton size="sm" className="text-ink-2 pointer-coarse:size-10" aria-label={label} title={label} onClick={() => setExpanded(!expanded)}>
-              <IconSwap id={label}>{expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconSwap>
-            </IconButton>
+            <Button
+              size="sm"
+              className={expanded ? 'whitespace-nowrap pointer-coarse:h-10' : 'w-7 px-0! pointer-coarse:size-10'}
+              aria-label={label}
+              title={label}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <span className="grid"><IconSwap id={label}>{expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconSwap></span>
+              {expanded && label}
+            </Button>
           )}
           <SidePanelControl open mode={panel.mode} overviewLabel={overviewLabel} onToggle={panel.toggleMode} />
         </SidebarAnchor>

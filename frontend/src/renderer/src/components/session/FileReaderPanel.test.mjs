@@ -36,10 +36,10 @@ test('a file tab shows only its file, and its tab menu carries the file actions'
 }, 30_000)
 
 test('a STEP model opens in the 3D model viewer while it is connected, and as text once it is disconnected', async () => {
-  const viewer = { controls: ['Iso', 'Top', 'Front', 'Right'], text: null }
+  const viewer = { viewer: true, text: null }
   expect(await offscreen('side-panel', 'side-panel-models')).toEqual({
     seen: false,
-    result: { connected: viewer, disconnected: { controls: [], text: 'ISO-10303-21;' }, reconnected: viewer },
+    result: { connected: viewer, disconnected: { viewer: false, text: 'ISO-10303-21;' }, reconnected: viewer },
   })
 }, 30_000)
 

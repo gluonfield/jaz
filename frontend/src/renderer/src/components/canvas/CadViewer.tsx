@@ -1,14 +1,16 @@
 import occtScript from 'occt-import-js/dist/occt-import-js.js?url'
 import occtWasm from 'occt-import-js/dist/occt-import-js.wasm?url'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
-import { extension } from './board'
+import { extension } from '@/components/canvas/board'
+import { cadCamera, type CadCamera } from '@/components/canvas/cadCamera'
+import { ViewCube } from '@/components/canvas/ViewCube'
+import '@/components/canvas/cad.css'
 
 type OcctMesh = {
   attributes: { position: { array: number[] }; normal?: { array: number[] } }
@@ -19,28 +21,11 @@ type OcctResult = { success: boolean; meshes: OcctMesh[] }
 type OcctReader = (bytes: Uint8Array, params: null) => OcctResult
 type Occt = { ReadStepFile: OcctReader; ReadIgesFile: OcctReader; ReadBrepFile: OcctReader }
 type Model = { object: THREE.Object3D; zUp: boolean }
-type View = 'iso' | 'top' | 'front' | 'right'
-type Views = { value: View; label: string }[]
-export type ModelFrame = { model: ReactNode; status: string; views: Views; view: View; choose: (view: View) => void }
 
 declare global {
   interface Window {
     occtimportjs?: (options: { locateFile: (file: string) => string }) => Promise<Occt>
   }
-}
-
-const views: Views = [
-  { value: 'iso', label: 'Iso' },
-  { value: 'top', label: 'Top' },
-  { value: 'front', label: 'Front' },
-  { value: 'right', label: 'Right' },
-]
-
-const directions: Record<View, [number, number, number]> = {
-  iso: [1, 0.85, 1],
-  top: [0, 1, 0.0001],
-  front: [0, 0, 1],
-  right: [1, 0, 0],
 }
 
 let occt: Promise<Occt> | null = null
@@ -107,89 +92,86 @@ async function loadModel(data: ArrayBuffer, kind: string): Promise<Model> {
   return { object, zUp: kind === '3mf' }
 }
 
-export default function CadViewer({ load, path, active, frame }: {
+function showModel(canvas: HTMLCanvasElement, { object, zUp }: Model, signal: AbortSignal) {
+  if (zUp) object.rotation.x = -Math.PI / 2
+  const box = new THREE.Box3().setFromObject(object)
+  object.position.sub(box.getCenter(new THREE.Vector3()))
+  const radius = box.getSize(new THREE.Vector3()).length() / 2
+  if (!radius) throw new Error('no geometry in the file')
+
+  const scene = new THREE.Scene()
+  const key = new THREE.DirectionalLight(0xffffff, 2.4)
+  key.position.set(1, 1.6, 1.2)
+  const fill = new THREE.DirectionalLight(0xffffff, 0.8)
+  fill.position.set(-1.2, -0.4, -0.8)
+  scene.add(object, new THREE.HemisphereLight(0xffffff, 0x6b6a65, 2.4), key, fill)
+
+  const navigation = cadCamera(radius)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  const draw = () => renderer.render(scene, navigation.orbit.object)
+  let repaint = 0
+  const observer = new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = canvas
+    if (!width || !height) return
+    renderer.setDrawingBufferSize(width, height, Math.min(3, devicePixelRatio * 1.5))
+    navigation.resize(width, height)
+    draw()
+    // Chromium can discard the first WebGL frame while replacing the resized surface.
+    cancelAnimationFrame(repaint)
+    repaint = requestAnimationFrame(() => {
+      repaint = requestAnimationFrame(draw)
+    })
+  })
+  observer.observe(canvas)
+  navigation.orbit.addEventListener('change', draw)
+  signal.addEventListener('abort', () => {
+    cancelAnimationFrame(repaint)
+    observer.disconnect()
+    navigation.orbit.removeEventListener('change', draw)
+    renderer.dispose()
+  })
+  return navigation
+}
+
+export default function CadViewer({ load, path, active }: {
   load: (signal: AbortSignal) => Promise<ArrayBuffer>
   path: string
   active: boolean
-  frame: (parts: ModelFrame) => ReactNode
 }) {
   const kind = extension(path)
-  const host = useRef<HTMLDivElement>(null)
-  const controls = useRef<{ setView: (view: View) => void; enable: (on: boolean) => void } | null>(null)
-  const [status, setStatus] = useState('Reading…')
-  const [view, setView] = useState<View>('iso')
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [viewer, setViewer] = useState<CadCamera | string>('Reading…')
   useEffect(() => {
-    const element = host.current!
     const abort = new AbortController()
-    let cleanup = () => {}
+    const { signal } = abort
+    setViewer('Reading…')
     const run = async () => {
-      const model = await loadModel(await load(abort.signal), kind)
-      if (abort.signal.aborted) return
-      const holder = new THREE.Group()
-      holder.add(model.object)
-      if (model.zUp) model.object.rotation.x = -Math.PI / 2
-      holder.updateMatrixWorld(true)
-      const box = new THREE.Box3().setFromObject(holder)
-      model.object.position.sub(box.getCenter(new THREE.Vector3()))
-      const radius = box.getSize(new THREE.Vector3()).length() / 2
-      const scene = new THREE.Scene()
-      scene.add(holder)
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x6b6a65, 2.4))
-      const key = new THREE.DirectionalLight(0xffffff, 2.4)
-      key.position.set(1, 1.6, 1.2)
-      scene.add(key)
-      const fill = new THREE.DirectionalLight(0xffffff, 0.8)
-      fill.position.set(-1.2, -0.4, -0.8)
-      scene.add(fill)
-      const camera = new THREE.PerspectiveCamera(30, 1, radius / 100, radius * 40)
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-      renderer.setPixelRatio(Math.min(3, devicePixelRatio * 1.5))
-      const orbit = new OrbitControls(camera, renderer.domElement)
-      orbit.enabled = false
-      const draw = () => renderer.render(scene, camera)
-      const place = (name: View) => {
-        const distance = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.08
-        camera.position.set(...directions[name]).normalize().multiplyScalar(distance)
-        orbit.target.set(0, 0, 0)
-        orbit.update()
-        draw()
-      }
-      const resize = () => {
-        renderer.setSize(element.clientWidth, element.clientHeight)
-        camera.aspect = element.clientWidth / Math.max(1, element.clientHeight)
-        camera.updateProjectionMatrix()
-        draw()
-      }
-      orbit.addEventListener('change', draw)
-      const observer = new ResizeObserver(resize)
-      observer.observe(element)
-      element.appendChild(renderer.domElement)
-      resize()
-      place('iso')
-      controls.current = { setView: place, enable: (on) => (orbit.enabled = on) }
-      setStatus('')
-      cleanup = () => {
-        observer.disconnect()
-        orbit.dispose()
-        renderer.dispose()
-        renderer.domElement.remove()
-      }
+      const data = await load(signal)
+      if (signal.aborted) return
+      const model = await loadModel(data, kind)
+      if (!signal.aborted) setViewer(showModel(canvas.current!, model, signal))
     }
     run().catch((error: Error) => {
-      if (!abort.signal.aborted) setStatus(`Could not open ${kind.toUpperCase()}: ${error.message}`)
+      if (!signal.aborted) setViewer(`Could not open ${kind.toUpperCase()}: ${error.message}`)
     })
-    return () => {
-      abort.abort()
-      controls.current = null
-      cleanup()
-    }
+    return () => abort.abort()
   }, [load, kind])
-  useEffect(() => {
-    controls.current?.enable(active)
-  }, [active, status])
-  const choose = (name: View) => {
-    setView(name)
-    controls.current?.setView(name)
-  }
-  return frame({ model: <div ref={host} className="absolute inset-0" />, status, views, view, choose })
+
+  useLayoutEffect(() => {
+    if (!active || typeof viewer === 'string') return
+    viewer.orbit.connect(canvas.current!)
+    return () => {
+      viewer.stop()
+      viewer.orbit.disconnect()
+    }
+  }, [active, viewer])
+
+  return (
+    <div className="cad-viewer relative size-full overflow-hidden" role="region" aria-label="3D model">
+      <canvas ref={canvas} className="size-full" />
+      {typeof viewer === 'string'
+        ? <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-xs text-ink-2">{viewer}</p>
+        : active && <ViewCube navigation={viewer} />}
+    </div>
+  )
 }

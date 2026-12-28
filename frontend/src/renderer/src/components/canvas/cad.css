@@ -1,0 +1,81 @@
+.cad-viewer {
+  container-type: size;
+  --minor: light-dark(#52759b12, #a2c8f00c);
+  --major: light-dark(#52759b26, #a2c8f01c);
+  background:
+    linear-gradient(var(--major) 1px, transparent 1px) center / 100px 100px,
+    linear-gradient(90deg, var(--major) 1px, transparent 1px) center / 100px 100px,
+    linear-gradient(var(--minor) 1px, transparent 1px) center / 20px 20px,
+    linear-gradient(90deg, var(--minor) 1px, transparent 1px) center / 20px 20px,
+    radial-gradient(ellipse at 50% 35%, light-dark(#fafcff, #293340), light-dark(#e7edf4, #161d27));
+}
+
+.cad-navigation {
+  --half: clamp(27px, 6cqmin, 34px);
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: calc(3.5 * var(--half));
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.cad-cube {
+  position: relative;
+  width: calc(2 * var(--half));
+  aspect-ratio: 1;
+  margin-block: calc(0.75 * var(--half));
+  transform-style: preserve-3d;
+}
+
+.cad-cube button {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border: 1px solid light-dark(#78899e, #97a9be);
+  border-radius: 3px;
+  background: light-dark(#e2e9f2, #435369);
+  color: light-dark(#253951, #f0f6ff);
+  box-shadow: inset 0 0 0 2px light-dark(#ffffffa8, #ffffff18);
+  font-size: calc(0.38 * var(--half));
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.cad-cube button[title='Top'] {
+  background: light-dark(#f9fbff, #566b83);
+}
+
+.cad-cube button:is([title='Left'], [title='Right']) {
+  background: light-dark(#cbd6e4, #334257);
+}
+
+.cad-cube button:is(:hover, :focus-visible) {
+  color: light-dark(#0c3f72, #fff);
+  background: light-dark(#b8d9ff, #2466ae);
+  border-color: light-dark(#387bc0, #94caff);
+}
+
+/* A keyboard user can reach faces turned away from the camera. */
+.cad-navigation:has(.cad-cube :focus-visible)::after {
+  content: attr(data-focus);
+  position: absolute;
+  top: calc(1.75 * var(--half));
+  right: 100%;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  background: var(--color-ink);
+  color: var(--color-bg);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.canvas-viewer-body:has(> .cad-viewer) + .canvas-viewer-toolbar {
+  left: 8px;
+  right: auto;
+}

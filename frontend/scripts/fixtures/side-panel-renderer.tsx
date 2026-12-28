@@ -243,8 +243,10 @@ const models = async () => {
   panel!.openFile(model)
   const shows = async (connected: boolean) => {
     setModelViewerConnected(connected)
-    await until(() => body(`file:${model}`)?.querySelector(connected ? '[aria-pressed]' : '[data-file-line]'))
-    return { controls: chrome(`file:${model}`), text: body(`file:${model}`).querySelector('[data-file-line] td + td')?.textContent ?? null }
+    const viewer = '[role="region"][aria-label="3D model"]'
+    await until(() => body(`file:${model}`)?.querySelector(connected ? viewer : '[data-file-line]'))
+    const tab = body(`file:${model}`)
+    return { viewer: !!tab.querySelector(viewer), text: tab.querySelector('[data-file-line] td + td')?.textContent ?? null }
   }
   return { connected: await shows(true), disconnected: await shows(false), reconnected: await shows(true) }
 }

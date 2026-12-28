@@ -59,7 +59,7 @@ const settleLayout = async () => {
 }
 const expand = async () => {
   button('Expand side panel')!.click()
-  await until(() => button('Return to split view'))
+  await until(() => button('Exit full view'))
   await settleLayout()
 }
 let loads = 0
@@ -96,10 +96,16 @@ Object.assign(window, {
     const expanded = frame.getBoundingClientRect()
     const card = chat.closest('[inert]')
     const hidden = card && getComputedStyle(card).opacity === '0' && !resize()
-    button('Return to split view')!.click()
+    const exit = button('Exit full view')!
+    const exitText = exit.innerText
+    const bounds = exit.getBoundingClientRect()
+    const icon = exit.querySelector('svg')!.getBoundingClientRect()
+    const exitFits = icon.width > 0 && icon.left >= bounds.left && bounds.right <= expanded.right && exit.scrollWidth <= exit.clientWidth
+    exit.click()
     await until(() => button('Expand side panel'))
     await settleLayout()
     observer.disconnect()
+    const splitText = button('Expand side panel')!.innerText
     const split = frame.getBoundingClientRect()
     const restored = frame.offsetWidth === resized && !!resize() && !chat.closest('[inert]') && chat.scrollTop === 100
     const fillsRow = expanded.left === main.getBoundingClientRect().left && expanded.right === split.right
@@ -119,6 +125,6 @@ Object.assign(window, {
     await until(() => !main.closest('[inert]') && frame.offsetWidth === 0)
     button('Side Panel')!.click()
     await until(() => button('Expand side panel') && frame.offsetWidth === resized)
-    return { hidden, fillsRow, restored, reachable, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
+    return { hidden, fillsRow, exitText, exitFits, splitText, restored, reachable, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
   },
 })
