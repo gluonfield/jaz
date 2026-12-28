@@ -13,22 +13,11 @@
 
 # Jaz
 
-**all your coding agents, living on the board.**
+## Download
 
-A personal AI on machines you own — any agent, loops that run overnight, boards,
-memory, and git control. Client/server split, always-on, open source end to end.
+[![Download for macOS on Apple Silicon](https://github.com/user-attachments/assets/1a702cd1-fe55-4ed0-ab99-4e42ca4d4c8f)](https://jaz.chat/download)
 
-[Download](#download) · [Examples](#examples) · [Run from source](#development)
-
-![Choose an agent, model and reasoning effort on the Jaz home screen](docs/images/readme/01-agents.webp)
-
-## Guiding Principles
-
-- Use the major coding agents. Frontier labs are investing heavily in coding agents and benchmarks. Jaz should reuse that work, not reinvent it.
-- Bring your existing plans. Sign in with the ChatGPT, Claude, Kimi, Grok, Google, or Meta account you already have, with API keys and open-source agents alongside them.
-- Unified memory that you control and can export.
-- Connect core apps. Telegram, WhatsApp, Gmail, Calendar, and Slack should plug into the same owned context.
-- Open source.
+[Examples](#examples) · [Get started](#get-started) · [Run from source](#development)
 
 ## Features
 
@@ -50,68 +39,117 @@ memory, and git control. Client/server split, always-on, open source end to end.
 | **Appearance** | Light and dark modes, custom colour themes, linked hues, presets and film grain. |
 | **Server & Clients** | The server runs agents, routines and integrations and stores your memory and workspaces. Run it on your computer or a remote machine. Connect from mobile or multiple desktops to access the same conversations and work. |
 
-## Download
-
-[![Download for macOS on Apple Silicon](https://github.com/user-attachments/assets/1a702cd1-fe55-4ed0-ab99-4e42ca4d4c8f)](https://jaz.chat/download)
-
 ## Examples
 
-**Add euro pricing.** Review the diff, queue a follow-up while tests run and check the page in the side browser.
+### Add euro pricing
 
-<p align="center">
-  <img width="400" alt="Checkout changes in a worktree with the option to queue a request to round euro prices" src="docs/images/readme/06-ship-from-thread.webp">
-  <img width="400" alt="An agent using the browser beside the coding thread" src="docs/images/readme/05-browser.webp">
-</p>
+Review the diff, queue a follow-up while tests run and check the page in the side browser.
 
-**Build a calculator.** Change the seat count and billing period in chat, then save the calculator to Artifacts.
+![Checkout changes with the option to queue a request to round euro prices](docs/images/readme/06-ship-from-thread.webp)
 
-<p align="center">
-  <img width="400" alt="Interactive seat pricing calculator with monthly and annual billing" src="docs/images/readme/13-inline-artifacts.webp">
-  <img width="400" alt="The saved calculator alongside dashboards and a release checklist in Artifacts" src="docs/images/readme/14-artifacts-library.webp">
-</p>
+![An agent using the browser beside the coding thread](docs/images/readme/05-browser.webp)
 
-**Plan a release.** Sketch the architecture on Canvas and track the team's issues in Jaz Tasks.
+### Build a calculator
 
-<p align="center">
-  <img width="400" alt="Canvas diagram connecting coding agents, the Jaz runtime and apps" src="docs/images/readme/02-canvas.webp">
-  <img width="400" alt="Engineering issues grouped by status in Jaz Tasks" src="docs/images/readme/10-tasks.webp">
-</p>
+Change the seat count and billing period in chat, then save the calculator to Artifacts.
 
-**Talk to a bot.** Ask about launch blockers by voice on desktop or check a live chart on your iPhone.
+![Interactive seat pricing calculator with monthly and annual billing](docs/images/readme/13-inline-artifacts.webp)
 
-<p align="center">
-  <img width="400" alt="A floating voice transcript of a launch checklist review with Prime" src="docs/images/readme/03-voice.webp">
-  <img width="400" alt="Jaz on iPhone showing bots, a webhook delivery chart and a voice call" src="docs/images/readme/04-iphone.webp">
-</p>
+![The saved calculator alongside dashboards and a release checklist in Artifacts](docs/images/readme/14-artifacts-library.webp)
 
-**Work from the keyboard.** On macOS, use <kbd>⌘K</kbd> to find commands or <kbd>⌥Space</kbd> to ask Jaz from another app.
+### Plan a release
 
-<p align="center">
-  <img width="400" alt="Command menu filtered to workspace and settings actions" src="docs/images/readme/15-command-menu.webp">
-  <img width="400" alt="Floating launcher with a model picker and screen capture" src="docs/images/readme/16-launcher.webp">
-</p>
+Sketch the architecture on Canvas and track the team's issues in Jaz Tasks.
 
-**Settings.** Compare token usage across agents or choose a new scene for the home screen.
+![Canvas diagram connecting coding agents, the Jaz runtime and apps](docs/images/readme/02-canvas.webp)
 
-<p align="center">
-  <img width="400" alt="Daily token usage broken down by activity, agent and model" src="docs/images/readme/08-usage.webp">
-  <img width="400" alt="Four home screens with a sunset, lanterns, koi and a night train" src="docs/images/readme/12-sceneries.webp">
-</p>
+![Engineering issues grouped by status in Jaz Tasks](docs/images/readme/10-tasks.webp)
 
-<details>
-<summary>More examples</summary>
+### Talk to a bot
 
-[Agent settings](docs/images/readme/07-connect-every-agent.webp) · [CRM pipeline](docs/images/readme/09-crm.webp) · [Theme editor](docs/images/readme/11-colour-theme.webp)
+Ask about launch blockers by voice. Follow the floating transcript when Jaz is minimised, or call a bot from your iPhone.
 
-**Ultrathink.**
+![A floating voice transcript of a launch checklist review with Prime](docs/images/readme/03-voice.webp)
 
-https://github.com/user-attachments/assets/16062e29-f4ae-4484-87ca-3a5977fac88b
+![Voice controls in a bot chat and the floating transcript](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/03-voice.webp)
 
-**Interactive visualisations.**
+![Jaz on iPhone showing bots, a webhook delivery chart and a voice call](docs/images/readme/04-iphone.webp)
+
+### Delegate work
+
+Ask a bot to assign a browser bug to Codex and review the fix, or schedule a daily update to your events list.
+
+![A bot delegating a fix to Codex, with its task panel](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/04-bot-hands-off-work.webp)
+
+![A bot updating a list of upcoming events](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/05-bot-routines.webp)
+
+### Explore data
+
+Turn tables into charts on Canvas or explore an interactive globe in a thread.
+
+![Canvas with bar charts and a pie chart beside the chat](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/02-canvas.webp)
 
 ![Interactive globe in a thread](https://github.com/user-attachments/assets/16ef73b3-5525-45f3-86d1-7c16c07cc412)
 
-</details>
+### Work from the keyboard
+
+On macOS, use <kbd>⌘K</kbd> to find commands or <kbd>⌥Space</kbd> to ask Jaz from another app.
+
+![Command menu filtered to workspace and settings actions](docs/images/readme/15-command-menu.webp)
+
+![Floating launcher with a model picker and screen capture](docs/images/readme/16-launcher.webp)
+
+### Choose an agent
+
+Connect your accounts in Settings, then choose an agent and model for each thread.
+
+![Agent connections and default model settings](docs/images/readme/07-connect-every-agent.webp)
+
+![Agent picker in the composer](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/01-agents.webp)
+
+Set the reasoning effort to **Ultra** on supported models.
+
+https://github.com/user-attachments/assets/16062e29-f4ae-4484-87ca-3a5977fac88b
+
+Compare token usage across agents.
+
+![Daily token usage broken down by activity, agent and model](docs/images/readme/08-usage.webp)
+
+### Review changes
+
+Read inline diffs as the agent edits files. Open the browser or terminal beside the thread to check the changes.
+
+![Inline diffs in a coding thread](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/06-ship-from-thread.webp)
+
+https://github.com/user-attachments/assets/de550dc1-75cc-43bb-aca0-f34c99573d47
+
+### Connect your apps
+
+Connect your email, calendars and messaging accounts. Track deals in Jaz CRM and deadlines in Jaz Tasks.
+
+![Connections settings for Google apps, Granola, Slack, Telegram and WhatsApp](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/08-integrations.webp)
+
+![Deals grouped by stage in Jaz CRM](docs/images/readme/09-crm.webp)
+
+![Project issues with priorities, due dates and assignees](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/10-tasks.webp)
+
+### Customise Jaz
+
+Choose a scene for the home screen. Link up to three hues on the colour wheel and preview them in light and dark modes.
+
+![Four home screens with a sunset, lanterns, koi and a night train](docs/images/readme/12-sceneries.webp)
+
+![Appearance settings with the colour wheel](docs/images/readme/11-colour-theme.webp)
+
+![Four colour themes in light and dark modes](https://raw.githubusercontent.com/gluonfield/jaz/cf866f51c8ac7c37dbfd6e77180e0fa4641f7230/docs/images/readme/12-every-colour.webp)
+
+## Guiding Principles
+
+- Use the major coding agents. Frontier labs are investing heavily in coding agents and benchmarks. Jaz should reuse that work, not reinvent it.
+- Bring your existing plans. Sign in with the ChatGPT, Claude, Kimi, Grok, Google, or Meta account you already have, with API keys and open-source agents alongside them.
+- Unified memory that you control and can export.
+- Connect core apps. Telegram, WhatsApp, Gmail, Calendar, and Slack should plug into the same owned context.
+- Open source.
 
 ## Get Started
 
