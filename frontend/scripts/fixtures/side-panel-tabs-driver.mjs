@@ -14,7 +14,10 @@ export default async function drive(window) {
       const close = tab.parentElement.querySelector('button[aria-label^="Close"]')
       return { name: tab.textContent, x: Math.round(box.left), y: Math.round(box.top + box.height / 2), close: getComputedStyle(close).opacity }
     })`)
-    const image = await window.webContents.capturePage()
+    const image = await new Promise((resolve) => {
+      window.webContents.once('paint', (_event, _dirty, image) => resolve(image))
+      window.webContents.invalidate()
+    })
     const scale = image.getSize().width / window.getContentSize()[0]
     const bitmap = image.toBitmap()
     const pixel = (x, y) => {
