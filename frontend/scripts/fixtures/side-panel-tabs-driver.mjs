@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+
 // Reads the tab strip as a person sees it, in the light and dark themes: the
 // colour painted inside each tab against the panel around it, and which close
 // buttons show, at rest, under a real pointer, and when Tab reaches one.
@@ -14,10 +16,9 @@ export default async function drive(window) {
       const close = tab.parentElement.querySelector('button[aria-label^="Close"]')
       return { name: tab.textContent, x: Math.round(box.left), y: Math.round(box.top + box.height / 2), close: getComputedStyle(close).opacity }
     })`)
-    const image = await new Promise((resolve) => {
-      window.webContents.once('paint', (_event, _dirty, image) => resolve(image))
-      window.webContents.invalidate()
-    })
+    const painted = once(window.webContents, 'paint', { signal: AbortSignal.timeout(15_000) })
+    window.webContents.invalidate()
+    const [, , image] = await painted
     const scale = image.getSize().width / window.getContentSize()[0]
     const bitmap = image.toBitmap()
     const pixel = (x, y) => {
