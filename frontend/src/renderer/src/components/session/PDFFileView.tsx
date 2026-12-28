@@ -3,6 +3,7 @@ import { AnnotationMode, getDocument, PDFWorker, type PDFDocumentLoadingTask, ty
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
 import type { FileLocation } from '@shared/fileReader'
+import { pinchFactor } from '@/lib/dom/zoom'
 import { fileTextRange } from '@/lib/fileTextLocation'
 import { pdfLocation } from '@/lib/pdfLocation'
 import { Button } from '@/components/ui/Button'
@@ -55,15 +56,12 @@ export default function PDFFileView({ load, resolveUrl, location, visible = true
     const observer = new ResizeObserver(fit)
     observer.observe(container)
     events.on('pagesinit', fit)
-    // A pinch arrives as a wheel event with Control held, as does a mouse
-    // wheel turned with Control, whose far larger steps are capped. pdf.js
-    // rounds each scale to a hundredth, so the part of a small step it drops
-    // is carried to the next.
+    // pdf.js rounds each scale to a hundredth. Carry the remainder into the next step.
     let carried = 1
     container.addEventListener('wheel', (event) => {
       if (!event.ctrlKey) return
       event.preventDefault()
-      const factor = Math.exp(-Math.max(-25, Math.min(25, event.deltaY)) / 100)
+      const factor = pinchFactor(event.deltaY)
       if ((carried > 1) !== (factor > 1)) carried = 1
       const scale = viewer.currentScale
       viewer.updateScale({ scaleFactor: carried * factor, origin: [event.clientX, event.clientY], drawingDelay: 400 })

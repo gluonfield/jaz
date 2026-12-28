@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
+import { ImageFileView } from '@/components/session/ImageFileView'
 import { Button } from '@/components/ui/Button'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 
@@ -37,12 +38,7 @@ export function MediaFileView({ path, kind, source, visible }: MediaProps & {
     if (!renewExpired?.()) setFailedSource(url)
   }
   if (kind === 'video') return <VideoPlayer url={url} name={name} visible={visible} onError={onError} />
-  return (
-    <div className="flex h-full items-center justify-center p-4">
-      <img src={url} alt={name} referrerPolicy="no-referrer" onError={onError}
-        className="max-h-full max-w-full object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
-    </div>
-  )
+  return <ImageFileView key={path} url={url} name={name} onError={onError} />
 }
 
 function VideoPlayer({ url, name, visible, onError }: {

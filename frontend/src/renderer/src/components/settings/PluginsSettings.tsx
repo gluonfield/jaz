@@ -301,7 +301,7 @@ export function PluginsSettings({
       <PluginDetailModal
         plugin={catalogAuthExpired ? null : selected}
         canManage={canManageOrgPlugins}
-        canDisconnect={!isViewer}
+        canManageConnections={!isViewer}
         canToggleEnabled={Boolean(workspace) && !isViewer}
         togglingEnabled={toggleEnabled.isPending && toggleEnabled.variables?.id === selected?.id}
         action={selected ? quickAction(selected) : undefined}

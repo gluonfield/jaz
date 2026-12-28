@@ -30,3 +30,8 @@ export function layoutViewport(): { width: number; height: number } {
   const zoom = rootZoom()
   return { width: window.innerWidth / zoom, height: window.innerHeight / zoom }
 }
+
+// Trackpad pinches and Ctrl+wheel share the same event. Cap the larger mouse wheel steps.
+export function pinchFactor(deltaY: number): number {
+  return Math.exp(-Math.max(-25, Math.min(25, deltaY)) / 100)
+}

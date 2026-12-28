@@ -27,7 +27,7 @@ import { PluginAvatar } from './PluginVisuals'
 export function PluginDetailModal({
   plugin,
   canManage = true,
-  canDisconnect = true,
+  canManageConnections,
   canToggleEnabled = false,
   togglingEnabled = false,
   action,
@@ -45,7 +45,7 @@ export function PluginDetailModal({
 }: {
   plugin: Plugin | null
   canManage?: boolean
-  canDisconnect?: boolean
+  canManageConnections: boolean
   canToggleEnabled?: boolean
   togglingEnabled?: boolean
   action?: PluginAction
@@ -65,7 +65,7 @@ export function PluginDetailModal({
 
   const accounts = plugin.auth?.accounts ?? []
   const hasAccounts = accounts.length > 0
-  const hasConfig = (plugin.config_variables?.length ?? 0) > 0
+  const variables = canManageConnections && (plugin.installed || action?.configure) ? plugin.config_variables : undefined
   const hasPrompts = (plugin.suggested_prompts?.length ?? 0) > 0
   const hasSkills = (plugin.skills?.length ?? 0) > 0
   const hasTools = (plugin.tools?.length ?? 0) > 0
@@ -111,7 +111,7 @@ export function PluginDetailModal({
             ) : null}
           </div>
 
-          {singleConnectedAccount && canDisconnect ? (
+          {action?.configure ? null : singleConnectedAccount && canManageConnections ? (
             <Button
               variant="secondary"
               size="lg"
@@ -147,13 +147,13 @@ export function PluginDetailModal({
         {hasAccounts ? (
           <AccountsSection
             accounts={accounts}
-            canDisconnect={canDisconnect}
+            canDisconnect={canManageConnections}
             disconnectingAccountID={disconnectingAccountID}
             onDisconnect={onDisconnect}
           />
         ) : null}
         {extraContent}
-        {hasConfig ? <ConfigSection key={plugin.id} plugin={plugin} variables={plugin.config_variables!} /> : null}
+        {variables?.length ? <ConfigSection key={plugin.id} plugin={plugin} variables={variables} action={action} /> : null}
         {hasPrompts ? <SuggestedPromptsSection prompts={plugin.suggested_prompts!} /> : null}
         {hasSkills ? (
           <section className="space-y-2.5">
@@ -262,55 +262,74 @@ function AccountsSection({
   )
 }
 
-function ConfigSection({ plugin, variables }: { plugin: Plugin; variables: PluginConfigVariable[] }) {
+function ConfigSection({ plugin, variables, action }: { plugin: Plugin; variables: PluginConfigVariable[]; action?: PluginAction }) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const values = Object.fromEntries(Object.entries(draft).filter(([, value]) => value.trim()))
+  const connect = action?.configure
   const save = useMutation({
-    mutationFn: () => savePluginConfig(plugin.id, values),
-    onSuccess: () => {
-      setValues({})
-      toast(`Saved ${plugin.display_name} settings`)
-      void queryClient.invalidateQueries({ queryKey: keys.plugins })
-      void queryClient.invalidateQueries({ queryKey: keys.mcpServers })
+    mutationFn: async () => {
+      if (connect) await connect(values)
+      else await savePluginConfig(plugin.id, values)
     },
-    onError: (error: Error) => toast(`Couldn't save settings: ${error.message}`, 'danger'),
+    onSuccess: () => {
+      setDraft({})
+      if (!connect) toast(`Saved ${plugin.display_name} settings`)
+    },
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.plugins }),
+      queryClient.invalidateQueries({ queryKey: keys.mcpServers }),
+    ]),
   })
-
+  const busy = save.isPending || action?.busy
+  const label = connect ? 'Connect' : 'Save configuration'
+  const progress = connect ? 'Connecting…' : 'Saving…'
+  const disabled = busy || (!connect && !Object.keys(values).length)
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
-    save.mutate()
+    if (!disabled) save.mutate()
   }
 
   return (
-    <section className="space-y-2.5">
-      <h3 className="text-[12px] font-medium uppercase tracking-wide text-ink-3">Configuration</h3>
-      <form className="space-y-3 rounded-card bg-surface p-3.5" onSubmit={onSubmit}>
+    <form className="space-y-3" onSubmit={onSubmit}>
+      <h3 className="text-[12px] font-medium uppercase tracking-wide text-ink-3">Variables</h3>
+      <div className="space-y-3.5 rounded-card bg-surface p-3.5">
         {variables.map((variable) => {
-          const configured = Boolean(plugin.config_set?.[variable.name])
+          const configured = plugin.config_set?.[variable.name] === true
+          const required = variable.required && !configured
           return (
-            <label key={variable.name} className="flex flex-col gap-1 text-[12px] text-ink-2">
-              <span className="flex items-center gap-2 font-medium text-ink">
-                <span className="font-mono">{variable.name}</span>
-                {variable.required ? <span className="text-ink-3">Required</span> : null}
-                {configured ? <span className="text-ok">Configured</span> : null}
+            <label key={variable.name} className="flex flex-col gap-1.5 text-[12px] text-ink-2">
+              <span className="flex flex-wrap items-center gap-x-2 font-medium text-ink">
+                <span className="font-mono [overflow-wrap:anywhere]">{variable.name}</span>
+                {configured ? <span className="text-ok">Configured</span> : (
+                  <span className="font-normal text-ink-2">{required ? 'Required' : 'Optional'}</span>
+                )}
               </span>
-              {variable.description ? <span className="text-ink-3">{variable.description}</span> : null}
+              {variable.description ? <span>{variable.description}</span> : null}
               <Input
+                name={variable.name}
                 type={variable.secret ? 'password' : 'text'}
-                value={values[variable.name] ?? ''}
+                required={required}
+                pattern={required ? '.*\\S.*' : undefined}
+                disabled={busy}
+                value={Object.hasOwn(draft, variable.name) ? draft[variable.name] : ''}
                 placeholder={configured ? 'Leave blank to keep saved value' : `Enter ${variable.name}`}
                 autoComplete="off"
-                onChange={(event) => setValues((prev) => ({ ...prev, [variable.name]: event.target.value }))}
+                onChange={(event) => setDraft({ ...draft, [variable.name]: event.target.value })}
               />
             </label>
           )
         })}
-        <Button type="submit" variant="primary" size="sm" disabled={save.isPending || Object.keys(values).length === 0}>
-          {save.isPending ? 'Saving…' : 'Save configuration'}
+      </div>
+      {save.error ? <p role="alert" className="text-[13px] text-danger">{save.error.message}</p> : null}
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={disabled}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : connect ? <Plug size={14} /> : null}
+          {busy ? progress : label}
         </Button>
-      </form>
-    </section>
+      </div>
+    </form>
   )
 }
 

@@ -346,9 +346,10 @@ test('an installed plugin without its account is offered for connecting, not lis
 test('a new plugin is called Connected only when no sign-in or setting is left', () => {
   const { reportInstalled, toasts } = renderPluginsSettings({ isCloudActive: false, role: '' })
   const ready = { id: 'ready', display_name: 'Ready', origin: 'git', installed: true, enabled: true }
-  reportInstalled({ plugins: [ready] })
-  reportInstalled({ plugins: [{ ...ready, auth: { kind: 'mcp_oauth', status: 'available', connected: false } }] })
-  reportInstalled({ plugins: [{ ...ready, config_variables: [{ name: 'API_KEY', required: true }] }] })
+  const input = { repository: 'example/catalog' }
+  reportInstalled({ plugins: [ready] }, input)
+  reportInstalled({ plugins: [{ ...ready, auth: { kind: 'mcp_oauth', status: 'available', connected: false } }] }, input)
+  reportInstalled({ plugins: [{ ...ready, config_variables: [{ name: 'API_KEY', required: true }] }] }, input)
   expect(toasts).toEqual(['Connected Ready', 'Added Ready', 'Added Ready'])
 })
 
@@ -396,3 +397,18 @@ test('a Cloud member disconnects the device’s 3D Model Viewer from its details
     },
   })
 }, 30_000)
+
+test('Connect offers optional variables, saves before sign-in, and preserves the draft on failure and saved values on blank input', async () => {
+  expect(await offscreen('plugin-variables', null)).toEqual({
+    seen: false,
+    result: {
+      optional: true,
+      retained: 'invalid',
+      beforeSubmit: [
+        { SERVER_URL: 'invalid' }, { SERVER_URL: 'https://inventory.example' },
+        '/v1/plugins/inventory/connect', '/v1/plugins/inventory/connect', 'reports', '/v1/plugins/reports/connect',
+      ],
+      afterSubmit: ['orders', { SERVER_URL: 'https://orders.example/api/mcp' }, '/v1/plugins/orders/connect'],
+    },
+  })
+}, 20_000)

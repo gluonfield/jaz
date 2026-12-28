@@ -130,7 +130,7 @@ func (s *Service) List(ctx context.Context, loopbackAllowed bool) (CatalogRespon
 				continue
 			}
 			seen[entry.ID] = true
-			out = append(out, pluginFromMarketplace(src, entry))
+			out = append(out, pluginFromMarketplace(src, entry, states[entry.ID].Config))
 		}
 	}
 
@@ -513,12 +513,21 @@ func pluginFromNative(native integrations.Plugin, state storage.PluginStateRecor
 	}
 }
 
-func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
+func pluginFromMarketplace(src SourceView, entry MarketplaceEntry, config map[string]string) Plugin {
 	displayName := cmp.Or(entry.DisplayName, entry.ID)
 	source := entry.installSource(src)
 	var auth *PluginAuth
 	if entry.OffersOAuth {
 		auth = &PluginAuth{Kind: "mcp_oauth", Status: "available"}
+	}
+	var configured map[string]bool
+	if len(config) > 0 {
+		configured = make(map[string]bool)
+		for _, variable := range entry.ConfigVariables {
+			if config[variable.Name] != "" {
+				configured[variable.Name] = true
+			}
+		}
 	}
 	return Plugin{
 		ID:               entry.ID,
@@ -532,6 +541,8 @@ func pluginFromMarketplace(src SourceView, entry MarketplaceEntry) Plugin {
 		Keywords:         entry.Keywords,
 		Repository:       cmp.Or(entry.UpstreamRepo, entry.InstallRepo),
 		SuggestedPrompts: entry.SuggestedPrompts,
+		ConfigVariables:  entry.ConfigVariables,
+		ConfigSet:        configured,
 		Icon:             pluginIconFor(displayName, entry.IconDataURL),
 		IconDataURL:      entry.IconDataURL,
 		Origin:           "marketplace",

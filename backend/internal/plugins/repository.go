@@ -238,8 +238,20 @@ func (s *Store) InstallRepository(ctx context.Context, input RepositoryInput) (I
 
 // InspectPlugin reads one plugin from its repository without installing it.
 func (s *Store) InspectPlugin(ctx context.Context, input RepositoryInput) (Plugin, error) {
-	result, err := s.fetchRepository(ctx, input, func(_ context.Context, fetched []preparedPlugin) ([]Plugin, error) {
-		return []Plugin{fetched[0].plugin}, nil
+	ws := s.ActiveWorkspaceID()
+	result, err := s.fetchRepository(ctx, input, func(ctx context.Context, fetched []preparedPlugin) ([]Plugin, error) {
+		candidate := fetched[0]
+		if s.stateStore == nil || len(candidate.plugin.ConfigVariables) == 0 {
+			return []Plugin{candidate.plugin}, nil
+		}
+		state, _, err := s.stateStore.GetPluginState(ctx, ws, candidate.plugin.ID)
+		if err != nil || len(state.Config) == 0 {
+			return []Plugin{candidate.plugin}, err
+		}
+		// Resolve the first sign-in endpoint with the settings saved for this listing.
+		_, dataDir := s.dirsFor(ws)
+		plugin, err := readPackage(candidate.path, dataDir, state.Config)
+		return []Plugin{plugin}, err
 	})
 	if err != nil {
 		return Plugin{}, err

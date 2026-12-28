@@ -35,6 +35,7 @@ func TestMarketplacePluginIsInstalledByItsFinishedSignIn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	provider := signInProvider(t)
+	t.Setenv("SERVER_URL", "")
 	repo := marketplaceRepository(t, provider.URL+"/mcp")
 	layout := runtimefiles.New(t.TempDir())
 	store, err := sqlitestore.New(layout.Root)
@@ -51,6 +52,15 @@ func TestMarketplacePluginIsInstalledByItsFinishedSignIn(t *testing.T) {
 	handler := pluginsapi.NewHandler(service, store, manager, "https://jaz.example.com")
 	if _, err := service.AddSource(ctx, plugins.RepositoryInput{Repository: repo}); err != nil {
 		t.Fatal(err)
+	}
+
+	listing, err := service.Get(ctx, "higgsfield", false)
+	if err != nil || len(listing.ConfigVariables) != 1 || listing.ConfigVariables[0].Name != "SERVER_URL" || listing.ConfigVariables[0].Required {
+		t.Fatalf("missing optional URL before connecting: %+v, %v", listing, err)
+	}
+	configured, err := service.SaveConfig(ctx, listing.ID, map[string]string{"SERVER_URL": provider.URL})
+	if err != nil || !configured.ConfigSet["SERVER_URL"] || configured.Installed {
+		t.Fatalf("configuring a marketplace listing: %+v, %v", configured, err)
 	}
 
 	signIn := func(id string) mcpconfig.AuthorizationResponse {
@@ -112,6 +122,9 @@ func TestMarketplacePluginIsInstalledByItsFinishedSignIn(t *testing.T) {
 	if err != nil || !plugin.Installed || !plugin.Enabled || !plugin.Auth.Connected || len(plugin.Auth.Accounts) != 1 {
 		t.Fatalf("after signing in: %+v, %v", plugin, err)
 	}
+	if len(plugin.MCPServers) != 1 || plugin.MCPServers[0].URL != provider.URL+"/mcp" {
+		t.Fatalf("connected server did not keep the chosen endpoint: %+v", plugin.MCPServers)
+	}
 	if status := manager.Status(plugins.MCPServerID("higgsfield", "main")); status.Status != "connected" {
 		t.Fatalf("after signing in: server status %+v", status)
 	}
@@ -125,7 +138,8 @@ func marketplaceRepository(t *testing.T, endpoint string) string {
 	server := fmt.Sprintf(`"mcpServers":{"main":{"type":"http","url":%q}}`, endpoint)
 	for path, body := range map[string]string{
 		".jaz-plugin/marketplace.json":        `{"plugins":[{"name":"higgsfield","source":"./plugins/higgsfield"},{"name":"tenders","source":"./plugins/tenders"}]}`,
-		"plugins/higgsfield/plugin.json":      `{"name":"higgsfield","displayName":"Higgsfield","category":"ai",` + server + `}`,
+		"plugins/higgsfield/plugin.json":      `{"name":"higgsfield","displayName":"Higgsfield","category":"ai"}`,
+		"plugins/higgsfield/mcp.json":         `{"mcpServers":{"main":{"type":"http","url":"${SERVER_URL:-http://127.0.0.1:1}/mcp","variables":[{"name":"SERVER_URL"}]}}}`,
 		"plugins/tenders/plugin.json":         `{"name":"tenders","displayName":"Tenders",` + server + `}`,
 		"plugins/tenders/skills/bid/SKILL.md": "---\nname: bid\ndescription: Write a bid\n---\n",
 	} {

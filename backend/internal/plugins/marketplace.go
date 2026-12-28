@@ -32,6 +32,8 @@ type MarketplaceEntry struct {
 	Privacy          string   `json:"privacy,omitempty"`
 	SourceRepo       string   `json:"source_repo,omitempty"`
 	OffersOAuth      bool     `json:"has_remote_mcp,omitempty"` // Keep the cached catalog field name.
+
+	ConfigVariables []ConfigVariable `json:"config_variables,omitempty"`
 }
 
 func (entry MarketplaceEntry) installSource(src SourceView) Source {
@@ -302,6 +304,7 @@ func entryFromPlugin(plugin Plugin, repoLabel, relPath, ref string) MarketplaceE
 		IconDataURL:      plugin.IconDataURL,
 		SuggestedPrompts: plugin.SuggestedPrompts,
 		SourceRepo:       repoLabel,
+		ConfigVariables:  plugin.ConfigVariables,
 		OffersOAuth:      offersOAuth,
 	}
 }

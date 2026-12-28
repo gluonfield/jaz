@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useToast } from '@/components/ui/toast'
-import { installPlugin, setPluginEnabled, type Plugin, type PluginInstallResult } from '@/lib/api/plugins'
+import { installPlugin, savePluginConfig, setPluginEnabled, type Plugin, type PluginInstallInput, type PluginInstallResult } from '@/lib/api/plugins'
 import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 import { activeCloudWorkspace } from '@/lib/cloudWorkspaceDisplay'
 import { MODEL_VIEWER_PLUGIN_ID, modelViewerPlugin, setModelViewerConnected, useModelViewerConnected } from '@/lib/modelViewer'
@@ -14,6 +14,22 @@ export type PluginAction = {
   label: string
   busy: boolean
   run: () => void
+  configure?: (values: Record<string, string>) => Promise<void>
+}
+
+function offerVariables(plugin: Plugin) {
+  return Boolean(plugin.config_variables?.length) && !pluginConnected(plugin)
+}
+
+function marketplaceInput({ id, installed, auth, source }: Plugin): PluginInstallInput | undefined {
+  if (installed || auth || !source?.repository) return
+  return {
+    repository: source.repository,
+    ref: source.ref,
+    paths: source.path ? [source.path] : undefined,
+    plugin_id: id,
+    source_id: source.id,
+  }
 }
 
 export function usePluginActions({ select, onInstalled, requested }: {
@@ -54,11 +70,13 @@ export function usePluginActions({ select, onInstalled, requested }: {
 
   const install = useMutation({
     mutationFn: installPlugin,
-    onSuccess: (result) => {
+    onSuccess: (result, input) => {
       reportInstall(result, result.plugins.every(pluginConnected) ? 'Connected' : 'Added')
       onInstalled?.()
-      const needsConfig = result.plugins.find(pluginNeedsConfig)
-      if (needsConfig) select(needsConfig.id)
+      // Some catalogs first reveal variables or sign-in when the plugin is added.
+      const setup = result.plugins.find(pluginNeedsConfig) ?? result.plugins.find(offerVariables)
+      if (setup) select(setup.id)
+      else if (input.plugin_id) result.plugins.forEach(signIn.start)
     },
     onError: (error: Error) => toast(`Couldn't connect: ${error.message}`, 'danger'),
     onSettled: invalidateAll,
@@ -71,13 +89,28 @@ export function usePluginActions({ select, onInstalled, requested }: {
     onSettled: invalidateAll,
   })
 
+  async function configure(plugin: Plugin, input: PluginInstallInput | undefined, values: Record<string, string>) {
+    // Some marketplaces create the plugin before accepting per-user settings.
+    let ready = plugin
+    if (input) {
+      const result = await installPlugin(input)
+      const added = result.plugins.find((item) => item.id === plugin.id)
+      if (!added) throw new Error(result.skipped?.[0]?.reason ?? 'Plugin unavailable')
+      ready = added
+    }
+    if (Object.keys(values).length) ready = await savePluginConfig(plugin.id, values)
+    if (pluginConnected(ready)) toast(`Connected ${ready.display_name}`)
+    else if (pluginCanConnect(ready)) signIn.start(ready)
+    else throw new Error(ready.auth?.reason || 'Check the required variables and try again.')
+  }
+
   const quickAction = (plugin: Plugin): PluginAction | undefined => {
     // The 3D model viewer belongs to this device, so anyone may connect it, without the backend.
     if (plugin.id === MODEL_VIEWER_PLUGIN_ID) {
       return plugin.installed ? undefined : { label: 'Connect', busy: false, run: () => setModelViewerConnected(true) }
     }
     if (isViewer) return
-    const { id, source } = plugin
+    const { id } = plugin
     if (!plugin.installed && (!canManageOrgPlugins || plugin.origin !== 'marketplace')) return
     if (plugin.installed && !plugin.enabled) {
       const busy = toggleEnabled.isPending && toggleEnabled.variables?.id === id
@@ -87,28 +120,26 @@ export function usePluginActions({ select, onInstalled, requested }: {
         run: () => toggleEnabled.mutate({ id, enabled: true }),
       }
     }
-    if (plugin.auth) {
-      const github = isCloudGitHub(plugin)
-      if (github ? !cloudGitHub.canQuickConnect : !pluginCanConnect(plugin)) return
-      const busy = github ? cloudGitHub.connecting : signIn.isConnecting && signIn.connectingPluginID === id
-      return { label: pluginActionLabel(plugin, busy), busy, run: github ? cloudGitHub.connect : () => signIn.start(plugin) }
+    if (plugin.auth && isCloudGitHub(plugin)) {
+      if (!cloudGitHub.canQuickConnect) return
+      const busy = cloudGitHub.connecting
+      return { label: pluginActionLabel(plugin, busy), busy, run: cloudGitHub.connect }
     }
-    if (plugin.installed || !source?.repository) return
-    const busy = install.isPending && install.variables?.plugin_id === id
-    return {
-      label: pluginActionLabel(plugin, busy),
-      busy,
-      run: () => install.mutate({
-        repository: source.repository,
-        ref: source.ref,
-        paths: source.path ? [source.path] : undefined,
-        plugin_id: id,
-        source_id: source.id,
-      }, {
-        // Cloud says whether a plugin needs a sign-in only once it is added.
-        onSuccess: ({ plugins }) => plugins.forEach(signIn.start),
-      }),
+    const input = marketplaceInput(plugin)
+    const canConfigure = plugin.installed && pluginNeedsConfig(plugin)
+    if (!input && !canConfigure && !pluginCanConnect(plugin)) return
+    const busy = (signIn.isConnecting && signIn.connectingPluginID === id) ||
+      (install.isPending && install.variables?.plugin_id === id)
+    const label = pluginActionLabel(plugin, busy)
+    if (offerVariables(plugin)) {
+      return {
+        label,
+        busy,
+        run: () => select(id),
+        configure: (values) => configure(plugin, input, values),
+      }
     }
+    return { label, busy, run: input ? () => install.mutate(input) : () => signIn.start(plugin) }
   }
 
   // Disconnects a plugin as a whole, where that has no account to drop.
