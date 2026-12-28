@@ -1,4 +1,5 @@
-import { once } from 'node:events'
+import { Buffer } from 'node:buffer'
+import { nativeImage } from 'electron'
 
 // Reads the tab strip as a person sees it, in the light and dark themes: the
 // colour painted inside each tab against the panel around it, and which close
@@ -20,13 +21,8 @@ export default async function drive(window) {
       const close = tab.parentElement.querySelector('button[aria-label^="Close"]')
       return { name: tab.textContent, x: Math.round(box.left), y: Math.round(box.top + box.height / 2), close: getComputedStyle(close).opacity }
     })`)
-    const signal = globalThis.AbortSignal.timeout(15_000)
-    let image
-    for (let frame = 0; frame < 2; frame++) {
-      const painted = once(window.webContents, 'paint', { signal })
-      window.webContents.invalidate()
-      image = (await painted)[2]
-    }
+    const { data } = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+    const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
     const scale = image.getSize().width / window.getContentSize()[0]
     const bitmap = image.toBitmap()
     const pixel = (x, y) => {
