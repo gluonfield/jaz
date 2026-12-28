@@ -87,26 +87,46 @@ func TestStandaloneAtlasToolStream(t *testing.T) {
 	if view := nextAtlas(t, reader); view.Seq != 0 || len(view.Topics) != 0 || view.Root != filepath.ToSlash(cwd) {
 		t.Fatalf("initial board: %+v", view)
 	}
-	call(one, "edit_atlas", `{"op":"init","nodes":[{"id":"a","rev":0,"title":"Plan","file":"plan.md"}]}`)
+	session, err := store.LoadSession(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Status = storage.StatusRunning
+	if err := store.SaveSession(session); err != nil {
+		t.Fatal(err)
+	}
+	const initial = `{"op":"init","nodes":[{"id":"a","rev":0,"title":"Plan","file":"plan.md"}],"child":"trend_check"}`
+	call(one, "edit_atlas", initial)
 	if view := nextAtlas(t, reader); view.Topic != "Overview" || !slices.Equal(view.Topics, []string{"Overview"}) || view.Seq != 1 || len(view.Nodes) != 1 || view.Nodes[0].File != "plan.md" {
 		t.Fatalf("edit: %+v", view)
+	} else if len(view.Cursors) != 1 || view.Cursors[0].Kind != "child" || view.Cursors[0].Name != "trend_check" || view.Cursors[0].Node != "a" {
+		t.Fatalf("missing editor: %+v", view.Cursors)
 	}
 	call(one, "atlas_presence", `{"node":"a","x":0.5,"y":0.5}`)
-	if view := nextAtlas(t, reader); len(view.Nodes) != 0 || len(view.Cursors) != 1 || view.Cursors[0].ID != one {
+	if view := nextAtlas(t, reader); len(view.Nodes) != 0 || len(view.Cursors) != 2 || view.Cursors[0].ID != one {
 		t.Fatalf("presence: %+v", view)
 	}
 	if view := call(two, "read_atlas", "{}"); view.Seq != 0 || len(view.Nodes)+len(view.Cursors) != 0 {
 		t.Fatalf("shared cwd leaked state: %+v", view)
+	}
+	service.TurnEnded(one)
+	if view := nextAtlas(t, reader); len(view.Cursors) != 0 || view.Seq != 1 || len(view.Nodes) != 0 {
+		t.Fatalf("turn end: %+v", view)
+	}
+	call(one, "edit_atlas", initial)
+	if view := call(one, "read_atlas", "{}"); len(view.Cursors) != 0 {
+		t.Fatalf("retry revived editor: %+v", view.Cursors)
 	}
 	dir := filepath.Join(layout.Atlases, one)
 	if _, err := os.Stat(filepath.Join(dir, "topics", "1", "nodes", "a.json")); err != nil {
 		t.Fatal(err)
 	}
 	log, err := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	if err != nil || bytes.Count(log, []byte("\n")) != 1 {
+	if err != nil || bytes.Count(log, []byte("\n")) != 1 || bytes.Contains(log, []byte("trend_check")) {
 		t.Fatalf("journal %s, %v", log, err)
 	}
 	reopen := atlasTools(t, atlas.New(layout, bus), store)
+	reopen(one, "edit_atlas", initial)
 	if view := reopen(one, "read_atlas", "{}"); view.Seq != 1 || len(view.Nodes) != 1 || view.Nodes[0].Title != "Plan" || len(view.Cursors) != 0 {
 		t.Fatalf("reopened board: %+v", view)
 	}

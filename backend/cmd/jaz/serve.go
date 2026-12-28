@@ -278,6 +278,7 @@ func startServer(
 	cfg app.Config,
 	catalog acp.AgentCatalog,
 	serverConfig serverconfig.Config,
+	atlases *atlas.Service,
 	boardService *boards.Service,
 	boardPublisher *boards.SessionPublisher,
 	memory *memoryservice.Service,
@@ -408,6 +409,7 @@ func startServer(
 	}
 	manager.TurnEnding = botService.TurnEnding
 	manager.TurnFinished = func(ctx context.Context, job acp.Job) {
+		atlases.TurnEnded(job.ID)
 		handler.HandleACPTurnFinished(ctx, job)
 		botService.TurnEnded(job.ID)
 	}

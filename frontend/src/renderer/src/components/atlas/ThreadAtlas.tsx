@@ -1,5 +1,5 @@
 import { motion, type MotionStyle } from 'motion/react'
-import { ArrowLeft, ChevronDown, Layers, ListChecks, Search } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Layers, ListChecks, Search, Users } from 'lucide-react'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import type { FileReference } from '@shared/fileReader'
 import { FrameBridge } from '@/components/artifacts/SandboxedFrame'
@@ -9,7 +9,6 @@ import { PaletteScope } from '@/components/search/useCommandPaletteItems'
 import { MenuButton } from '@/components/ui/ActionMenu'
 import { MenuRow } from '@/components/ui/Popover'
 import { watchAtlas, type AtlasSnapshot } from '@/lib/api/atlas'
-import type { LivePlan } from '@/lib/taskSurface'
 import { ArtifactThemeRoot } from '@/lib/hooks/useArtifactThemeCSS'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
 import { modalDialogOpen } from '@/lib/dom/modal'
@@ -18,13 +17,13 @@ import { AtlasMap } from './AtlasMap'
 import { useAtlasCamera } from './useAtlasCamera'
 import { useAtlasMenu, type Annotate } from './useAtlasMenu'
 import { atlasTree } from './tree'
+import { atlasCursors, type AtlasWork } from './work'
 import './atlas.css'
 
 interface Props {
   sessionId: string
-  plan?: LivePlan
+  work: AtlasWork
   inset: number
-  working: boolean
   onOpenFile: (file: FileReference) => void
   onComment?: Annotate
   onReport: (id: string, tool: string, text: string) => void
@@ -46,7 +45,7 @@ export function ThreadAtlas(props: Props) {
 
 type SelectTopic = (topic: string) => void
 
-function Board({ selected, select, sessionId, plan, working, onComment, onOpenFile, onReport }: Props & { selected: string; select: SelectTopic }) {
+function Board({ selected, select, sessionId, work, onComment, onOpenFile, onReport }: Props & { selected: string; select: SelectTopic }) {
   const [snapshot, receive] = useState<AtlasSnapshot>()
   const [connected, setConnected] = useState<boolean>()
   useEffect(() => watchAtlas(sessionId, selected, receive, setConnected), [sessionId, selected])
@@ -123,7 +122,7 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
         {target && target.kind !== 'branch' ? (
           <div className="atlas-reader" data-atlas-node={id}>
             <FrameBridge value={bridge}>
-              <AtlasContent detail={target} reader={reader} working={working} />
+              <AtlasContent detail={target} reader={reader} working={Boolean(work)} />
             </FrameBridge>
             <Cursors id={id} />
           </div>
@@ -141,11 +140,11 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
 
   return (
     <>
-      <AtlasHeader topic={topic} topics={snapshot?.topics ?? []} plan={plan} select={select} home={() => jump('')} />
+      <AtlasHeader topic={topic} topics={snapshot?.topics ?? []} work={work} select={select} home={() => jump('')} />
       {path(view, next && outgoing)}
       {next && path(next, incoming)}
       <div ref={stage} className="atlas-stage" onContextMenu={open}>
-        <AtlasCursors value={snapshot?.cursors ?? []}>
+        <AtlasCursors value={atlasCursors(snapshot?.cursors, work)}>
           {scene(view, next && outgoing)}
           {next && scene(next, incoming)}
         </AtlasCursors>
@@ -172,13 +171,13 @@ function Board({ selected, select, sessionId, plan, working, onComment, onOpenFi
 function AtlasHeader({
   topic,
   topics,
-  plan,
+  work,
   select,
   home,
 }: {
   topic: string
   topics: string[]
-  plan?: LivePlan
+  work: AtlasWork
   select: SelectTopic
   home: () => void
 }) {
@@ -222,11 +221,25 @@ function AtlasHeader({
           <span className="truncate">{topic}</span>
         </button>
       )}
-      {plan && (
+      {work && (
         <div className="atlas-plan">
-          <SessionPlanPopover plan={plan}>
-            <ListChecks size={15} className="shrink-0" />
-          </SessionPlanPopover>
+          {work.plan ? (
+            <SessionPlanPopover plan={work.plan}>
+              <ListChecks size={15} className="shrink-0" />
+            </SessionPlanPopover>
+          ) : work.agent && (
+            <span role="status" className="truncate">
+              {work.agent} · {work.status}
+            </span>
+          )}
+          {work.helpers.length > 0 && (
+            <span className="atlas-helpers" role="status" title={work.helpers.join(' · ')}>
+              <Users size={14} className="shrink-0" />
+              <span className="truncate">{work.helpers[0]}</span>
+              {work.helpers.length > 1 && <span>+{work.helpers.length - 1}</span>}
+              {!work.agent && <span className="shrink-0">· Working</span>}
+            </span>
+          )}
         </div>
       )}
       <button className="atlas-search" aria-label="Search Atlas" onClick={() => palette?.show(true)}>

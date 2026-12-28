@@ -146,3 +146,16 @@ function eventTime(value: string): number {
 function laterTime(a: string, b: string): string {
   return eventTime(b) > eventTime(a) ? b : a
 }
+
+export function subagentTitle(subagent: ProviderSubagentView): string {
+  const name = subagent.name?.trim()
+  const task = subagent.task?.trim()
+  if (name && task && name.toLowerCase() === task.toLowerCase()) return humanizeSubagentTask(task)
+  const displayName = name && /[_-]/.test(name) ? humanizeSubagentTask(name) : name
+  return displayName || (task && humanizeSubagentTask(task)) || subagent.role?.trim() || 'Subagent'
+}
+
+export function humanizeSubagentTask(task: string): string {
+  const text = task.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return text ? text[0].toUpperCase() + text.slice(1) : task
+}

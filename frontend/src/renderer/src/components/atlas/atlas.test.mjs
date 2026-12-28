@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { atlasCursors, atlasWork } from '@/components/atlas/work'
+import { deriveSessionView } from '@/components/session/sessionView'
 import { applyAtlasDelta } from '@/lib/api/atlas'
 import { atlasTree, metricPoints } from '@/components/atlas/tree'
 
@@ -62,4 +64,59 @@ test('Atlas only enters a real branch or the content of a leaf', () => {
   for (const id of ['root', 'visual', 'image', 'metric']) expect(tree.destination(id)).toBe(id)
   nodes.delete('fact')
   expect(atlasTree(nodes, 'Launch').destination('root')).toBe('')
+})
+
+test('Atlas follows current tools across a snapshot, concurrent calls, a plan and idle', () => {
+  const now = (seq) => new Date(seq * 1000).toISOString()
+  const session = { id: 'a', runtime: 'acp', runtime_ref: { agent: 'codex' }, status: 'running' }
+  const history = { session, messages: [{ role: 'user', created_at: now(2) }] }
+  const tool = (seq, id, kind, status = 'in_progress') => ({
+    type: 'acp_tool', at: now(seq), seq, projection_key: 'acp_tool:a:' + id, session_id: 'a',
+    acp: { id: 'a', tool_calls: [{ id, kind, status, title: 'Raw command', raw_input: { command: 'Raw input' } }] },
+  })
+  const read = tool(3, 'read', 'read')
+  const work = (events, data = history) => {
+    const view = deriveSessionView(data, events)
+    return atlasWork(session, view, view.running)
+  }
+  expect(work([], { ...history, acp_last_event_at: now(3), acp_tool_calls: read.acp.tool_calls }).status).toBe('Reading files')
+  const events = [tool(1, 'old', 'search'), read, tool(4, 'run', 'execute')]
+  expect(work(events).status).toBe('Running a command')
+  events.push(tool(5, 'run', 'execute', 'completed'))
+  expect(work(events).status).toBe('Reading files')
+  events.push(tool(6, 'read', 'read', 'failed'))
+  expect(work(events).status).toBe('Working')
+  events.push({ type: 'acp_thought', seq: 7, at: now(7), session_id: 'a', acp: { id: 'a', thought: 'Private reasoning' } })
+  expect(work(events).status).toBe('Thinking')
+  const plan = [{ content: 'Check latency', status: 'in_progress' }]
+  events.push({ type: 'acp', seq: 8, at: now(8), session_id: 'a', acp: { id: 'a', plan } })
+  expect(work(events).plan.activeText).toBe('Check latency')
+  session.status = 'idle'
+  expect(work(events)).toBeUndefined()
+})
+
+test('Atlas names live provider agents and child threads and retires each independently', () => {
+  const session = { id: 'a', runtime: 'acp', status: 'running' }
+  const at = new Date().toISOString()
+  const child = { id: 'b', parent_id: 'a', title: 'Reader review', state: 'starting' }
+  const agent = { provider: 'codex', id: 'c', name: 'trend_check', status: 'running' }
+  const events = [
+    { at, session_id: 'a', type: 'provider_subagent', provider_subagent: agent },
+    { at, session_id: 'a', type: 'acp', acp: child },
+  ]
+  const work = () => {
+    const view = deriveSessionView({ session, messages: [] }, events)
+    return atlasWork(session, view, view.running)
+  }
+  const cursors = [{ kind: 'child', name: 'trend_check' }]
+  expect(work().helpers).toEqual(['Trend check', 'Reader review'])
+  expect(atlasCursors(cursors, work())[0].name).toBe('Trend check')
+  events.push({ ...events[0], provider_subagent: { ...agent, status: 'completed' } })
+  expect(work().helpers).toEqual(['Reader review'])
+  expect(atlasCursors(cursors, work())).toEqual([])
+  session.status = 'idle'
+  expect(work().agent).toBeUndefined()
+  expect(work().helpers).toEqual(['Reader review'])
+  events.push({ ...events[1], acp: { ...child, state: 'cancelled' } })
+  expect(work()).toBeUndefined()
 })

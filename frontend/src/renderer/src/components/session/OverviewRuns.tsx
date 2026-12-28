@@ -12,7 +12,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { agentLabel } from '@/lib/agentLabel'
 import type { ProviderSubagentStatus } from '@/lib/api/types'
-import { looksLikeOpaqueToolID, type ProviderSubagentView, subagentStatus } from '@/lib/providerSubagents'
+import { humanizeSubagentTask, looksLikeOpaqueToolID, type ProviderSubagentView, subagentStatus, subagentTitle } from '@/lib/providerSubagents'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 
 const AUTO_EXPAND_LIMIT = 12
@@ -259,14 +259,6 @@ function SubagentRow({ subagent }: { subagent: ProviderSubagentView }) {
   )
 }
 
-function subagentTitle(subagent: ProviderSubagentView): string {
-  const name = subagent.name?.trim()
-  const task = subagent.task?.trim()
-  if (name && task && name.toLowerCase() === task.toLowerCase()) return humanizeSubagentTask(task)
-  const displayName = name && /[_-]/.test(name) ? humanizeSubagentTask(name) : name
-  return firstText(displayName, task ? humanizeSubagentTask(task) : undefined, subagent.role) || 'Subagent'
-}
-
 function subagentDetail(subagent: ProviderSubagentView, title: string): string | undefined {
   const task = subagent.task?.trim()
   const taskLabel = task ? humanizeSubagentTask(task) : undefined
@@ -275,11 +267,6 @@ function subagentDetail(subagent: ProviderSubagentView, title: string): string |
     subagentSummary(subagent.summary),
     subagent.role?.trim() !== title ? subagent.role : undefined,
   ) || undefined
-}
-
-function humanizeSubagentTask(task: string): string {
-  const text = task.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return text ? text[0].toUpperCase() + text.slice(1) : task
 }
 
 function subagentSummary(summary: string | undefined): string | undefined {

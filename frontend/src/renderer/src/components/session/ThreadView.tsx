@@ -12,6 +12,7 @@ import { useSessionConfig } from '@/components/session/useSessionConfig'
 import { SelectionContextToolbar } from '@/components/session/SelectionContextToolbar'
 import { useComposerContexts } from '@/components/session/useComposerContexts'
 import { ThreadAtlas } from '@/components/atlas/ThreadAtlas'
+import { atlasWork } from '@/components/atlas/work'
 import { ThreadCanvas } from '@/components/canvas/ThreadCanvas'
 import { BoardChatToggle, ChatColumn, useBoardChat } from './BoardChat'
 import { useAppContexts } from '@/components/apps/useAppContexts'
@@ -767,9 +768,8 @@ export function ThreadView({
                 {atlas ? <ThreadAtlas
                   key={session.id}
                   sessionId={session.id}
-                  plan={livePlan}
+                  work={atlasWork(session, derived, sessionRunning)}
                   inset={boardChat.shown && !isMobile ? boardChat.width + 8 : 0}
-                  working={sessionRunning}
                   onOpenFile={sidePanel.openFile}
                   onComment={isReadOnly ? undefined : (annotation, draft) => {
                     composerContexts.addBrowserAnnotation(annotation)

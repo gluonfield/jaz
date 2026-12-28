@@ -13,7 +13,13 @@ export function Cursors({ id }: { id: string }) {
   return useContext(AtlasCursors)
     .filter((c) => c.node === id)
     .map((cursor) => (
-      <div key={cursor.id} className="atlas-cursor" data-kind={cursor.kind} style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}>
+      <div
+        key={cursor.id}
+        className="atlas-cursor"
+        data-kind={cursor.kind}
+        data-left={cursor.x > 0.5 || undefined}
+        style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}
+      >
         <MousePointer2 size={23} fill="currentColor" stroke="white" />
         <span>{cursor.name}</span>
       </div>

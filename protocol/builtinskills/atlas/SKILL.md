@@ -21,7 +21,7 @@ Each thread owns its Topics. Jaz Projects and `space_id` have no role. Read firs
 {"topic":"Launch","op":"latency-1","nodes":[{"id":"latency","rev":0,"title":"Latency fell","label":"82 ms","metric":[{"date":"2026-05-01","value":110},{"date":"2026-05-08","value":82}]}]}
 ```
 
-**atlas_presence** · Point briefly at the current node
+**atlas_presence** · Point briefly at the current node. Edits point automatically. Subagents sharing this thread should pass their own name as `child` on both tools.
 
 ```json
 {"topic":"Launch","node":"latency","x":0.5,"y":0.4}

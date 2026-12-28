@@ -213,5 +213,14 @@ func (a *Board) append(file *os.File, edit Edit) error {
 		}
 	}
 	a.apply(t, e, line)
+	if edit.editor.running {
+		for _, node := range edit.Nodes {
+			if !node.Delete {
+				edit.editor.position = position{Node: node.ID, X: 0.55, Y: 0.35}
+				a.setCursor(t, edit.editor)
+				break
+			}
+		}
+	}
 	return nil
 }

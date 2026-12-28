@@ -16,6 +16,11 @@ type readInput struct {
 	After int64  `json:"after_seq,omitempty"`
 }
 
+type editInput struct {
+	Edit
+	Child string `json:"child,omitempty"`
+}
+
 type presenceInput struct {
 	Topic string `json:"topic,omitempty"`
 	Child string `json:"child,omitempty"`
@@ -39,16 +44,21 @@ func (s *Service) AddTo(server *mcp.Server, sessions Sessions) {
 	})
 	addTool(server, s, sessions, &mcp.Tool{
 		Name:        "edit_atlas",
-		Description: "Persist only key decisions, insights, visuals or dated metrics in this thread. Never inventory files or routine outputs. Read first. A new topic name creates a topic. Omit for the first. Replace whole nodes atomically with a unique op, stable IDs (letters, digits, _ or -), short titles and current rev (0 for new IDs). Reread on conflict. Use parent only for real children. On leaves attach html (SVG or HTML widget), image or optional file relative to root. Sparklines require two or more dated readings. Delete with id, rev and delete=true, moving or deleting children together.",
-	}, func(board *Board, _ storage.Session, in Edit) (receipt, error) {
+		Description: "Persist only key decisions, insights, visuals or dated metrics in this thread. Never inventory files or routine outputs. Read first. A new topic name creates a topic. Omit for the first. Replace whole nodes atomically with a unique op, stable IDs (letters, digits, _ or -), short titles and current rev (0 for new IDs). Reread on conflict. Use parent only for real children. On leaves attach html (SVG or HTML widget), image or optional file relative to root. Sparklines require two or more dated readings. Delete with id, rev and delete=true, moving or deleting children together. A subagent sharing this thread should set child to its own name for the live pointer.",
+	}, func(board *Board, session storage.Session, in editInput) (receipt, error) {
 		in.Topic = strings.TrimSpace(in.Topic)
-		seq, err := board.Update(in)
+		in.editor = actor(session, in.Child)
+		seq, err := board.Update(in.Edit)
 		return receipt{seq}, err
 	})
 	addTool(server, s, sessions, &mcp.Tool{
 		Name:        "atlas_presence",
-		Description: "Briefly point at the key node under discussion in an Atlas topic. Use its exact topic name and relative x and y from 0 to 1. Refresh only while active. The pointer expires in 3 seconds and saves nothing. A child sharing this thread can supply its child name.",
-	}, point)
+		Description: "Briefly point at the key node under discussion in an Atlas topic. Use its exact topic name and relative x and y from 0 to 1. The pointer is temporary and saves nothing. A subagent sharing this thread should set child to its own name.",
+	}, func(board *Board, session storage.Session, in presenceInput) (struct{}, error) {
+		cursor := actor(session, in.Child)
+		cursor.position = in.position
+		return struct{}{}, board.point(strings.TrimSpace(in.Topic), cursor)
+	})
 }
 
 func addTool[In, Out any](server *mcp.Server, service *Service, sessions Sessions, tool *mcp.Tool, call func(*Board, storage.Session, In) (Out, error)) {
@@ -67,9 +77,12 @@ func addTool[In, Out any](server *mcp.Server, service *Service, sessions Session
 	})
 }
 
-func point(board *Board, session storage.Session, in presenceInput) (struct{}, error) {
-	cursor := Cursor{ID: session.ID, Name: cmp.Or(session.Title, session.Slug, session.ID), Kind: "thread", position: in.position}
-	if child := strings.TrimSpace(in.Child); child != "" {
+func actor(session storage.Session, child string) Cursor {
+	cursor := Cursor{
+		ID: session.ID, Name: cmp.Or(session.Title, session.Slug, "Agent"),
+		Kind: "thread", running: session.Status == storage.StatusRunning,
+	}
+	if child = strings.TrimSpace(child); child != "" {
 		cursor.ID += "/" + child
 		cursor.Name = child
 		cursor.Kind = "child"
@@ -78,5 +91,5 @@ func point(board *Board, session storage.Session, in presenceInput) (struct{}, e
 	} else if session.ParentID != "" || session.SourceType == storage.SourceBotWorker {
 		cursor.Kind = "child"
 	}
-	return struct{}{}, board.point(strings.TrimSpace(in.Topic), cursor)
+	return cursor
 }

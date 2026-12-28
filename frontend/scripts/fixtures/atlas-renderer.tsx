@@ -1,5 +1,7 @@
 import { frame, mount, until } from './threadStage'
 import { useState } from 'react'
+import { atlasWork } from '@/components/atlas/work'
+import { deriveSessionView } from '@/components/session/sessionView'
 import { ThreadAtlas } from '@/components/atlas/ThreadAtlas'
 import css from '../../src/renderer/src/components/atlas/atlas.css?raw'
 
@@ -36,16 +38,22 @@ async function publish(nodes: object[]) {
 }
 
 function Board() {
-  const [active, plan] = useState(false)
-  Object.assign(window, { plan })
+  const [phase, work] = useState('idle')
+  Object.assign(window, { work })
+  const session = { id: 'activity', runtime: 'acp', status: phase === 'idle' ? 'idle' : 'running', runtime_ref: { agent: 'codex' } }
+  const view = deriveSessionView({
+    session,
+    messages: [],
+    acp_last_event_at: new Date().toISOString(),
+    acp_plan: phase === 'plan' ? [{ content: 'Compare the days', status: 'in_progress' }] : [],
+  }, [])
   return (
     <ThreadAtlas
       sessionId="activity"
-      working={false}
+      work={atlasWork(session, view, view.running)}
       inset={0}
       onOpenFile={() => {}}
       onReport={() => {}}
-      plan={active ? { activeText: 'Compare the days', entries: [], updatedAt: '' } : undefined}
     />
   )
 }
