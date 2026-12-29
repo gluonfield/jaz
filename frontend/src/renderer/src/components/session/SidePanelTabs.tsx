@@ -82,7 +82,8 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
             : tab.kind === 'view' ? tab.view.title
               : tab.kind === 'published-app' ? tab.app.title
                 : TAB_TYPES[tab.kind].label
-          const target = browsers.find((browser) => browser.id === tab.id)?.target
+          const browser = browsers.find((entry) => entry.id === tab.id)
+          const target = browser?.target
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
@@ -125,7 +126,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                 }}
                 className="flex h-7 min-w-0 max-w-44 touch-none cursor-grab items-center gap-1.5 rounded-lg pl-2 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
               >
-                {tab.kind === 'preview' ? <Favicon url={target?.displayUrl || ''} iconUrl={target?.favicon} />
+                {tab.kind === 'preview' ? <Favicon url={browser?.popup ? '' : target?.displayUrl || ''} iconUrl={target?.favicon} />
                   : tab.kind === 'app' ? <span className="text-ink-3"><AppIcon app={tab.app} size={14} /></span>
                     : tab.kind === 'view' ? <LayoutDashboard size={14} className="shrink-0 text-ink-3" aria-hidden />
                       : <KindIcon kind={tab.kind} path={tab.kind === 'file' ? tab.file?.path : undefined} />}

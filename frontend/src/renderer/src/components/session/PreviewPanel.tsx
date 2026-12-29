@@ -28,6 +28,7 @@ import {
   type PreviewNavigationEvent,
   type PreviewWebviewElement,
 } from './previewWebview'
+import type { BrowserPageEvent } from '@shared/browserPages'
 import type { PreviewTarget } from '@/lib/browserSessions'
 import type { SideBrowser } from '@/lib/sideBrowser'
 import { BrowserMenu } from '@/components/browser/BrowserMenu'
@@ -48,9 +49,7 @@ export function PreviewPanel({
   reloads,
   onTargetChange,
   onPageClose,
-  onOpenTab,
-  observePopups,
-  onPasskeyHandoff,
+  onPageEvent,
   onAddBrowserAnnotation,
   onUploadAttachment,
   onClose,
@@ -61,9 +60,7 @@ export function PreviewPanel({
   reloads?: number
   onTargetChange: (target: PreviewTarget) => void
   onPageClose?: () => void
-  onOpenTab?: (url: string) => void
-  onPasskeyHandoff?: () => void
-  observePopups?: (id: number) => (() => void) | undefined
+  onPageEvent?: (event: BrowserPageEvent) => void
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onClose?: () => void
@@ -311,7 +308,14 @@ export function PreviewPanel({
   const canAnnotate = canUseWebview && !!onAddBrowserAnnotation
   const webContentsId = webviewReady && webview ? webview.getWebContentsId() : null
   const browserPasswords = useBrowserPasswords(webContentsId)
-  const recovery = usePasskeyRecovery(webContentsId, resolvedSourceUrl, target.title, onPasskeyHandoff)
+  const recovery = usePasskeyRecovery(resolvedSourceUrl, target.title)
+  const handlePageEvent = useEffectEvent((event: BrowserPageEvent) => {
+    if (event.type === 'passkey') recovery.handoff(event.destination)
+    onPageEvent?.(event)
+  })
+  useEffect(() => {
+    if (webContentsId !== null) return window.jaz?.browserPages.subscribe(webContentsId, (event) => handlePageEvent(event))
+  }, [webContentsId])
   const resume = () => {
     const url = recovery.restart
     setImportMode(null)
@@ -319,13 +323,6 @@ export function PreviewPanel({
     if (!url || url === resolvedSourceUrl) reload()
     else onTargetChange({ displayUrl: url, sourceUrl: url })
   }
-  useEffect(() => {
-    if (webContentsId !== null) return observePopups?.(webContentsId)
-  }, [observePopups, webContentsId])
-  useEffect(() => {
-    if (webContentsId === null || !onOpenTab) return
-    return window.jaz?.onBrowserNewTab(webContentsId, onOpenTab)
-  }, [webContentsId, onOpenTab])
 
   return (
     <SidePanelShell className={visible ? 'pointer-events-auto' : 'pointer-events-none'} onKeyDownCapture={find.handleKeyDownCapture}>

@@ -11,14 +11,10 @@ import {
   type SystemPermissionsAPI,
 } from '@shared/systemPermissions'
 import { SECONDARY_WINDOW_KINDS, type OpenRouteState } from '@shared/windowKind'
-import { browserPopups } from '@preload/browserPopups'
+import { browserPages } from '@preload/browserPages'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
-import {
-  BROWSER_NEW_TAB_CHANNEL,
-  BROWSER_PASSKEY_FALLBACK_ARGUMENT,
-  BROWSER_PASSKEY_FALLBACK_CHANNEL,
-} from '@shared/preview'
+import { BROWSER_PASSKEY_FALLBACK_ARGUMENT } from '@shared/preview'
 import { browserCommand } from '@preload/browserCommand'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
 import {
@@ -49,10 +45,6 @@ const apiBaseUrl = process.env['JAZ_API_URL'] ?? (cloudConfig.localEnabled ? LOC
 
 const windowKind = SECONDARY_WINDOW_KINDS.find((kind) => process.argv.includes(`--jaz-${kind}-window`)) ?? 'main'
 let previewURLTargetSubscriptions = 0
-const browserNewTabs = new Map<number, (url: string) => void>()
-ipcRenderer.on(BROWSER_NEW_TAB_CHANNEL, (_event, webContentsId: unknown, url: unknown) => {
-  if (typeof webContentsId === 'number' && typeof url === 'string') browserNewTabs.get(webContentsId)?.(url)
-})
 let sessionDocument: number | undefined
 
 function sessionRequest<T>(request: unknown): T {
@@ -88,7 +80,7 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
   contextBridge.exposeInMainWorld('jaz', {
     claudeVoice,
     connectionSession,
-    browserPopups,
+    browserPages,
     browserPasswords,
     browserDownloads,
     browserPasskeyFallback: process.argv.includes(BROWSER_PASSKEY_FALLBACK_ARGUMENT),
@@ -319,21 +311,6 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
       const listener = (): void => handler()
       ipcRenderer.on(PREVIEW_FIND_SHORTCUT_CHANNEL, listener)
       return () => ipcRenderer.removeListener(PREVIEW_FIND_SHORTCUT_CHANNEL, listener)
-    },
-    onBrowserPasskeyFallback: (handler: (webContentsId: number, destination: string) => void): (() => void) => {
-      const listener = (_event: unknown, webContentsId: unknown, destination: unknown): void => {
-        if (typeof webContentsId === 'number' && typeof destination === 'string') {
-          handler(webContentsId, destination)
-        }
-      }
-      ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
-      return () => ipcRenderer.removeListener(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
-    },
-    onBrowserNewTab: (webContentsId: number, handler: (url: string) => void): (() => void) => {
-      browserNewTabs.set(webContentsId, handler)
-      return () => {
-        if (browserNewTabs.get(webContentsId) === handler) browserNewTabs.delete(webContentsId)
-      }
     },
   })
 }

@@ -11,7 +11,7 @@ import type { IslandAPI, NotchAccess, NotificationConfig } from '../shared/notif
 import type { UpdateStatus } from '../shared/update'
 import type { DictationAPI } from '../shared/dictation'
 import type { BrowserCommandRequest } from '@shared/browserControl'
-import type { BrowserPopupAPI } from '@shared/browserPopup'
+import type { BrowserPageAPI } from '@shared/browserPages'
 import type { BrowserProfileAPI } from '@shared/browserProfile'
 import type { BrowserPasswordAPI } from '@shared/browserPasswords'
 import type { BrowserDownloadAPI } from '@shared/browserDownloads'
@@ -35,7 +35,7 @@ declare global {
       island: IslandAPI
       assistant: AssistantAPI
       dictation: DictationAPI
-      browserPopups: BrowserPopupAPI
+      browserPages: BrowserPageAPI
       browserProfiles: BrowserProfileAPI
       browserPasswords: BrowserPasswordAPI
       browserDownloads: BrowserDownloadAPI
@@ -78,8 +78,6 @@ declare global {
       onBrowserNavigation: (handler: (direction: BrowserNavigationDirection) => void) => () => void
       onCloseShortcut: (handler: () => boolean) => () => void
       onPreviewFindShortcut: (handler: () => void) => () => void
-      onBrowserPasskeyFallback: (handler: (webContentsId: number, destination: string) => void) => () => void
-      onBrowserNewTab: (webContentsId: number, handler: (url: string) => void) => () => void
     }
   }
 }

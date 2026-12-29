@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell, webContents, type MessageBoxOptions, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { BROWSER_PASSKEY_FALLBACK_CHANNEL as channel, googlePasskeyDestination } from '@shared/preview'
+import { BROWSER_PAGE_CHANNEL, type BrowserPageEvent } from '@shared/browserPages'
 import { isTrustedRendererURL } from '@main/permissions'
 import { MAC_KEYCHAIN_ACCESS_GROUP } from '@main/secretStore'
 import { showPasskeyDialog, type HybridPrompt } from '@main/passkeyDialog'
@@ -153,5 +154,7 @@ async function openAndImport(sender: WebContents, owner: WebContents, destinatio
       detail: `Visit ${destination} in Chrome, Edge or Firefox. Then return to Jaz to import cookies.`,
     })
   }
-  if (!owner.isDestroyed() && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) host.send(channel, owner.id, destination)
+  if (!owner.isDestroyed() && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) {
+    host.send(BROWSER_PAGE_CHANNEL, owner.id, { type: 'passkey', destination } satisfies BrowserPageEvent)
+  }
 }

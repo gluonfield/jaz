@@ -1,10 +1,10 @@
 import { app, session, type WebContents, type WebPreferences } from 'electron'
 import {
-  BROWSER_NEW_TAB_CHANNEL,
   BROWSER_PASSKEY_FALLBACK_ARGUMENT,
   PREVIEW_PARTITION,
   isPreviewURL,
 } from '@shared/preview'
+import { BROWSER_PAGE_CHANNEL, type BrowserPageEvent } from '@shared/browserPages'
 import { configureBrowserPasskeys } from '@main/browserPasskeys'
 
 export const PREVIEW_WEB_PREFERENCES: WebPreferences = {
@@ -20,24 +20,18 @@ export const PREVIEW_WEB_PREFERENCES: WebPreferences = {
 }
 
 let browserPasskeyFallback = false
-const popupOpeners = new WeakMap<WebContents, WebContents>()
+const popupOwners = new WeakMap<WebContents, WebContents>()
 const previewURLTargets = new Set<number>()
 
-export function registerPreviewPopupOpener(popup: WebContents, opener: WebContents): void {
-  popupOpeners.set(popup, opener)
+export function registerPreviewPopupOwner(popup: WebContents, owner: WebContents): void {
+  popupOwners.set(popup, owner)
 }
 
 export function previewWebviewOwner(contents: WebContents): WebContents | null {
-  const seen = new Set<WebContents>()
-  let current: WebContents | undefined = contents
-  while (current && !current.isDestroyed() && !seen.has(current)) {
-    if (current.getType() === 'webview') {
-      return current
-    }
-    seen.add(current)
-    current = popupOpeners.get(current)
-  }
-  return null
+  if (contents.isDestroyed()) return null
+  if (contents.getType() === 'webview') return contents
+  const owner = popupOwners.get(contents)
+  return owner && !owner.isDestroyed() ? owner : null
 }
 
 // A renderer showing a conversation opens the app's own preview links there.
@@ -51,7 +45,7 @@ export function setPreviewURLTarget(contents: WebContents, active: boolean): voi
 function previewURLDelivery(contents: WebContents): ((url: string) => void) | null {
   const page = previewWebviewOwner(contents)
   const host = page?.hostWebContents
-  if (page && host) return (url) => host.send(BROWSER_NEW_TAB_CHANNEL, page.id, url)
+  if (page && host) return (url) => host.send(BROWSER_PAGE_CHANNEL, page.id, { type: 'tab', url } satisfies BrowserPageEvent)
   if (previewURLTargets.has(contents.id)) return (url) => contents.send('jaz:open-preview-url', url)
   return null
 }
@@ -78,6 +72,12 @@ export function previewHostPreferences(preload: string): WebPreferences {
 }
 
 export function attachPreviewWebviews(host: WebContents): void {
+  host.on('did-attach-webview', (_event, page) => {
+    const id = page.id
+    page.once('destroyed', () => {
+      if (!host.isDestroyed()) host.send(BROWSER_PAGE_CHANNEL, id, null)
+    })
+  })
   host.on('will-attach-webview', (event, preferences, params) => {
     if (!isPreviewURL(params.src) || params.partition !== PREVIEW_PARTITION) {
       event.preventDefault()

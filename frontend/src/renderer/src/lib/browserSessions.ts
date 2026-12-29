@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect } from 'react'
-import type { BrowserPopup, BrowserPopupAPI } from '@shared/browserPopup'
+import type { BrowserPageAPI, BrowserPageEvent, BrowserPopup } from '@shared/browserPages'
 import type { Attachment } from '@/lib/api/types'
 import type { BrowserAnnotation } from '@/lib/messageContext'
 
@@ -17,7 +17,7 @@ export type BrowserSession = {
   generation?: number
   reloads?: number
   target: PreviewTarget
-  popup?: BrowserPopup & { owner: string }
+  popup?: BrowserPopup & { id: number; owner: string }
   presentation?: BrowserPresentation
 }
 
@@ -29,7 +29,7 @@ export class BrowserSessions {
   private viewers = new Map<string, (id: string) => void | Promise<void>>()
   private pendingReveals = new Set<string>()
 
-  constructor(private readonly popups?: BrowserPopupAPI) {}
+  constructor(private readonly pages?: BrowserPageAPI) {}
 
   getSnapshot = (): BrowserSession[] => this.sessions
 
@@ -75,33 +75,28 @@ export class BrowserSessions {
     return show(id)
   }
 
-  // A page's new tab belongs to the conversation that owns the page: it opens
-  // beside the page while it is shown, otherwise when that conversation is next
-  // visited, and never in another conversation.
-  openFrom(id: string, url: string): void {
-    const source = this.sessions.find((session) => session.id === id)
-    if (source) this.revealFrom(source, this.openTab(this.ownerOf(id), url))
-  }
-
-  observePopups(owner: string, webContentsId: number) {
-    return this.popups?.subscribe(webContentsId, (childId, popup) => {
-      const id = `popup:${childId}`
-      const existing = this.sessions.find((entry) => entry.id === id)
-      if (!popup) {
-        if (existing) this.remove(id)
-        return
-      }
-      const source = this.sessions.find((entry) => entry.id === owner)
-      if (!source?.ownerId) return
-      const target = { displayUrl: popup.origin, sourceUrl: '' }
-      this.update(id, { ownerId: source.ownerId, target, popup: { ...popup, owner } })
-      if (!existing) this.revealFrom(source, id)
-    })
-  }
-
-  revealOpener(id: string) {
-    const active = this.sessions.find((entry) => entry.popup?.owner === id && entry.presentation)
-    active?.presentation?.onShowTab?.(id)
+  // Route page actions to their conversation even when a different chat is visible.
+  pageEvent(owner: string, event: BrowserPageEvent) {
+    const source = this.sessions.find((entry) => entry.id === owner)
+    if (!source?.ownerId) return
+    if (event.type === 'tab') {
+      this.revealFrom(source, this.openTab(source.ownerId, event.url))
+      return
+    }
+    if (event.type === 'passkey') {
+      const active = this.sessions.find((entry) => entry.popup?.owner === owner && entry.presentation)
+      active?.presentation?.onShowTab?.(owner)
+      return
+    }
+    const id = `popup:${event.id}`
+    const existing = this.sessions.find((entry) => entry.id === id)
+    if (!event.popup) {
+      if (existing) this.remove(existing)
+      return
+    }
+    const target = { displayUrl: event.popup.origin, sourceUrl: '' }
+    this.update(id, { ownerId: source.ownerId, target, popup: { ...event.popup, id: event.id, owner } })
+    if (!existing) this.revealFrom(source, id)
   }
 
   private revealFrom(source: BrowserSession, id: string) {
@@ -136,10 +131,9 @@ export class BrowserSessions {
   update(id: string, patch: Partial<Omit<BrowserSession, 'id'>>): void {
     const current = this.sessions.find((session) => session.id === id)
     const next = { id, target: EMPTY_TARGET, ...current, ...patch }
-    this.sessions = current
+    this.replace(current
       ? this.sessions.map((session) => session === current ? next : session)
-      : [...this.sessions, next]
-    this.listeners.forEach((listener) => listener())
+      : [...this.sessions, next])
   }
 
   present(id: string, presentation: BrowserPresentation): () => void {
@@ -154,19 +148,33 @@ export class BrowserSessions {
   close(id: string): void {
     const entry = this.sessions.find((session) => session.id === id)
     if (!entry) return
-    if (entry.popup) this.popups?.command(entry.popup.id, 'close')
-    for (const child of this.sessions.filter((tab) => tab.popup?.owner === id)) this.remove(child.id)
-    if (!entry.ownerId || entry.ownerId === id) {
-      this.pendingReveals.delete(id)
-      this.update(id, { ownerId: undefined, controlled: false, target: EMPTY_TARGET, presentation: undefined, generation: (entry.generation ?? 0) + 1 })
-    } else {
-      this.remove(id)
-    }
+    if (entry.popup) this.pages?.command(entry.popup.id, 'close')
+    this.remove(entry)
   }
 
-  private remove(id: string) {
-    this.pendingReveals.delete(id)
-    this.sessions = this.sessions.filter((session) => session.id !== id)
+  private remove(entry: BrowserSession) {
+    const { id, popup, presentation } = entry
+    if (popup && presentation?.onShowTab) {
+      const opener = popup.openerId ? `popup:${popup.openerId}` : popup.owner
+      if (this.sessions.some((tab) => tab.id === opener)) presentation.onShowTab(opener)
+    }
+    // Closing a webview also destroys its native children. Publish one snapshot.
+    const remaining: BrowserSession[] = []
+    for (const tab of this.sessions) {
+      if (tab.id !== id && tab.popup?.owner !== id) {
+        remaining.push(tab)
+        continue
+      }
+      this.pendingReveals.delete(tab.id)
+      if (!tab.ownerId || tab.ownerId === tab.id) {
+        remaining.push({ id: tab.id, target: EMPTY_TARGET, generation: (tab.generation ?? 0) + 1 })
+      }
+    }
+    this.replace(remaining)
+  }
+
+  private replace(sessions: BrowserSession[]) {
+    this.sessions = sessions
     this.listeners.forEach((listener) => listener())
   }
 
@@ -175,10 +183,9 @@ export class BrowserSessions {
   }
 
   clear(): void {
-    this.sessions = []
     this.viewers.clear()
     this.pendingReveals.clear()
-    this.listeners.forEach((listener) => listener())
+    this.replace([])
   }
 }
 

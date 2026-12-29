@@ -71,6 +71,7 @@ export async function exerciseBrowserPopups(openedURLs: string[]): Promise<void>
     assert.equal(openedURLs.at(-1), externalURL)
     const externalBefore = openedURLs.length
     const windowCount = BrowserWindow.getAllWindows().length
+    const initialViews = host.contentView.children.length
     const createdChild = async () => {
       const [, child] = await once(app, 'web-contents-created', { signal: AbortSignal.timeout(3000) }) as [unknown, WebContents]
       assert.equal(BrowserWindow.getAllWindows().length, windowCount)
@@ -102,7 +103,7 @@ export async function exerciseBrowserPopups(openedURLs: string[]): Promise<void>
     await callback.executeJavaScript('document.title = "Trusted bank"')
     await until(() => callback.getTitle() === 'Trusted bank')
     await callback.executeJavaScript('window.close()')
-    await until(() => callback.isDestroyed())
+    await until(() => callback.isDestroyed() && host.contentView.children.length === initialViews)
     assert.equal(await parent.executeJavaScript('window.popup.closed'), true)
 
     const empty = await open(parent, '')

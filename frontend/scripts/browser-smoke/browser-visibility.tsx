@@ -236,6 +236,12 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await until(async () => !await window.smoke.popupBounds(popupId))
     modal.remove()
     await until(fits)
+    const tab = document.getElementById('panel-tab-' + panel!.activeTab!.id)!
+    const corner = popup()!.getBoundingClientRect()
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: corner.x + 20, clientY: corner.y + 10 }))
+    await until(async () => Boolean(document.querySelector('[aria-label="Tab actions"]')) && !await window.smoke.popupBounds(popupId))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await until(fits)
     await window.smoke.resize(930, 710)
     await until(fits)
     await window.smoke.resize(1050, 850)
@@ -244,6 +250,16 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     await until(async () => !await window.smoke.popupBounds(popupId))
     panel!.selectTab(panel!.activeTab!.id)
     await until(fits)
+    await opener.executeJavaScript(`window.auth.nested = window.auth.open('/target?nested', '_blank')
+      Boolean(window.auth.nested)`, true)
+    await until(() => Boolean(popup() && Number(popup()!.dataset.browserPopup) !== popupId))
+    const nestedId = Number(popup()!.dataset.browserPopup)
+    await until(async () => Boolean(await window.smoke.popupBounds(nestedId)))
+    await opener.executeJavaScript('window.auth.nested.close()')
+    await until(async () => !await window.smoke.browserExists(nestedId) && await fits())
+    // A different tab beside the popup must not become active on self-close.
+    panel!.reorderTabs([panel!.activeTab!.id, background, child])
+    await until(() => panel!.tabs[0].id === panel!.activeTab!.id)
     await opener.executeJavaScript('window.auth.setTimeout(() => window.auth.close(), 0)')
     await until(async () => !await window.smoke.browserExists(popupId) && activeURL() === newTab && pages() === pagesBefore + 1)
     if (!await opener.executeJavaScript('window.auth.closed')) throw new Error('Popup close did not reach opener')
@@ -276,6 +292,15 @@ export async function exerciseBrowserVisibility(): Promise<void> {
         await window.smoke.navigationProbe(false)
       }
     }
+    const early = location.origin + '/early-signin'
+    panel!.openPreview(early)
+    await until(() => Boolean(popup()))
+    const earlyId = Number(popup()!.dataset.browserPopup)
+    await until(async () => Boolean(await window.smoke.popupBounds(earlyId)))
+    popup()!.parentElement!.querySelector<HTMLButtonElement>('[aria-label="Close popup"]')!.click()
+    await until(async () => !await window.smoke.browserExists(earlyId) && activeURL() === early)
+    await closePage(panel!.activeTab!.id)
+    await until(() => activeURL() === newTab)
     if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
 
     await router.navigate({ to: '/$id', params: { id: primary } })

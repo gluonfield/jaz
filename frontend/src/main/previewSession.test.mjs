@@ -14,17 +14,17 @@ function contents(id, type, hostWebContents) {
 test('a side browser page and its popups open new tabs in the conversation that owns the page, and app links need a conversation on screen', () => {
   const module = { exports: {} }
   evaluate((name) => name === 'electron' ? {} : require(name), module, module.exports, import.meta.dir)
-  const { canOpenPreviewURL, openPreviewURL, registerPreviewPopupOpener, setPreviewURLTarget } = module.exports
+  const { canOpenPreviewURL, openPreviewURL, registerPreviewPopupOwner, setPreviewURLTarget } = module.exports
   const app = contents(1, 'window')
   const page = contents(2, 'webview', app)
   const popup = contents(3, 'window')
-  registerPreviewPopupOpener(popup, page)
+  registerPreviewPopupOwner(popup, page)
   expect(canOpenPreviewURL(page)).toBe(true)
   expect(openPreviewURL('http://localhost:5180/', page)).toBe(true)
   expect(openPreviewURL('http://localhost:5180/login', popup)).toBe(true)
   expect(app.sent).toEqual([
-    ['jaz:browser-new-tab', 2, 'http://localhost:5180/'],
-    ['jaz:browser-new-tab', 2, 'http://localhost:5180/login'],
+    ['jaz:browser-page', 2, { type: 'tab', url: 'http://localhost:5180/' }],
+    ['jaz:browser-page', 2, { type: 'tab', url: 'http://localhost:5180/login' }],
   ])
   expect(canOpenPreviewURL(app)).toBe(false)
   expect(openPreviewURL('http://localhost:3000/', app)).toBe(false)

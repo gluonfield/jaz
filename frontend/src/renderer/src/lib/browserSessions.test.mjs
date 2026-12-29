@@ -70,9 +70,10 @@ test('a page opens its new tabs in the conversation that owns it, never the conv
   const shown = []
   const onScreen = []
   sessions.bind('prime', (id) => shown.push(['prime', id]))
+  sessions.openTab('prime')
   sessions.present('prime', { onShowTab: (id) => onScreen.push(sessions.getSnapshot().find((tab) => tab.id === id).target.displayUrl) })
   sessions.open('worker', 'http://localhost:5180/')
-  sessions.openFrom('worker', 'http://localhost:5180/docs')
+  sessions.pageEvent('worker', { type: 'tab', url: 'http://localhost:5180/docs' })
   const tab = sessions.getSnapshot().find((entry) => entry.target.sourceUrl === 'http://localhost:5180/docs')
   expect(tab.ownerId).toBe('worker')
   expect(shown).toEqual([])
@@ -80,7 +81,7 @@ test('a page opens its new tabs in the conversation that owns it, never the conv
   sessions.bind('worker', (id) => shown.push(['worker', id]))
   await Promise.resolve()
   expect(shown).toEqual([['worker', 'worker'], ['worker', tab.id]])
-  sessions.openFrom('prime', 'http://localhost:5180/beside')
+  sessions.pageEvent('prime', { type: 'tab', url: 'http://localhost:5180/beside' })
   expect(onScreen).toEqual(['http://localhost:5180/beside'])
   expect(shown).toHaveLength(2)
 })

@@ -13,7 +13,7 @@ export function BrowserProfileImportDialog({ api, onContinue, onClose }: {
   const [profiles, setProfiles] = useState<BrowserProfile[]>([])
   const [profileId, setProfileId] = useState('')
   const [cookies, setCookies] = useState(true)
-  const [passwords, setPasswords] = useState(!onContinue)
+  const [passwords, setPasswords] = useState(true)
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
@@ -63,7 +63,7 @@ export function BrowserProfileImportDialog({ api, onContinue, onClose }: {
   return <Modal open onClose={close} title={title} chromeless className="rounded-[22px]!">
     <section className="bg-surface p-6">
       <h2 className="pr-7 text-[22px] font-semibold tracking-tight text-ink">{title}</h2>
-      <p className="mt-2 text-[13px] text-ink-2">{onContinue ? 'Choose the profile you signed in with. This imports cookies for all sites in that profile.' : 'Choose data to bring over to the built-in browser.'}</p>
+      <p className="mt-2 text-[13px] text-ink-2">{cookiesOnly ? 'Choose the profile you signed in with. This imports cookies for all sites in that profile.' : 'Choose data to bring over to the built-in browser.'}</p>
       <label className="mt-6 flex items-center gap-4 text-[13px] text-ink-2">
         From
         <select aria-label="Browser profile" value={profileId} disabled={loading || importing || profiles.length === 0}

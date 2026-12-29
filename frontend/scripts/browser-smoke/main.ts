@@ -125,6 +125,11 @@ const server = createServer(async (request, response) => {
     response.end('<!doctype html><style>body{color:#1d1d1f;font:24px system-ui}html.dark{background:#121212}html.dark,html.scheme{color-scheme:dark}html.dark body,html.scheme body{color:#eee}</style><h1>Readable page</h1>')
     return
   }
+  if (request.url === '/early-signin') {
+    response.setHeader('Content-Type', 'text/html')
+    response.end(`<script>window.auth = window.open('/target?early', '_blank')</script>`)
+    return
+  }
   if (request.url === '/navigation-frame') {
     response.setHeader('Content-Type', 'text/html')
     response.end('<script>addEventListener("message", () => { location.hash = "check" })</script>')
