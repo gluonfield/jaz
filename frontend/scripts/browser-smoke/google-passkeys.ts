@@ -202,14 +202,16 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     importCookies.click()
     await waitFor(() => Boolean(document.querySelector('[role="dialog"]')), 'Profile import dialog did not open')
     const passwords = document.querySelector('[aria-label="Import saved passwords"]')
-    await waitFor(() => Boolean(document.querySelector('[aria-label="Browser profile"] option[value]')), 'No fixture profile')
+    const firefox = () => [...document.querySelectorAll<HTMLOptionElement>('[aria-label="Browser profile"]:enabled option:enabled')]
+      .find(option => option.value && option.textContent?.includes('Firefox'))
+    await waitFor(() => Boolean(firefox()), 'No fixture profile')
     if (passwords) throw new Error('Passkey recovery also selected passwords')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await waitFor(() => !document.querySelector('[role="dialog"]'), 'Profile import dialog did not close')
     importCookies.click()
-    await waitFor(() => Boolean(document.querySelector('[aria-label="Browser profile"] option[value]')), 'Recovery did not reopen')
+    await waitFor(() => Boolean(firefox()), 'Recovery did not reopen')
     const profile = document.querySelector<HTMLSelectElement>('[aria-label="Browser profile"]')!
-    profile.value = [...profile.options].find(entry => entry.textContent?.includes('Firefox'))!.value
+    profile.value = firefox()!.value
     profile.dispatchEvent(new Event('change', { bubbles: true }))
     const action = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent?.trim() === name)
     await waitFor(() => !action('Import')?.disabled && Boolean(action('Import')), 'No import action')
