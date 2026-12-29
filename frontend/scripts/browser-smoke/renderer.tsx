@@ -66,6 +66,7 @@ declare global {
   interface Window {
     smoke: {
       openedURLs(): Promise<string[]>
+      popupBounds(id: number): Promise<{ x: number; y: number; width: number; height: number } | null>
       popupURLs(): Promise<string[]>
       tabURLs(): Promise<string[]>
       claudeFixture(delay?: boolean): Promise<{ active: number; opened: number; results: number }>

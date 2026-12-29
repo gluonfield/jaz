@@ -94,6 +94,7 @@ export async function exerciseProfileImport(browser: SideBrowser): Promise<void>
   await browser.call({ method: 'Jaz.open', params: { url: location.origin + '/target' } })
   const retryDialog = await openImport()
   const passwords = await until(() => retryDialog.querySelector<HTMLButtonElement>('[aria-label="Import saved passwords"]:not([disabled])'))
+  await painted()
   await click(passwords)
   const retryButton = await until(() => [...retryDialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Import' && !button.disabled))
   await click(retryButton)

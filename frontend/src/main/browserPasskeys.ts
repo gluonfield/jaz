@@ -111,32 +111,47 @@ export function configureBrowserPasskeys(browser: Session, preload: string, owne
       return result === 'cancel'
     }
 
-    const opener = URL.parse(owner.getURL())
-    // Restart at the opener's site. The original federated challenge requires the in-app session.
-    const destination = sender !== owner && opener?.protocol === 'https:'
-      ? opener.origin + '/'
-      : googlePasskeyDestination(page.href, sender.getTitle()) ?? page.origin + '/'
-    const key = hybrid?.usb === false ? '' : 'If you have a security key for this site, insert and touch it. '
+    const destination = restartURL(sender, owner, page)
+    const key = hybrid?.usb === false ? '' : ' You can also insert and touch a security key now.'
     const response = await ask(sender, frame, {
       message: `Sign in to ${page.host}`,
-      detail: `${key}To use a passkey in your browser, restart sign-in at ${new URL(destination).host} and then import cookies in Jaz.`,
-      buttons: ['Open in Browser', 'Cancel'],
-      cancelId: 1,
-      defaultId: 1,
+      detail: `Choose “Try another way” on the site to use a password or another sign-in method.${key}\n\nFor a browser passkey, sign in at ${new URL(destination).host} in Chrome, Edge or Firefox. Then return to Jaz to import cookies from that profile.`,
+      buttons: ['Try Another Way', 'Open & Import Cookies'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
     })
     if (response === undefined) return false
-    if (response !== 0) return true
-    try {
-      await shell.openExternal(destination)
-    } catch {
-      if (frame.isDestroyed() || frame.detached || prompts.has(frame)) return true
-      await ask(sender, frame, {
-        message: 'Could not open your browser',
-        detail: `Visit ${destination} in your browser to sign in.`,
-      })
-      return true
-    }
-    if (!owner.isDestroyed() && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) host.send(channel, owner.id)
+    if (response === 1) await openAndImport(sender, owner, destination)
     return true
   }
+}
+
+// A federated challenge belongs to the in-app session. Restart at the opener's
+// HTTPS origin without forwarding the challenge, authorization code or state.
+function restartURL(sender: WebContents, owner: WebContents, page: URL) {
+  const opener = URL.parse(owner.getURL())
+  if (sender !== owner && opener?.protocol === 'https:') return opener.origin + '/'
+  return googlePasskeyDestination(page.href, sender.getTitle()) ?? page.origin + '/'
+}
+
+export function openGooglePopupSignIn(sender: WebContents, owner: WebContents) {
+  const page = URL.parse(sender.getURL())
+  if (page && googlePasskeyDestination(page.href)) void openAndImport(sender, owner, restartURL(sender, owner, page))
+}
+
+async function openAndImport(sender: WebContents, owner: WebContents, destination: string) {
+  const frame = sender.mainFrame
+  const host = owner.hostWebContents
+  if (!host || host.isDestroyed() || !isTrustedRendererURL(host.getURL())) return
+  try {
+    await shell.openExternal(destination)
+  } catch {
+    if (frame.isDestroyed() || frame.detached || prompts.has(frame)) return
+    await ask(sender, frame, {
+      message: 'Could not open your browser',
+      detail: `Visit ${destination} in Chrome, Edge or Firefox. Then return to Jaz to import cookies.`,
+    })
+  }
+  if (!owner.isDestroyed() && !host.isDestroyed() && isTrustedRendererURL(host.getURL())) host.send(channel, owner.id, destination)
 }

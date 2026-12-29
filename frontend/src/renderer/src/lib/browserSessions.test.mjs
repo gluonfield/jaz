@@ -70,7 +70,7 @@ test('a page opens its new tabs in the conversation that owns it, never the conv
   const shown = []
   const onScreen = []
   sessions.bind('prime', (id) => shown.push(['prime', id]))
-  sessions.present('prime', { onOpenTab: (url) => onScreen.push(url) })
+  sessions.present('prime', { onShowTab: (id) => onScreen.push(sessions.getSnapshot().find((tab) => tab.id === id).target.displayUrl) })
   sessions.open('worker', 'http://localhost:5180/')
   sessions.openFrom('worker', 'http://localhost:5180/docs')
   const tab = sessions.getSnapshot().find((entry) => entry.target.sourceUrl === 'http://localhost:5180/docs')

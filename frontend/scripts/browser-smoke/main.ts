@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, webContents, type NativeImage } from 'electron'
+import { app, BrowserWindow, WebContentsView, ipcMain, session, shell, webContents, type NativeImage } from 'electron'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import { X509Certificate } from 'node:crypto'
@@ -65,7 +65,7 @@ const botChat = process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat'
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const enforceHidden = marketplace || wordDocuments || environmentPublish || googlePasskeys ||
-  ['markdown-documents', 'browser-visibility', 'browser-close', 'canvas', 'app-navigation', 'layout', 'session-config', 'model-picker'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
+  ['markdown-documents', 'browser-visibility', 'browser-close', 'side-panel', 'address-bar', 'canvas', 'app-navigation', 'layout', 'session-config', 'model-picker'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
@@ -76,12 +76,11 @@ if (enforceHidden) {
     throw new Error('Offscreen smoke test took window focus')
   })
 }
-if (googlePasskeys) installPasskeyFixtures(openedURLs)
+shell.openExternal = async (url) => { openedURLs.push(url) }
+if (googlePasskeys) installPasskeyFixtures()
 const popupURLs: string[] = []
 const tabURLs: string[] = []
-app.on('web-contents-created', (_event, contents) => attachWindowOpenHandler(contents, async (url) => {
-  openedURLs.push(url)
-}, (url) => {
+app.on('web-contents-created', (_event, contents) => attachWindowOpenHandler(contents, shell.openExternal, (url) => {
   const opened = openPreviewURL(url, contents)
   if (opened) tabURLs.push(url)
   return opened
@@ -364,6 +363,10 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     },
   })
   attachCloseShortcut(window)
+  ipcMain.handle('smoke:popup-bounds', (_event, id: number) => {
+    const view = window.contentView.children.find(child => child instanceof WebContentsView && child.webContents.id === id)
+    return view?.getVisible() ? view.getBounds() : null
+  })
   if (googlePasskeys) {
     ipcMain.handle('jaz:configure-notifications', () => true)
     createConnectionSession({

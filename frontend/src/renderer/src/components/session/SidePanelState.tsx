@@ -301,7 +301,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     containerRef, open, mode, tabs, activeTab, expanded, setExpanded,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
     resizable: mode === 'tabs' && !expanded,
-    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, tabBody, tabMenu, openFile, openPreview, openApp, openView, openPublishedApp,
+    toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, tabBody, tabMenu, openFile, openPreview, showPreview, openApp, openView, openPublishedApp,
   }
 }
 

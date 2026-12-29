@@ -11,6 +11,7 @@ import {
   type SystemPermissionsAPI,
 } from '@shared/systemPermissions'
 import { SECONDARY_WINDOW_KINDS, type OpenRouteState } from '@shared/windowKind'
+import { browserPopups } from '@preload/browserPopups'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import {
@@ -87,6 +88,7 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
   contextBridge.exposeInMainWorld('jaz', {
     claudeVoice,
     connectionSession,
+    browserPopups,
     browserPasswords,
     browserDownloads,
     browserPasskeyFallback: process.argv.includes(BROWSER_PASSKEY_FALLBACK_ARGUMENT),
@@ -318,10 +320,10 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
       ipcRenderer.on(PREVIEW_FIND_SHORTCUT_CHANNEL, listener)
       return () => ipcRenderer.removeListener(PREVIEW_FIND_SHORTCUT_CHANNEL, listener)
     },
-    onBrowserPasskeyFallback: (handler: (webContentsId: number) => void): (() => void) => {
-      const listener = (_event: unknown, webContentsId: unknown): void => {
-        if (typeof webContentsId === 'number') {
-          handler(webContentsId)
+    onBrowserPasskeyFallback: (handler: (webContentsId: number, destination: string) => void): (() => void) => {
+      const listener = (_event: unknown, webContentsId: unknown, destination: unknown): void => {
+        if (typeof webContentsId === 'number' && typeof destination === 'string') {
+          handler(webContentsId, destination)
         }
       }
       ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)

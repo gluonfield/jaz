@@ -27,7 +27,7 @@ export function registerPreviewPopupOpener(popup: WebContents, opener: WebConten
   popupOpeners.set(popup, opener)
 }
 
-function previewWebviewOwner(contents: WebContents): WebContents | null {
+export function previewWebviewOwner(contents: WebContents): WebContents | null {
   const seen = new Set<WebContents>()
   let current: WebContents | undefined = contents
   while (current && !current.isDestroyed() && !seen.has(current)) {

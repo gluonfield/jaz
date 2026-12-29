@@ -1,11 +1,12 @@
 import { createContext, useContext, useLayoutEffect } from 'react'
+import type { BrowserPopup, BrowserPopupAPI } from '@shared/browserPopup'
 import type { Attachment } from '@/lib/api/types'
 import type { BrowserAnnotation } from '@/lib/messageContext'
 
 export type PreviewTarget = { displayUrl: string; sourceUrl: string; title?: string; favicon?: string }
 export type BrowserPresentation = {
   onClose?: () => void
-  onOpenTab?: (url: string) => void
+  onShowTab?: (id: string) => void
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
 }
@@ -16,6 +17,7 @@ export type BrowserSession = {
   generation?: number
   reloads?: number
   target: PreviewTarget
+  popup?: BrowserPopup & { owner: string }
   presentation?: BrowserPresentation
 }
 
@@ -26,6 +28,8 @@ export class BrowserSessions {
   private listeners = new Set<() => void>()
   private viewers = new Map<string, (id: string) => void | Promise<void>>()
   private pendingReveals = new Set<string>()
+
+  constructor(private readonly popups?: BrowserPopupAPI) {}
 
   getSnapshot = (): BrowserSession[] => this.sessions
 
@@ -76,15 +80,37 @@ export class BrowserSessions {
   // visited, and never in another conversation.
   openFrom(id: string, url: string): void {
     const source = this.sessions.find((session) => session.id === id)
-    if (source?.presentation?.onOpenTab) {
-      source.presentation.onOpenTab(url)
-    } else if (source) {
-      this.show(this.openTab(this.ownerOf(id), url))
-    }
+    if (source) this.revealFrom(source, this.openTab(this.ownerOf(id), url))
+  }
+
+  observePopups(owner: string, webContentsId: number) {
+    return this.popups?.subscribe(webContentsId, (childId, popup) => {
+      const id = `popup:${childId}`
+      const existing = this.sessions.find((entry) => entry.id === id)
+      if (!popup) {
+        if (existing) this.remove(id)
+        return
+      }
+      const source = this.sessions.find((entry) => entry.id === owner)
+      if (!source?.ownerId) return
+      const target = { displayUrl: popup.origin, sourceUrl: '' }
+      this.update(id, { ownerId: source.ownerId, target, popup: { ...popup, owner } })
+      if (!existing) this.revealFrom(source, id)
+    })
+  }
+
+  revealOpener(id: string) {
+    const active = this.sessions.find((entry) => entry.popup?.owner === id && entry.presentation)
+    active?.presentation?.onShowTab?.(id)
+  }
+
+  private revealFrom(source: BrowserSession, id: string) {
+    if (source.presentation?.onShowTab) source.presentation.onShowTab(id)
+    else this.show(id)
   }
 
   openTab(ownerId: string, url = ''): string {
-    const existing = url && this.sessions.find((entry) => entry.ownerId === ownerId && entry.target.displayUrl === url)
+    const existing = url && this.sessions.find((entry) => entry.ownerId === ownerId && !entry.popup && entry.target.displayUrl === url)
     if (existing) {
       return existing.id
     }
@@ -126,17 +152,22 @@ export class BrowserSessions {
   }
 
   close(id: string): void {
-    this.pendingReveals.delete(id)
     const entry = this.sessions.find((session) => session.id === id)
-    if (!entry) {
-      return
-    }
+    if (!entry) return
+    if (entry.popup) this.popups?.command(entry.popup.id, 'close')
+    for (const child of this.sessions.filter((tab) => tab.popup?.owner === id)) this.remove(child.id)
     if (!entry.ownerId || entry.ownerId === id) {
+      this.pendingReveals.delete(id)
       this.update(id, { ownerId: undefined, controlled: false, target: EMPTY_TARGET, presentation: undefined, generation: (entry.generation ?? 0) + 1 })
     } else {
-      this.sessions = this.sessions.filter((session) => session.id !== id)
-      this.listeners.forEach((listener) => listener())
+      this.remove(id)
     }
+  }
+
+  private remove(id: string) {
+    this.pendingReveals.delete(id)
+    this.sessions = this.sessions.filter((session) => session.id !== id)
+    this.listeners.forEach((listener) => listener())
   }
 
   private ownerOf(id: string): string {

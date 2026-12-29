@@ -44,7 +44,7 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
     ]) {
       const title = url.includes('cloud-fixture') ? 'Google Cloud Platform' : 'Address probe'
       await navigate(url, title)
-      const handoff = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === 'Open Google sign-in in browser')
+      const handoff = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === 'Open & Import Cookies')
       const openExternal = document.querySelector<HTMLButtonElement>('button[aria-label="Open in Browser"]')
       if (Boolean(handoff) !== Boolean(mac && !hybrid && restart) || !openExternal) {
         throw new Error(`Incorrect passkey handoff action at ${url}`)
@@ -52,11 +52,21 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
       if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
         throw new Error('Restarts must wait for a click')
       }
+      if (restart && document.querySelector('[aria-label="Open on phone"]')) {
+        throw new Error('A page URL QR was offered as a passkey method')
+      }
+      if (handoff && !notice()?.textContent?.includes('Try another way')) throw new Error('Missing in-place sign-in help')
+      if (handoff && url.includes('cloud-fixture')) await window.smoke.capture('passkey-options')
       const button = handoff ?? openExternal
       button.click()
       opened.push(restart || url)
       if (JSON.stringify(await window.smoke.openedURLs()) !== JSON.stringify(opened)) {
         throw new Error('The browser action opened the wrong URL')
+      }
+      if (restart) {
+        await waitFor(() => Boolean(notice()?.textContent?.includes(new URL(restart).host)), 'Missing return and import instructions')
+        document.querySelector<HTMLButtonElement>('[aria-label="Dismiss passkey notice"]')!.click()
+        await waitFor(() => !notice(), 'Import instructions remained after dismissal')
       }
     }
 
@@ -185,17 +195,28 @@ export async function exerciseGooglePasskeys(browser: SideBrowser): Promise<void
       }
     }
     await waitFor(() => Boolean(notice()), 'The opener tab did not offer cookie import')
+    if (!notice()!.textContent?.includes(new URL(other).host)) throw new Error('Recovery lost the original site')
+    await window.smoke.capture('passkey-return')
     const importCookies = [...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Import cookies')
     if (!importCookies) throw new Error('Missing cookie import action')
     importCookies.click()
     await waitFor(() => Boolean(document.querySelector('[role="dialog"]')), 'Profile import dialog did not open')
     const passwords = document.querySelector('[aria-label="Import saved passwords"]')
     await waitFor(() => Boolean(document.querySelector('[aria-label="Browser profile"] option[value]')), 'No fixture profile')
-    if (passwords?.getAttribute('aria-checked') !== 'false') throw new Error('Passkey recovery also selected passwords')
+    if (passwords) throw new Error('Passkey recovery also selected passwords')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await waitFor(() => !document.querySelector('[role="dialog"]'), 'Profile import dialog did not close')
-    document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss passkey notice"]')!.click()
-    await waitFor(() => !notice(), 'Dismissing passkey notice did not hide it')
+    importCookies.click()
+    await waitFor(() => Boolean(document.querySelector('[aria-label="Browser profile"] option[value]')), 'Recovery did not reopen')
+    const profile = document.querySelector<HTMLSelectElement>('[aria-label="Browser profile"]')!
+    profile.value = [...profile.options].find(entry => entry.textContent?.includes('Firefox'))!.value
+    profile.dispatchEvent(new Event('change', { bubbles: true }))
+    const action = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent?.trim() === name)
+    await waitFor(() => !action('Import')?.disabled && Boolean(action('Import')), 'No import action')
+    action('Import')!.click()
+    await waitFor(() => Boolean(action('Continue in Jaz')), 'No return action after cookie import')
+    action('Continue in Jaz')!.click()
+    await waitFor(() => !notice() && document.querySelector<PreviewWebviewElement>('webview')!.getURL() === other + '/', 'Did not resume at the opener origin')
 
     for (const transport of ['usb', 'internal']) {
       await navigate(other + '/login?authenticator=' + transport, 'Authenticator ready')

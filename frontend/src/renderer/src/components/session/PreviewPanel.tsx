@@ -32,7 +32,7 @@ import type { PreviewTarget } from '@/lib/browserSessions'
 import type { SideBrowser } from '@/lib/sideBrowser'
 import { BrowserMenu } from '@/components/browser/BrowserMenu'
 import { BrowserAddressActions } from '@/components/browser/BrowserAddressActions'
-import { BrowserPasskeyNotice } from '@/components/browser/BrowserPasskeyNotice'
+import { BrowserPasskeyNotice, usePasskeyRecovery } from '@/components/browser/BrowserPasskeyNotice'
 import { BrowserPasswordBanner } from '@/components/browser/BrowserPasswordBanner'
 import { BrowserProfileImportDialog } from '@/components/browser/BrowserProfileImportDialog'
 import { useBrowserPasswords } from '@/components/browser/useBrowserPasswords'
@@ -49,6 +49,8 @@ export function PreviewPanel({
   onTargetChange,
   onPageClose,
   onOpenTab,
+  observePopups,
+  onPasskeyHandoff,
   onAddBrowserAnnotation,
   onUploadAttachment,
   onClose,
@@ -60,6 +62,8 @@ export function PreviewPanel({
   onTargetChange: (target: PreviewTarget) => void
   onPageClose?: () => void
   onOpenTab?: (url: string) => void
+  onPasskeyHandoff?: () => void
+  observePopups?: (id: number) => (() => void) | undefined
   onAddBrowserAnnotation?: (annotation: BrowserAnnotation, screenshot?: Attachment) => void
   onUploadAttachment?: (file: File) => Promise<Attachment>
   onClose?: () => void
@@ -307,6 +311,17 @@ export function PreviewPanel({
   const canAnnotate = canUseWebview && !!onAddBrowserAnnotation
   const webContentsId = webviewReady && webview ? webview.getWebContentsId() : null
   const browserPasswords = useBrowserPasswords(webContentsId)
+  const recovery = usePasskeyRecovery(webContentsId, resolvedSourceUrl, target.title, onPasskeyHandoff)
+  const resume = () => {
+    const url = recovery.restart
+    setImportMode(null)
+    recovery.dismiss()
+    if (!url || url === resolvedSourceUrl) reload()
+    else onTargetChange({ displayUrl: url, sourceUrl: url })
+  }
+  useEffect(() => {
+    if (webContentsId !== null) return observePopups?.(webContentsId)
+  }, [observePopups, webContentsId])
   useEffect(() => {
     if (webContentsId === null || !onOpenTab) return
     return window.jaz?.onBrowserNewTab(webContentsId, onOpenTab)
@@ -357,7 +372,7 @@ export function PreviewPanel({
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-ink outline-none placeholder:text-ink-3"
           />
-          {resolvedSourceUrl ? <BrowserAddressActions url={resolvedSourceUrl} title={target.title} visible={visible} /> : null}
+          {resolvedSourceUrl ? <BrowserAddressActions url={resolvedSourceUrl} onPasskey={recovery.open} visible={visible} /> : null}
         </div>
         <IconButton
           aria-label={annotating ? 'Stop annotation' : 'Annotate preview'}
@@ -385,14 +400,10 @@ export function PreviewPanel({
         </button> : null}
       </form>
       <BrowserPasswordBanner passwords={browserPasswords} visible={visible} />
-      {window.jaz?.onBrowserPasskeyFallback && resolvedSourceUrl ? (
-        <BrowserPasskeyNotice
-          key={resolvedSourceUrl.split(/[?#]/, 1)[0]}
-          webContentsId={webContentsId}
-          url={resolvedSourceUrl}
-          title={target.title}
-          onOpenImport={() => setImportMode('cookies')}
-        />
+      {recovery.restart ? (
+        <BrowserPasskeyNotice restart={recovery.restart} onAction={() => setImportMode('cookies')} onDismiss={recovery.dismiss} />
+      ) : recovery.offer && recovery.open ? (
+        <BrowserPasskeyNotice onAction={recovery.open} onDismiss={recovery.dismiss} />
       ) : null}
       {error ? (
         <p className="shrink-0 border-b border-border px-3 py-2 text-[12px] text-danger">{error}</p>
@@ -425,7 +436,11 @@ export function PreviewPanel({
         )}
       </div>
       {importMode && visible && window.jaz?.browserProfiles ? (
-        <BrowserProfileImportDialog api={window.jaz.browserProfiles} initialPasswords={importMode === 'all'} onClose={() => setImportMode(null)} />
+        <BrowserProfileImportDialog
+          api={window.jaz.browserProfiles}
+          onContinue={importMode === 'cookies' ? resume : undefined}
+          onClose={() => setImportMode(null)}
+        />
       ) : null}
     </SidePanelShell>
   )

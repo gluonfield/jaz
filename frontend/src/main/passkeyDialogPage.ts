@@ -29,6 +29,6 @@ export const passkeyDialogPage = `<!doctype html>
   <p>Scan this QR code with the camera on the device that has your passkey for <strong></strong>.</p>
   <img width="240" height="240" alt="Passkey sign-in QR code" draggable="false">
   <aside hidden>You can also insert and touch your USB security key.</aside>
-  <button type="button">Cancel</button>
+  <button type="button">Try another way</button>
 </body>
 </html>`

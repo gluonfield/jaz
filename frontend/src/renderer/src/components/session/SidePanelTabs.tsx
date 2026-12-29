@@ -55,6 +55,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
   })
   const menuIndex = tabs.findIndex((tab) => tab.id === menu?.id)
   const menuTab = tabs[menuIndex]
+  const menuBrowser = browsers.find((browser) => browser.id === menuTab?.id)
   const menuPath = menuTab?.kind === 'file' || menuTab?.kind === 'app' ? menuTab.file?.path : undefined
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -148,8 +149,8 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           <div role="menu" aria-label="Tab actions">
             {menuTab.kind === 'preview' ? <>
               {menuRow(Plus, 'New tab to the right', () => onAdd('preview', menuTab.id))}
-              {browsers.find((browser) => browser.id === menuTab.id)?.target.sourceUrl && menuRow(RotateCw, 'Reload', () => sessions.reload(menuTab.id))}
-              {menuRow(Copy, 'Duplicate', () => onDuplicate(menuTab.id))}
+              {menuBrowser?.target.sourceUrl && menuRow(RotateCw, 'Reload', () => sessions.reload(menuTab.id))}
+              {!menuBrowser?.popup && menuRow(Copy, 'Duplicate', () => onDuplicate(menuTab.id))}
               <div className="my-1 h-px bg-border/70" />
             </> : null}
             {menuPath && <CopyPathMenuRow path={menuPath} onClose={closeMenu} />}

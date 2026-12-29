@@ -1,11 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { inspectDroppedFile } from '@preload/inspectDroppedFile'
 import { claudeVoice } from '@preload/claudeVoiceAPI'
+import { browserPopups } from '@preload/browserPopups'
 import { browserPasswords } from '@preload/browserPasswords'
 import { browserDownloads } from '@preload/browserDownloads'
 import { browserCommand } from '@preload/browserCommand'
 import { CLOSE_SHORTCUT_CHANNEL } from '@shared/closeShortcut'
-import { BROWSER_NEW_TAB_CHANNEL, BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
+import { BROWSER_NEW_TAB_CHANNEL, BROWSER_PASSKEY_FALLBACK_ARGUMENT, BROWSER_PASSKEY_FALLBACK_CHANNEL } from '@shared/preview'
 import { BROWSER_PROFILE_CHANNELS, type BrowserProfileAPI } from '@shared/browserProfile'
 import { LOCAL_BACKEND_TRANSPORT_URL } from '@shared/localBackend'
 import type { DictationAPI, DictationEvent } from '@shared/dictation'
@@ -19,6 +20,8 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   process.getBuiltinModule('module').createRequire(`${process.env.JAZ_BROWSER_SMOKE_DIR}/preload.js`)('./index.js')
 } else contextBridge.exposeInMainWorld('jaz', {
   claudeVoice,
+  browserPopups,
+  browserPasskeyFallback: process.argv.includes(BROWSER_PASSKEY_FALLBACK_ARGUMENT),
   browserPasswords,
   browserDownloads,
   localBackendTransport: LOCAL_BACKEND_TRANSPORT_URL,
@@ -57,9 +60,9 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
     ipcRenderer.on(CLOSE_SHORTCUT_CHANNEL, listener)
     return () => ipcRenderer.removeListener(CLOSE_SHORTCUT_CHANNEL, listener)
   },
-  onBrowserPasskeyFallback: (handler: (webContentsId: number) => void) => {
-    const listener = (_event: unknown, webContentsId: unknown) => {
-      if (typeof webContentsId === 'number') handler(webContentsId)
+  onBrowserPasskeyFallback: (handler: (webContentsId: number, destination: string) => void) => {
+    const listener = (_event: unknown, webContentsId: unknown, destination: unknown) => {
+      if (typeof webContentsId === 'number' && typeof destination === 'string') handler(webContentsId, destination)
     }
     ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_PASSKEY_FALLBACK_CHANNEL, listener)
@@ -86,6 +89,7 @@ contextBridge.exposeInMainWorld('smoke', {
   hybrid: process.env.JAZ_BROWSER_SMOKE_HYBRID === '1',
   navigationProbe: (enabled?: boolean) => ipcRenderer.invoke('smoke:navigation-probe', enabled),
   openedURLs: () => ipcRenderer.invoke('smoke:opened-urls'),
+  popupBounds: (id: number) => ipcRenderer.invoke('smoke:popup-bounds', id),
   popupURLs: () => ipcRenderer.invoke('smoke:popup-urls'),
   tabURLs: () => ipcRenderer.invoke('smoke:tab-urls'),
   passwordStore: () => ipcRenderer.invoke('smoke:password-store'),

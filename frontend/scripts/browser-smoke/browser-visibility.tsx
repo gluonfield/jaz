@@ -193,7 +193,7 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     const newTab = `${location.origin}/target?background-new-tab`
     const pages = () => document.querySelectorAll('[data-browser-session]').length
     const pagesBefore = pages()
-    await view(background)!.executeJavaScript(`window.open(${JSON.stringify(newTab)}, '_blank')`, true)
+    await view(background)!.executeJavaScript(`window.open(${JSON.stringify(newTab)}, '_blank', 'noopener')`, true)
     await until(() => pages() > pagesBefore)
     if (panel!.open || panel!.tabs.some((tab) => tab.id !== primary)) {
       throw new Error('A background conversation’s page opened its new tab in the conversation on screen')
@@ -205,11 +205,77 @@ export async function exerciseBrowserVisibility(): Promise<void> {
     }
     await until(() => Boolean(panel!.open && activeURL() === newTab))
     const besideTab = `${location.origin}/target?beside-tab`
-    await view(panel!.activeTab!.id)!.executeJavaScript(`window.open(${JSON.stringify(besideTab)}, '_blank')`, true)
+    await view(panel!.activeTab!.id)!.executeJavaScript(`window.open(${JSON.stringify(besideTab)}, '_blank', 'noopener')`, true)
     await until(() => Boolean(panel!.open && activeURL() === besideTab))
     await closePage(panel!.activeTab!.id)
     await until(() => activeURL() === newTab && pages() === pagesBefore + 1)
     const child = panel!.activeTab!.id
+    const opener = view(child)!
+    await opener.executeJavaScript(`window.auth = window.open('${location.origin}/target?login', '_blank')
+      Boolean(window.auth)`, true)
+    const popup = () => document.querySelector<HTMLElement>('[data-browser-popup]')
+    await until(() => Boolean(popup() && panel!.activeTab!.id !== child))
+    const popupId = Number(popup()!.dataset.browserPopup)
+    const fits = async () => {
+      const bounds = await window.smoke.popupBounds(popupId)
+      const rect = popup()?.getBoundingClientRect()
+      return Boolean(bounds && rect && rect.width > 240 && rect.height > 200 &&
+        Math.abs(bounds.x - rect.x) <= 1 && Math.abs(bounds.y - rect.y) <= 1 &&
+        Math.abs(bounds.width - rect.width) <= 1 && Math.abs(bounds.height - rect.height) <= 1)
+    }
+    await until(fits)
+    await until(() => opener.executeJavaScript<boolean>(`window.auth.location.search === '?login'`))
+    await opener.executeJavaScript('window.auth.document.title = "Trusted bank"')
+    await until(() => popup()?.parentElement?.textContent?.includes(location.origin) === true)
+    if (popup()!.parentElement!.textContent!.includes('Trusted bank')) throw new Error('Page title replaced popup origin')
+    await window.smoke.capture('popup-toolbar')
+    const modal = document.createElement('div')
+    modal.setAttribute('role', 'dialog')
+    modal.setAttribute('aria-modal', 'true')
+    element.append(modal)
+    await until(async () => !await window.smoke.popupBounds(popupId))
+    modal.remove()
+    await until(fits)
+    await window.smoke.resize(930, 710)
+    await until(fits)
+    await window.smoke.resize(1050, 850)
+    await until(fits)
+    panel!.close()
+    await until(async () => !await window.smoke.popupBounds(popupId))
+    panel!.selectTab(panel!.activeTab!.id)
+    await until(fits)
+    await opener.executeJavaScript('window.auth.setTimeout(() => window.auth.close(), 0)')
+    await until(async () => !await window.smoke.browserExists(popupId) && activeURL() === newTab && pages() === pagesBefore + 1)
+    if (!await opener.executeJavaScript('window.auth.closed')) throw new Error('Popup close did not reach opener')
+    await opener.executeJavaScript(`Boolean(window.open('${location.origin}/target?manual-close', '_blank', 'width=480,height=640'))`, true)
+    await until(() => Boolean(popup() && panel!.activeTab!.id !== child))
+    const manual = Number(popup()!.dataset.browserPopup)
+    await until(async () => Boolean(await window.smoke.popupBounds(manual)))
+    await window.smoke.key('W', ['meta'], manual)
+    await until(async () => !await window.smoke.browserExists(manual) && activeURL() === newTab && !popup())
+    if (window.jaz?.browserPasskeyFallback) {
+      await window.smoke.navigationProbe(true)
+      try {
+        const google = 'https://accounts.google.com'
+        const before = await window.smoke.openedURLs()
+        await opener.executeJavaScript(`window.auth = window.open('${google}/v3/signin/challenge/pk?state=private', '_blank', 'width=440,height=600')
+          Boolean(window.auth)`, true)
+        const offer = () => popup()?.parentElement?.querySelector<HTMLButtonElement>('[role="status"] button')
+        await until(() => offer()?.textContent === 'Open & Import Cookies')
+        if ((await window.smoke.openedURLs()).length !== before.length) throw new Error('Popup opened an external page automatically')
+        const id = Number(popup()!.dataset.browserPopup)
+        offer()!.click()
+        const owner = opener.closest('[data-browser-session]')!
+        await until(() => Boolean(activeURL() === newTab && owner.querySelector('[role="status"]')?.textContent?.includes('Import cookies')))
+        await until(async () => !await window.smoke.popupBounds(id))
+        if ((await window.smoke.openedURLs()).at(-1) !== google + '/') throw new Error('External sign-in leaked the challenge')
+        await opener.executeJavaScript('window.auth.close()')
+        await until(async () => !await window.smoke.browserExists(id) && !popup())
+        owner.querySelector<HTMLButtonElement>('[aria-label="Dismiss passkey notice"]')!.click()
+      } finally {
+        await window.smoke.navigationProbe(false)
+      }
+    }
     if (unexpected.length) throw new Error(`Visiting a Cloud chat opened local browser sockets: ${unexpected}`)
 
     await router.navigate({ to: '/$id', params: { id: primary } })

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { BrowserPopupPanel } from '@/components/browser/BrowserPopupPanel'
 import { PreviewPanel, PREVIEW_PANEL_WIDTH } from '@/components/session/PreviewPanel'
 import { BrowserSessions, BrowserSessionsContext, type BrowserPresentation, type BrowserSession, type PreviewTarget, useBrowserSessions } from '@/lib/browserSessions'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -8,27 +9,35 @@ import { BROWSER_IDLE_MS } from '@/lib/browserRetention'
 import { useBrowserHost } from '@/lib/hooks/useBrowserHost'
 
 export function BrowserWorkspace({ children, idleMs = BROWSER_IDLE_MS }: { children: ReactNode; idleMs?: number }) {
-  const [sessions] = useState(() => new BrowserSessions())
+  const [sessions] = useState(() => new BrowserSessions(window.jaz?.browserPopups))
   const enabled = useBrowserHost(sessions)
   const entries = useSyncExternalStore(sessions.subscribe, sessions.getSnapshot)
   useBackendChange(() => sessions.clear())
+  const openers = new Set(entries.flatMap((entry) => entry.popup ? [entry.popup.owner] : []))
   return (
     <BrowserSessionsContext.Provider value={sessions}>
       {children}
       {clientRuntime.capabilities.previewWebview && entries.map((entry) => (
-        <BrowserSessionPanel key={`${entry.id}:${entry.generation ?? 0}`} entry={entry} idleMs={idleMs} controlled={enabled && !!entry.controlled} />
+        <BrowserSessionPanel
+          key={`${entry.id}:${entry.generation ?? 0}`}
+          entry={entry}
+          hasPopup={openers.has(entry.id)}
+          idleMs={idleMs}
+          controlled={enabled && !!entry.controlled}
+        />
       ))}
     </BrowserSessionsContext.Provider>
   )
 }
 
-function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSession; idleMs: number; controlled: boolean }) {
+function BrowserSessionPanel({ entry, idleMs, controlled, hasPopup }: { entry: BrowserSession; idleMs: number; controlled: boolean; hasPopup: boolean }) {
   const sessions = useBrowserSessions()
   const update = useCallback((target: PreviewTarget) => sessions.update(entry.id, { target }), [sessions, entry.id])
   const openTab = useCallback((url: string) => sessions.openFrom(entry.id, url), [sessions, entry.id])
+  const observePopups = useCallback((id: number) => sessions.observePopups(entry.id, id), [sessions, entry.id])
   const closePage = useCallback(() => sessions.close(entry.id), [sessions, entry.id])
   const visible = Boolean(entry.presentation)
-  const { browser, resident } = useSideBrowser({ sessionId: entry.id, visible, url: entry.target.sourceUrl, idleMs, controlled })
+  const { browser, resident } = useSideBrowser({ sessionId: entry.id, visible: visible || hasPopup, url: entry.target.sourceUrl, idleMs, controlled })
   const host = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: PREVIEW_PANEL_WIDTH, height: Math.max(400, window.innerHeight - 52) })
   useLayoutEffect(() => {
@@ -59,13 +68,17 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
         overflow: 'hidden',
       } as CSSProperties}
     >
-      {resident && <PreviewPanel
+      {entry.popup ? (
+        <BrowserPopupPanel popup={entry.popup} visible={visible} onClose={closePage} />
+      ) : resident && <PreviewPanel
         browserControl={browser}
         target={entry.target}
         reloads={entry.reloads}
         onTargetChange={update}
         onPageClose={closePage}
         onOpenTab={openTab}
+        observePopups={observePopups}
+        onPasskeyHandoff={() => sessions.revealOpener(entry.id)}
         visible={visible}
         onClose={entry.presentation?.onClose}
         onAddBrowserAnnotation={entry.presentation?.onAddBrowserAnnotation}
@@ -77,14 +90,14 @@ function BrowserSessionPanel({ entry, idleMs, controlled }: { entry: BrowserSess
 
 export function BrowserPanelSlot({ sessionId, visible, ...presentation }: BrowserPresentation & { sessionId: string; visible: boolean }) {
   const sessions = useBrowserSessions()
-  const { onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment } = presentation
+  const { onClose, onShowTab, onAddBrowserAnnotation, onUploadAttachment } = presentation
   const getEntry = useCallback(() => sessions.getSnapshot().find((entry) => entry.id === sessionId), [sessions, sessionId])
   const entry = useSyncExternalStore(sessions.subscribe, getEntry)
   const update = useCallback((target: PreviewTarget) => sessions.update(sessionId, { target }), [sessions, sessionId])
   useLayoutEffect(() => {
     if (!visible) return
-    return sessions.present(sessionId, { onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment })
-  }, [sessions, sessionId, visible, onClose, onOpenTab, onAddBrowserAnnotation, onUploadAttachment])
+    return sessions.present(sessionId, { onClose, onShowTab, onAddBrowserAnnotation, onUploadAttachment })
+  }, [sessions, sessionId, visible, onClose, onShowTab, onAddBrowserAnnotation, onUploadAttachment])
   if (!clientRuntime.capabilities.previewWebview) {
     return entry ? <PreviewPanel {...presentation} visible={visible} target={entry.target} reloads={entry.reloads} onTargetChange={update} /> : null
   }

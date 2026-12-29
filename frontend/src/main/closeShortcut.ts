@@ -7,12 +7,15 @@ import { CLOSE_SHORTCUT_CHANNEL } from '@shared/closeShortcut'
 // nothing to close, and the window closes.
 export function attachCloseShortcut(window: BrowserWindow): void {
   const page = window.webContents
-  const forward = (contents: WebContents) => contents.on('before-input-event', (event, input) => {
+  forwardCloseShortcut(page, page)
+  page.on('did-attach-webview', (_event, tab) => forwardCloseShortcut(tab, page))
+  page.ipc.on(CLOSE_SHORTCUT_CHANNEL, () => window.close())
+}
+
+export function forwardCloseShortcut(contents: WebContents, page: WebContents): void {
+  contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !input.meta || input.control || input.alt || input.shift || input.isAutoRepeat || input.key.toLowerCase() !== 'w') return
     event.preventDefault()
     page.send(CLOSE_SHORTCUT_CHANNEL)
   })
-  forward(page)
-  page.on('did-attach-webview', (_event, tab) => forward(tab))
-  page.ipc.on(CLOSE_SHORTCUT_CHANNEL, () => window.close())
 }

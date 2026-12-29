@@ -1,22 +1,29 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type BaseWindow, type MessageBoxOptions } from 'electron'
+import { app, BrowserWindow, WebContentsView, dialog, ipcMain, type BaseWindow, type MessageBoxOptions } from 'electron'
 
 import { exerciseHybridPopup } from './hybrid-fixture'
 
-export function installPasskeyFixtures(openedURLs: string[]): void {
-  shell.openExternal = async (url) => { openedURLs.push(url) }
+export function installPasskeyFixtures(): void {
   let pending = 0
   let recoveries = 0
   dialog.showMessageBox = async (parent: BaseWindow | MessageBoxOptions, options?: MessageBoxOptions) => {
     if (!(parent instanceof BrowserWindow) || !options) throw new Error('Missing passkey prompt parent')
     const account = options.buttons?.indexOf('Example account') ?? -1
     if (account >= 0) return { response: account, checkboxChecked: false }
-    const choice = new URL(parent.webContents.getURL()).searchParams.get('popup-passkey')
+    const popup = parent.contentView.children.findLast((view): view is WebContentsView =>
+      view instanceof WebContentsView && Boolean(URL.parse(view.webContents.getURL())?.searchParams.has('popup-passkey')))
+    const choice = popup && new URL(popup.webContents.getURL()).searchParams.get('popup-passkey')
+    if (choice && !options.buttons?.includes('Pending account')) {
+      if (options.buttons?.[options.defaultId!] !== 'Try Another Way' || options.cancelId !== options.defaultId ||
+        options.buttons?.[1] !== 'Open & Import Cookies' || !options.detail?.includes('password')) {
+        throw new Error('The default passkey action must keep sign-in on the site')
+      }
+    }
     if (choice?.startsWith('qr-')) recoveries++
     if (choice === 'browser' || (choice === 'account-first' && !options.buttons?.includes('Pending account'))) {
-      return { response: 0, checkboxChecked: false }
+      return { response: 1, checkboxChecked: false }
     }
-    if (choice === 'cancel' || choice === 'qr-off') return { response: 1, checkboxChecked: false }
-    if (choice === 'navigate') void parent.loadURL('https://accounts.google.com/?navigated')
+    if (choice === 'cancel' || choice === 'qr-off') return { response: 0, checkboxChecked: false }
+    if (choice === 'navigate') void popup!.webContents.loadURL('https://accounts.google.com/?navigated')
     const signal = options.signal
     if (!signal) throw new Error('WebAuthn sheet cannot be dismissed')
     pending++
