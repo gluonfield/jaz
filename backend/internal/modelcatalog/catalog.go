@@ -63,13 +63,8 @@ var (
 	}
 	openAIModels = []Model{
 		openRouterBackedModel(provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work", "openai/gpt-6.3-astra"),
-		openRouterBackedModel(provider.OpenAIModelGPT6Astra, "GPT-6 Astra", "Previous generation model for complex coding and professional work", "openai/gpt-6-astra"),
 		openRouterBackedModel(provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work", "openai/gpt-6.2-sol"),
 		openRouterBackedModel(provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Previous generation model for complex coding and professional work", "openai/gpt-6.2-astra"),
-		openRouterBackedModel(provider.OpenAIModelGPT61Sol, "GPT-6.1 Sol", "Previous generation model for coding and everyday work", "openai/gpt-6.1-sol"),
-		openRouterBackedModel(provider.OpenAIModelGPT61Terra, "GPT-6.1 Terra", "Fast and efficient for writing, visual reasoning and computer use", "openai/gpt-6.1-terra"),
-		openRouterBackedModel(provider.OpenAIModelGPT6Sol, "GPT-6 Sol", "Previous generation workhorse", "openai/gpt-6-sol"),
-		openRouterBackedModel(provider.DefaultOpenAIModel, "GPT-6 Luna", "Fast and affordable for easier tasks", "openai/gpt-6-luna"),
 	}
 	agentModels = map[string][]Model{
 		"codex": openAIModels,
@@ -91,11 +86,6 @@ var (
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work"),
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work"),
 			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Most capable model for complex coding and professional work"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT6Astra, "GPT-6 Astra", "Previous generation model for complex coding and professional work"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT61Sol, "GPT-6.1 Sol", "Previous generation model for coding and everyday work"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT61Terra, "GPT-6.1 Terra", "Fast and efficient for writing, visual reasoning and computer use"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT6Sol, "GPT-6 Sol", "Previous generation workhorse"),
-			openRouterNativeModel("openai/"+provider.DefaultOpenAIModel, "GPT-6 Luna", "Fast and affordable for easier tasks"),
 			openRouterNativeModel("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash", "Popular OpenRouter coding model"),
 			openRouterNativeModel("xiaomi/mimo-v2.5", "MiMo-V2.5", "Popular OpenRouter coding model"),
 			openRouterNativeModel("minimax/minimax-m3", "MiniMax M3", "Popular OpenRouter coding model"),

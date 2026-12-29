@@ -27,7 +27,7 @@ func TestAgentSettingsFastModeFollowsNativeModelCatalogAndAuthProfile(t *testing
 	first := t.TempDir()
 	second := t.TempDir()
 	for directory, models := range map[string]string{
-		first:  `{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list","context_window":272000,"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"persistent"}],"additional_speed_tiers":["fast"]},{"slug":"native-standard","visibility":"list","additional_speed_tiers":[]},{"slug":"hidden","visibility":"hide","additional_speed_tiers":["fast"]}]}`,
+		first:  `{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list","context_window":272000,"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"persistent"}],"additional_speed_tiers":["fast"]},{"slug":"gpt-6.1-sol","visibility":"list","additional_speed_tiers":["fast"]},{"slug":"gpt-6.1-terra","visibility":"list"},{"slug":"gpt-6-astra","visibility":"list"},{"slug":"gpt-6-sol","visibility":"list"},{"slug":"gpt-6-luna","visibility":"list"},{"slug":"gpt-5.4","visibility":"list"},{"slug":"native-standard","visibility":"list","additional_speed_tiers":[]},{"slug":"hidden","visibility":"hide","additional_speed_tiers":["fast"]}]}`,
 		second: `{"models":[{"slug":"other-account-model","visibility":"list","additional_speed_tiers":["fast"]}]}`,
 	} {
 		if err := os.WriteFile(filepath.Join(directory, "models_cache.json"), []byte(models), 0600); err != nil {

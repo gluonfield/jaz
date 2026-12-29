@@ -294,11 +294,11 @@ func TestSpawnConfigResolvesModelLabelsWithinConfiguredProvider(t *testing.T) {
 		},
 	}
 
-	_, cfg, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentOpenCode, Model: "GPT-6 Sol"})
+	_, cfg, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentOpenCode, Model: "GPT-6.2 Sol"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Model != modelprovider.OpenAIModelGPT6Sol {
+	if cfg.Model != modelprovider.OpenAIModelGPT62Sol {
 		t.Fatalf("model label resolved outside configured provider: %#v", cfg)
 	}
 }
@@ -306,7 +306,7 @@ func TestSpawnConfigResolvesModelLabelsWithinConfiguredProvider(t *testing.T) {
 func TestSpawnConfigRejectsModelSpecificUnsupportedReasoning(t *testing.T) {
 	for _, input := range []struct{ agent, model string }{
 		{AgentClaude, "sonnet"},
-		{AgentCodex, modelprovider.OpenAIModelGPT6Sol},
+		{AgentCodex, modelprovider.OpenAIModelGPT62Sol},
 	} {
 		manager := &Manager{
 			cfg: Config{ModelCatalog: warmOpenRouterCatalog(t)},

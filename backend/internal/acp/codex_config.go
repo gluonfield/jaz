@@ -13,7 +13,7 @@ import (
 
 const (
 	CodexProviderOpenAIAPIKey = "openai-api-key"
-	CodexOpenAIDefaultModel   = modelprovider.OpenAIModelGPT6Astra
+	CodexOpenAIDefaultModel   = modelprovider.DefaultOpenAIModel
 )
 
 func codexProvider(modelProvider string, providers map[string]modelprovider.ModelProviderConfig) (modelprovider.ModelProvider, bool) {

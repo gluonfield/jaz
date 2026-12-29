@@ -71,7 +71,7 @@ func TestConfigureCodexEnvKeepsOpenAIAccountAuthNative(t *testing.T) {
 	env := map[string]string{"CODEX_CONFIG": "null"}
 	cleanup, err := configureCodexEnv(env, AgentConfig{
 		ModelProvider: modelprovider.ProviderOpenAI,
-		Model:         modelprovider.OpenAIModelGPT6Sol,
+		Model:         modelprovider.OpenAIModelGPT62Sol,
 	}, nil, "instructions")
 	if err != nil {
 		t.Fatal(err)

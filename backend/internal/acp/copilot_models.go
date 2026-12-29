@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 func copilotModels(ctx context.Context, env map[string]string) (AgentModelCatalog, error) {
@@ -28,6 +29,9 @@ func copilotModels(ctx context.Context, env map[string]string) (AgentModelCatalo
 	}
 	catalog := AgentModelCatalog{Models: []AgentModel{}}
 	for _, model := range native.Models {
+		if provider.RetiredOpenAIModel(model.ID) {
+			continue
+		}
 		reasoning := ReasoningCapabilities{Status: modelcatalog.ReasoningPending, Scope: ReasoningScopeAgent}
 		if supported := model.Capabilities.Supports.ReasoningEffort; supported != nil && !*supported {
 			reasoning.Status = modelcatalog.ReasoningUnavailable

@@ -1,3 +1,4 @@
+import { retiredOpenAIModel } from '@/lib/modelPicker'
 import { agentDefault } from './jazDefaults'
 import { agentInstallation } from '@/lib/agentInstallation'
 import type { ACPAgentAuthStatus, AgentSettings, ModelProviderOption } from './api/types'
@@ -188,9 +189,10 @@ export function runtimeModelState(
   // wins. Model applies only on the agent's own provider; another provider keeps
   // its own default model.
   const deploy = agentDefault(runtime)
-  const defaultModel = onDefaultProvider
-    ? deploy.model?.trim() || settings?.acp[runtime]?.model || ''
-    : (selectedProvider?.default_model ?? '')
+  const defaults = onDefaultProvider
+    ? [deploy.model?.trim(), settings?.acp[runtime]?.model]
+    : [selectedProvider?.default_model]
+  const defaultModel = defaults.find((model) => model && !retiredOpenAIModel(model)) ?? ''
   const defaultEffort = deploy.reasoningEffort?.trim() || settings?.acp[runtime]?.reasoning_effort || ''
   return {
     usesModelProvider,

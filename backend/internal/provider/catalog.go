@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -17,20 +18,23 @@ const (
 	ProviderMock       = "mock"
 
 	DefaultOpenRouterModel = "z-ai/glm-5.2"
-	DefaultOpenAIModel     = "gpt-6-luna"
+	DefaultOpenAIModel     = schema.DefaultOpenAIModel
 
-	OpenAIModelGPT6Astra  = "gpt-6-astra"
 	OpenAIModelGPT63Astra = schema.OpenAIAstra63Model
 	OpenAIModelGPT62Sol   = "gpt-6.2-sol"
 	OpenAIModelGPT62Astra = "gpt-6.2-astra"
-	OpenAIModelGPT61Sol   = "gpt-6.1-sol"
-	OpenAIModelGPT61Terra = "gpt-6.1-terra"
-	OpenAIModelGPT6Sol    = "gpt-6-sol"
 
 	CapabilityJaz             = "jaz"
 	CapabilityChatCompletions = "chat_completions"
 	CapabilityResponses       = "responses"
 )
+
+// Some native and gateway catalogs still advertise retired generations.
+var retiredOpenAI = regexp.MustCompile(`(?i)^(?:openrouter/)?(?:openai/)?gpt-(?:6(?:\.[01])?|5\.4)(?:$|[-:/\[])`)
+
+func RetiredOpenAIModel(id string) bool {
+	return retiredOpenAI.MatchString(strings.TrimSpace(id))
+}
 
 type ModelProvider struct {
 	ID                     string   `json:"id"`

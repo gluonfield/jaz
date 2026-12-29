@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 const codexModelMetadataEnv = "JAZ_CODEX_MODEL_METADATA"
@@ -40,7 +41,7 @@ func codexCachedModels(cfg AgentConfig, root string) ([]AgentModel, []string) {
 	var models []AgentModel
 	var fast []string
 	for _, model := range cache.Models {
-		if model.Slug == "" || model.Visibility != "list" {
+		if model.Slug == "" || model.Visibility != "list" || provider.RetiredOpenAIModel(model.Slug) {
 			continue
 		}
 		var efforts []string

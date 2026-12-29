@@ -301,6 +301,14 @@ func mergeACPAgentDefaults(name string, stored, seed ACPAgentDefaults) ACPAgentD
 		}.NormalizeProviderModel(seed.ModelProvider)
 		stored.ModelProvider = cfg.ModelProvider
 		stored.Model = cfg.Model
+		if provider.RetiredOpenAIModel(stored.Model) {
+			switch stored.ModelProvider {
+			case provider.ProviderOpenAI, acp.CodexProviderOpenAIAPIKey, acp.AgentCodex:
+				stored.Model = provider.DefaultOpenAIModel
+			case provider.ProviderOpenRouter:
+				stored.Model = "openai/" + provider.DefaultOpenAIModel
+			}
+		}
 		if strings.TrimSpace(stored.Model) == "" {
 			stored.Model = seed.Model
 		}

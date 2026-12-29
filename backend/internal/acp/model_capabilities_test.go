@@ -11,8 +11,8 @@ import (
 
 func TestModelCapabilitiesAddsCodexUltraWithoutInventingMinimal(t *testing.T) {
 	model := modelcatalog.Model{
-		Value:        provider.OpenAIModelGPT6Sol,
-		OpenRouterID: "openai/gpt-6-sol",
+		Value:        provider.OpenAIModelGPT62Sol,
+		OpenRouterID: "openai/gpt-6.2-sol",
 		Reasoning: modelcatalog.Reasoning{
 			Status:  modelcatalog.ReasoningReady,
 			Efforts: []string{"low", "medium", "high", "xhigh", "max"},
@@ -30,10 +30,10 @@ func TestModelCapabilitiesAddsCodexUltraWithoutInventingMinimal(t *testing.T) {
 	if models[0].Reasoning.Scope != ReasoningScopeProvider {
 		t.Fatalf("reasoning scope = %q", models[0].Reasoning.Scope)
 	}
-	if err := capabilities.ValidateReasoningEffort(AgentCodex, provider.ProviderOpenAI, provider.OpenAIModelGPT6Sol, "minimal"); err == nil {
+	if err := capabilities.ValidateReasoningEffort(AgentCodex, provider.ProviderOpenAI, provider.OpenAIModelGPT62Sol, "minimal"); err == nil {
 		t.Fatal("expected minimal to be rejected")
 	}
-	if err := capabilities.ValidateReasoningEffort(AgentCodex, provider.ProviderOpenAI, provider.OpenAIModelGPT6Sol, "ultra"); err != nil {
+	if err := capabilities.ValidateReasoningEffort(AgentCodex, provider.ProviderOpenAI, provider.OpenAIModelGPT62Sol, "ultra"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -43,21 +43,19 @@ func TestCodexUltraModelsUseExplicitAllowlist(t *testing.T) {
 		model string
 		want  bool
 	}{
-		{provider.OpenAIModelGPT6Astra, true},
-		{provider.ProviderOpenAI + "/" + provider.OpenAIModelGPT6Astra, true},
-		{provider.OpenAIModelGPT61Sol, true},
-		{provider.ProviderOpenAI + "/" + provider.OpenAIModelGPT61Sol, true},
-		{provider.OpenAIModelGPT6Sol, true},
-		{provider.ProviderOpenAI + "/" + provider.OpenAIModelGPT6Sol, true},
-		{"gpt-6-luna", false},
-		{provider.ProviderOpenAI + "/gpt-6-luna", false},
+		{provider.OpenAIModelGPT62Astra, true},
+		{provider.ProviderOpenAI + "/" + provider.OpenAIModelGPT62Astra, true},
+		{provider.OpenAIModelGPT62Sol, true},
+		{provider.ProviderOpenAI + "/" + provider.OpenAIModelGPT62Sol, true},
+		{"gpt-5.6-luna", false},
+		{provider.ProviderOpenAI + "/gpt-5.6-luna", false},
 	} {
 		if got := isCodexUltraModel(modelcatalog.Model{Value: test.model}); got != test.want {
 			t.Fatalf("isCodexUltraModel(%q) = %v, want %v", test.model, got, test.want)
 		}
 	}
 	luna := modelcatalog.Model{
-		Value: "gpt-6-luna",
+		Value: "gpt-5.6-luna",
 		Reasoning: modelcatalog.Reasoning{
 			Status:  modelcatalog.ReasoningReady,
 			Efforts: []string{"max", "ultra"},
@@ -114,7 +112,7 @@ func TestModelCapabilitiesUsesCodexHarnessForOpenAIModelsWithoutProviderMetadata
 func TestModelCapabilitiesPopulatesNativeAgentReasoningCapabilities(t *testing.T) {
 	capabilities := ModelCapabilities{Catalog: modelcatalog.NewService(nil)}
 	models := capabilities.AgentModels(AgentCodex)
-	astra, ok := findCapabilityModel(models, provider.OpenAIModelGPT6Astra)
+	astra, ok := findCapabilityModel(models, provider.OpenAIModelGPT62Astra)
 	if !ok || astra.Reasoning.Status != modelcatalog.ReasoningReady {
 		t.Fatalf("models = %#v", models)
 	}
@@ -126,7 +124,7 @@ func TestModelCapabilitiesPopulatesNativeAgentReasoningCapabilities(t *testing.T
 		t.Fatalf("GPT-6.3 Astra without native metadata = %#v", newAstra)
 	}
 
-	if err := capabilities.ValidateReasoningEffort(AgentCodex, "", provider.OpenAIModelGPT6Sol, "ultra"); err != nil {
+	if err := capabilities.ValidateReasoningEffort(AgentCodex, "", provider.OpenAIModelGPT62Sol, "ultra"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -169,12 +167,12 @@ func TestModelCapabilitiesPreservesAutomaticProviderReasoning(t *testing.T) {
 func TestModelCapabilitiesAddsCuratedAliasesToProviderModels(t *testing.T) {
 	catalog := capabilityCatalog{
 		agents: map[string][]modelcatalog.Model{AgentCodex: {{
-			Value:        provider.OpenAIModelGPT6Sol,
-			Label:        "GPT-6 Sol",
-			OpenRouterID: "openai/gpt-6-sol",
+			Value:        provider.OpenAIModelGPT62Sol,
+			Label:        "GPT-6.2 Sol",
+			OpenRouterID: "openai/gpt-6.2-sol",
 		}}},
 		providers: map[string][]modelcatalog.Model{provider.ProviderOpenRouter: {{
-			Value: "openai/gpt-6-sol",
+			Value: "openai/gpt-6.2-sol",
 			Reasoning: modelcatalog.Reasoning{
 				Status:  modelcatalog.ReasoningReady,
 				Efforts: []string{"high"},
@@ -185,10 +183,10 @@ func TestModelCapabilitiesAddsCuratedAliasesToProviderModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 1 || strings.Join(models[0].Aliases, ",") != "gpt-6-sol,GPT-6 Sol" {
+	if len(models) != 1 || strings.Join(models[0].Aliases, ",") != "gpt-6.2-sol,GPT-6.2 Sol" {
 		t.Fatalf("models = %#v", models)
 	}
-	if err := (ModelCapabilities{Catalog: catalog}).ValidateReasoningEffort(AgentCodex, provider.ProviderOpenRouter, provider.OpenAIModelGPT6Sol, "high"); err != nil {
+	if err := (ModelCapabilities{Catalog: catalog}).ValidateReasoningEffort(AgentCodex, provider.ProviderOpenRouter, provider.OpenAIModelGPT62Sol, "high"); err != nil {
 		t.Fatal(err)
 	}
 }

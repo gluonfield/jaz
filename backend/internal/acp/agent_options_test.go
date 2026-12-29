@@ -130,6 +130,19 @@ func TestAgentOptionsSearchesOpenRouterWithNameFilter(t *testing.T) {
 		t.Fatalf("unfiltered OpenRouter provider catalog leaked into list_agent_options: %#v", unfiltered.Agents[0].Models)
 	}
 
+	prices, err := (ModelCapabilities{Catalog: catalog}).ProviderModels("", provider.ProviderOpenRouter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old, ok := findCapabilityModel(prices, "openai/gpt-6.1-sol"); !ok || old.Pricing == nil || old.Pricing.Input != 0.000002 {
+		t.Fatalf("historical pricing missing: %#v", old)
+	}
+	for _, agent := range []string{AgentOpenCode, AgentCodex} {
+		retired, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: agent, Name: "gpt-6.1"})
+		if err != nil || len(retired.Agents) != 1 || len(retired.Agents[0].Models) != 0 {
+			t.Fatalf("retired model search for %s = %#v, %v", agent, retired, err)
+		}
+	}
 	filtered, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentOpenCode, Name: "glm"})
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +194,8 @@ func warmOpenRouterCatalog(t *testing.T) *modelcatalog.Service {
 	t.Helper()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[
-			{"id":"openai/gpt-6-sol","name":"OpenAI: GPT-6 Sol","reasoning":{"supported_efforts":["max","xhigh","high","medium","low"]}},
+			{"id":"openai/gpt-6.1-sol","name":"OpenAI: GPT-6.1 Sol","pricing":{"prompt":"0.000002"}},
+			{"id":"openai/gpt-6.2-sol","name":"OpenAI: GPT-6.2 Sol","reasoning":{"supported_efforts":["max","xhigh","high","medium","low"]}},
 			{"id":"z-ai/glm-5.2","name":"Z.AI: GLM 5.2"},
 			{"id":"qwen/qwen3-coder","name":"Qwen: Qwen3 Coder"},
 			{"id":"anthropic/claude-sonnet-5.5","name":"Anthropic: Claude Sonnet 5.5","reasoning":{"supported_efforts":["max","high","medium","low"]}}

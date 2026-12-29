@@ -175,6 +175,10 @@ func resolveModelCapabilities(agent string, models []modelcatalog.Model, allowAg
 	supported := reasoningEffortValues(effortOptions)
 	out := make([]AgentModel, 0, len(models))
 	for _, model := range models {
+		// The unscoped OpenRouter catalog supplies prices for historical usage.
+		if agent != "" && provider.RetiredOpenAIModel(model.Value) {
+			continue
+		}
 		if agent == AgentCodex && allowAgentCapabilities && model.Value == provider.OpenAIModelGPT63Astra {
 			out = append(out, AgentModel{
 				Value: model.Value, Label: model.Label, Description: model.Description,
@@ -243,12 +247,7 @@ func isCodexUltraModel(model modelcatalog.Model) bool {
 		id = model.Value
 	}
 	switch strings.TrimPrefix(id, provider.ProviderOpenAI+"/") {
-	case provider.OpenAIModelGPT6Astra,
-		provider.OpenAIModelGPT62Sol,
-		provider.OpenAIModelGPT62Astra,
-		provider.OpenAIModelGPT61Sol,
-		provider.OpenAIModelGPT61Terra,
-		provider.OpenAIModelGPT6Sol:
+	case provider.OpenAIModelGPT62Sol, provider.OpenAIModelGPT62Astra:
 		return true
 	}
 	return false

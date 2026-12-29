@@ -31,6 +31,16 @@ func TestParseEffortOptions(t *testing.T) {
 	}
 }
 
+func TestSessionModelPickerPreservesCurrentValueWithoutOfferingRetiredModels(t *testing.T) {
+	options := translateConfigOptions(json.RawMessage(`[{
+  "id":"model","category":"model","type":"select","currentValue":"gpt-6.1-sol",
+  "options":[{"name":"OpenAI","options":[{"value":"gpt-6.1-sol"},{"value":"gpt-6.3-astra"}]},{"value":"gpt-5.4"}]
+ }]`))
+	if len(options) != 1 || options[0].CurrentValue != "gpt-6.1-sol" || len(options[0].Options) != 1 || options[0].Options[0].Value != "gpt-6.3-astra" {
+		t.Fatalf("session model controls = %#v", options)
+	}
+}
+
 func TestParseSessionConfigOptions(t *testing.T) {
 	state := parseSessionConfigOptions(json.RawMessage(sonnetConfigResponse))
 	if !state.configOptionsPresent {
@@ -158,7 +168,7 @@ func TestDefaultAgentReasoningEffort(t *testing.T) {
 // effort while accepting the bare id.
 func TestModelStateIgnoresEchoedCurrentModel(t *testing.T) {
 	state := parseSessionModelState(json.RawMessage(`{
-		"models":{"availableModels":[{"modelId":"gpt-5.6-terra[low]"},{"modelId":"gpt-5.6-terra[high]"},{"modelId":"gpt-5.5[high]"}]},
+		"models":{"availableModels":[{"modelId":"gpt-6.1-sol[high]"},{"modelId":"gpt-5.6-terra[low]"},{"modelId":"gpt-5.6-terra[high]"},{"modelId":"gpt-5.5[high]"}]},
 		"configOptions":[{"id":"model","category":"model","currentValue":"gpt-5.6-sol","options":[{"value":"gpt-5.6-sol"},{"value":"gpt-5.6-terra"},{"value":"gpt-5.5"}]}]
 	}`))
 	if _, ok := state.matchAdvertised("gpt-5.6-sol"); ok {

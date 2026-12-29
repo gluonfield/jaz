@@ -191,14 +191,14 @@ func TestMemoryAgentSetting(t *testing.T) {
 	}
 
 	res = httptest.NewRecorder()
-	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPut, "/v1/memory", strings.NewReader(`{"model":"gpt-6-astra","reasoning_effort":"high"}`)))
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodPut, "/v1/memory", strings.NewReader(`{"model":"gpt-6.2-astra","reasoning_effort":"high"}`)))
 	if res.Code != http.StatusOK {
 		t.Fatalf("set memory model = %d, body = %s", res.Code, res.Body.String())
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &status); err != nil {
 		t.Fatal(err)
 	}
-	if status.Model != "gpt-6-astra" || status.ReasoningEffort != "high" {
+	if status.Model != "gpt-6.2-astra" || status.ReasoningEffort != "high" {
 		t.Fatalf("unexpected memory model status %#v", status)
 	}
 

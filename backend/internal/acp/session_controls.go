@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
@@ -130,6 +131,14 @@ func translateConfigOptions(raw json.RawMessage) []sessionevents.AgentConfigOpti
 				item.Options = append(item.Options, sessionevents.AgentConfigValue{
 					Value: value.Value, Name: value.Name, Description: value.Description,
 				})
+			}
+		}
+		if item.Category == "model" {
+			item.Options = slices.DeleteFunc(item.Options, func(value sessionevents.AgentConfigValue) bool {
+				return provider.RetiredOpenAIModel(value.Value)
+			})
+			if provider.RetiredOpenAIModel(item.RecommendedValue) {
+				item.RecommendedValue = ""
 			}
 		}
 		result = append(result, item)
@@ -276,7 +285,7 @@ func rememberConfiguredChoices(job *jobState, cfg AgentConfig) {
 
 // unlisted reports whether pick is a model id the agent's model option does not
 // list, because the plan stopped offering the model for now or because the id
-// carries its effort, as "gpt-6-luna/high"; it stays the user's pick.
+// carries its effort, as "model-id/high"; it stays the user's pick.
 func unlisted(policy agentPolicy, option sessionevents.AgentConfigOption, pick string) bool {
 	return policy.unadvertisedModel == unadvertisedModelSkipped && option.Category == "model" && !offers(option, pick)
 }

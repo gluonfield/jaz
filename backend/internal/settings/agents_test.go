@@ -126,7 +126,7 @@ func TestNormalizeAgentDefaultsAllowsCodexUltra(t *testing.T) {
 	codex.ReasoningEffort = "ultra"
 	input.ACP[acp.AgentCodex] = codex
 
-	service := warmSettingsModelCatalog(t, `{"data":[{"id":"openai/gpt-6-astra","reasoning":{"supported_efforts":["xhigh","high","medium","low"]}}]}`)
+	service := warmSettingsModelCatalog(t, `{"data":[{"id":"openai/gpt-6.2-sol","reasoning":{"supported_efforts":["xhigh","high","medium","low"]}}]}`)
 	normalized, err := NormalizeAgentDefaults(input, catalog, acp.ModelCapabilities{Catalog: service})
 	if err != nil {
 		t.Fatal(err)
@@ -238,13 +238,31 @@ func TestMergeAgentDefaultsPreservesSelectedCodexModel(t *testing.T) {
 	seed := testAgentDefaultsSeed()
 	stored := testAgentDefaultsSeed()
 	codex := stored.ACP[acp.AgentCodex]
-	codex.Model = provider.OpenAIModelGPT6Sol
+	codex.Model = provider.OpenAIModelGPT62Astra
 	stored.ACP[acp.AgentCodex] = codex
 
 	merged := MergeAgentDefaults(stored, seed, agentNames(seed))
 
-	if merged.ACP[acp.AgentCodex].Model != provider.OpenAIModelGPT6Sol {
+	if merged.ACP[acp.AgentCodex].Model != provider.OpenAIModelGPT62Astra {
 		t.Fatalf("codex model = %q, want selected model preserved", merged.ACP[acp.AgentCodex].Model)
+	}
+}
+
+func TestMergeAgentDefaultsReplacesRetiredOpenAIPicksOnTheirOriginalProvider(t *testing.T) {
+	seed := testAgentDefaultsSeed()
+	for _, tc := range []struct{ source, old, want string }{
+		{"openai", "gpt-6.1-terra", provider.DefaultOpenAIModel},
+		{"openai-api-key", "gpt-6-astra", provider.DefaultOpenAIModel},
+		{"openrouter", "openai/gpt-5.4", "openai/" + provider.DefaultOpenAIModel},
+		{"openrouter", "other/gpt-6-astra", "other/gpt-6-astra"},
+		{"openai", "gpt-6.10-preview", "gpt-6.10-preview"},
+	} {
+		stored := testAgentDefaultsSeed()
+		stored.ACP[acp.AgentCodex] = ACPAgentDefaults{ModelProvider: tc.source, Model: tc.old, ReasoningEffort: "high"}
+		got := MergeAgentDefaults(stored, seed, agentNames(seed)).ACP[acp.AgentCodex]
+		if got.ModelProvider != tc.source || got.Model != tc.want || got.ReasoningEffort != "high" {
+			t.Errorf("merging %s/%s = %+v", tc.source, tc.old, got)
+		}
 	}
 }
 

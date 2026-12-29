@@ -14,6 +14,7 @@ import { composerConfig } from '@/lib/jazDefaults'
 import { useModelReasoningState } from '@/lib/modelReasoning'
 import {
   parseModelSelections,
+  retiredOpenAIModel,
   pickerEffortOptions,
   unavailableModelMessage,
   type ModelSelection,
@@ -120,7 +121,7 @@ export function useNewThreadControls(
     selectRuntime(next)
     const modelAllowed = !targetCloud?.models?.length
       || targetCloud.models.some((option) => option.value === presetModel)
-    if (presetModel && modelAllowed) {
+    if (presetModel && modelAllowed && !retiredOpenAIModel(presetModel)) {
       storeSelections({ ...selections, [key]: { ...selections[key], effort: selections[key]?.effort ?? '', model: presetModel } })
     }
   })

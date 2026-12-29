@@ -152,7 +152,7 @@ func runFakeCopilotCLI(root string) int {
 			_, err := os.Stat(filepath.Join(root, "signed-in"))
 			result = map[string]bool{"isAuthenticated": err == nil}
 		case "models.list":
-			result = json.RawMessage(`{"models":[{"id":"native-model","name":"Native model","capabilities":{"limits":{"max_context_window_tokens":240000}},"supportedReasoningEfforts":["low","high"],"defaultReasoningEffort":"high"},{"id":"unknown-metadata","name":"Unknown metadata"}]}`)
+			result = json.RawMessage(`{"models":[{"id":"native-model","name":"Native model","capabilities":{"limits":{"max_context_window_tokens":240000}},"supportedReasoningEfforts":["low","high"],"defaultReasoningEffort":"high"},{"id":"gpt-6.1-sol","name":"Retired"},{"id":"unknown-metadata","name":"Unknown metadata"}]}`)
 		default:
 			return 8
 		}

@@ -25,10 +25,11 @@ func TestCodexMemoryUsesSelectedModelOrFails(t *testing.T) {
 	for _, tc := range []struct {
 		name, model, effort, available, wantModel, wantEffort string
 	}{
-		{name: "default", wantModel: "gpt-6-luna", wantEffort: "low"},
-		{name: "explicit-luna", model: "gpt-6-luna", effort: "medium", wantModel: "gpt-6-luna", wantEffort: "medium"},
-		{name: "explicit-other", model: "gpt-6.1-sol", effort: "high", wantModel: "gpt-6.1-sol", wantEffort: "high"},
-		{name: "unavailable", available: "gpt-6-astra"},
+		{name: "default", wantModel: "gpt-6.2-sol", wantEffort: "low"},
+		{name: "retired", model: "gpt-6-luna", wantModel: "gpt-6.2-sol", wantEffort: "low"},
+		{name: "explicit-default", model: "gpt-6.2-sol", effort: "medium", wantModel: "gpt-6.2-sol", wantEffort: "medium"},
+		{name: "explicit-other", model: "gpt-6.2-astra", effort: "high", wantModel: "gpt-6.2-astra", wantEffort: "high"},
+		{name: "unavailable", available: "gpt-6.3-astra"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store, root := newTestStore(t)
@@ -36,27 +37,27 @@ func TestCodexMemoryUsesSelectedModelOrFails(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := settings.SaveAgentDefaults(store, settings.AgentDefaults{ACP: map[string]settings.ACPAgentDefaults{
-				acp.AgentCodex: {Enabled: true, ModelProvider: provider.ProviderOpenAI, Model: "gpt-6-astra", ReasoningEffort: "xhigh"},
+				acp.AgentCodex: {Enabled: true, ModelProvider: provider.ProviderOpenAI, Model: "gpt-6.3-astra", ReasoningEffort: "xhigh"},
 			}}); err != nil {
 				t.Fatal(err)
 			}
 			available := tc.available
 			if available == "" {
-				available = "gpt-6-astra,gpt-6-luna,gpt-6.1-sol"
+				available = "gpt-6.3-astra,gpt-6.2-sol,gpt-6.2-astra"
 			}
 			turnLog := filepath.Join(root, "turns.log")
 			manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex, map[string]string{
 				"JAZ_FAKE_ACP_MODELS": available, "JAZ_FAKE_ACP_SET_CONFIG": "1", "JAZ_FAKE_ACP_TURN_LOG": turnLog,
-			}, "gpt-6-astra", "xhigh")
+			}, "gpt-6.3-astra", "xhigh")
 			t.Cleanup(manager.Close)
 			_, err := memorysearch.New(store, manager).SearchMemory(testContext(t), memoryservice.SearchRequest{Query: "Jaz"})
 			turns := readFakeTurns(t, turnLog)
 			if tc.available != "" {
-				if err == nil || !strings.Contains(err.Error(), "gpt-6-luna") || len(turns) != 0 {
+				if err == nil || !strings.Contains(err.Error(), "gpt-6.2-sol") || len(turns) != 0 {
 					t.Fatalf("unavailable memory model: error=%v turns=%v", err, turns)
 				}
 				_, err = memorydream.New(store, manager, sourcequeue.New(root)).RunDream(testContext(t), jazmem.DreamRequest{Root: root})
-				if err == nil || !strings.Contains(err.Error(), "gpt-6-luna") || len(readFakeTurns(t, turnLog)) != 0 {
+				if err == nil || !strings.Contains(err.Error(), "gpt-6.2-sol") || len(readFakeTurns(t, turnLog)) != 0 {
 					t.Fatalf("unavailable dream model: %v", err)
 				}
 				return
@@ -96,7 +97,7 @@ func TestMemoryWorkerPreservesProviderSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentCodex, map[string]string{
-				"JAZ_FAKE_ACP_MODELS":     "internal-model,gpt-6-luna",
+				"JAZ_FAKE_ACP_MODELS":     "internal-model,gpt-6.2-sol",
 				"JAZ_FAKE_ACP_SET_CONFIG": "1",
 			}, "internal-model", "high", func(cfg *acp.Config) {
 				agent := cfg.Agents[acp.AgentCodex]

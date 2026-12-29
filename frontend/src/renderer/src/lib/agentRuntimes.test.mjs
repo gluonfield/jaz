@@ -8,6 +8,7 @@ import {
   enabledACPAgentsChecking,
   normalizeACPAgentsEnabled,
   selectableACPModelProviders,
+  runtimeModelState,
 } from './agentRuntimes'
 
 describe('selectableACPModelProviders', () => {
@@ -143,4 +144,16 @@ test('a slow checking agent does not block fast ready agents from appearing', ()
   expect(enabledACPAgents(settings)).toEqual(['codex', 'claude', 'antigravity'])
   expect(enabledACPAgentsChecking(settings)).toBe(false)
   expect(acpStatusPending(settings.acp_auth.antigravity)).toBe(false)
+})
+
+test('retired deploy overrides fall through to the configured default for new threads', () => {
+  const previous = globalThis.window
+  globalThis.window = { __JAZ_DEFAULTS__: { agents: { codex: { model: 'gpt-6-astra' } } } }
+  try {
+    const settings = { acp: { codex: { model: 'gpt-6.2-sol', reasoning_effort: 'high' } } }
+    expect(runtimeModelState(settings, 'codex').defaultModel).toBe('gpt-6.2-sol')
+  } finally {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  }
 })

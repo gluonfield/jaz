@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 )
 
@@ -58,6 +59,9 @@ func LoadMemorySettings(store storage.SettingsStorage) (MemorySettings, error) {
 	var stored memorySettingsStorage
 	if err := json.Unmarshal(setting.Value, &stored); err != nil {
 		return MemorySettings{}, err
+	}
+	if provider.RetiredOpenAIModel(stored.Model) {
+		stored.Model = ""
 	}
 	return MemorySettings{
 		Enabled:         stored.Enabled,

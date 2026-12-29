@@ -249,17 +249,12 @@ func TestAgentSettingsAPIControlsEnabledACPAgents(t *testing.T) {
 		}
 	}
 	if got.ACP["codex"].Enabled ||
-		got.ACP["codex"].Model != provider.OpenAIModelGPT6Astra {
+		got.ACP["codex"].Model != provider.DefaultOpenAIModel {
 		t.Fatalf("unexpected codex defaults %#v", got.ACP["codex"])
 	}
-	if !hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT6Astra, "none,low,medium,high,xhigh,max,ultra") ||
-		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT62Sol, "low,medium,high,xhigh,max,ultra") ||
+	if !hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT62Sol, "low,medium,high,xhigh,max,ultra") ||
 		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT62Astra, "low,medium,high,xhigh,max,ultra") ||
-		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT61Sol, "low,medium,high,xhigh,max,ultra") ||
-		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT61Terra, "none,low,medium,high,xhigh,max,ultra") ||
-		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, provider.OpenAIModelGPT6Sol, "none,low,medium,high,xhigh,max,ultra") ||
-		!hasModelReasoningEfforts(got.ACPOptions["codex"].Models, "gpt-6-luna", "none,low,medium,high,xhigh,max") ||
-		len(got.ACPOptions["codex"].Models) != 8 {
+		len(got.ACPOptions["codex"].Models) != 3 {
 		t.Fatalf("codex model options missing current OpenAI models %#v", got.ACPOptions["codex"].Models)
 	}
 	if got.ACPOptions["codex"].AuthProviderID != provider.ProviderOpenAI ||

@@ -11,6 +11,7 @@ import (
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
+	"github.com/gluonfield/jaz/backend/internal/provider"
 )
 
 const agentMethodSessionSetModel = "session/set_model"
@@ -68,7 +69,7 @@ type agentPolicy struct {
 	modelConfigID           string
 	modelMetaKey            string
 	effortConfigID          string
-	effortInModelSuffix     bool // ids such as "gpt-6-luna/high", whose effort Jaz reads
+	effortInModelSuffix     bool // ids such as "model-id/high", whose effort Jaz reads
 	modelIDCarriesEffort    bool // ids such as "gemini-4-neon-xhigh", which the agent lists as a model and its effort
 	providerInLaunch        bool
 	modelConfiguredAtLaunch bool
@@ -748,7 +749,9 @@ func (s sessionModelState) advertisedModels() []string {
 	}
 	models := make(map[string]struct{}, len(advertised))
 	for model := range advertised {
-		models[contextTagBase(model)] = struct{}{}
+		if !provider.RetiredOpenAIModel(model) {
+			models[contextTagBase(model)] = struct{}{}
+		}
 	}
 	return sortedKeys(models)
 }
@@ -832,7 +835,7 @@ func contextTagBase(model string) string {
 }
 
 // cutReasoningEffort splits the reasoning effort off a model id that carries
-// one, such as gpt-6-luna/high.
+// one, such as model-id/high.
 func cutReasoningEffort(model string) (base, effort string, ok bool) {
 	i := strings.LastIndex(model, "/")
 	if i < 0 {

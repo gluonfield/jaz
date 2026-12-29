@@ -26,11 +26,16 @@ test('picker only offers efforts the selected model supports', () => {
 
 test('saved picker choices keep agents and providers separate and discard obsolete modes', () => {
   const selections = {
-    'codex/openai': { model: 'gpt-6-astra', effort: 'medium', fastMode: true },
+    'codex/openai': { model: 'gpt-6.3-astra', effort: 'medium', fastMode: true },
     'codex/openrouter': { model: 'qwen/qwen3', effort: '', fastMode: false },
     'claude/': { model: 'opus[1m]', effort: 'ultracode' },
   }
-  expect(parseModelSelections(JSON.stringify(selections))).toEqual(selections)
+  expect(parseModelSelections(JSON.stringify({
+    ...selections,
+    'codex/openai-api-key': { model: 'gpt-6.1-sol', effort: 'high' },
+    'cloud:account:profile': { model: 'openai/gpt-5.4', effort: 'low' },
+    'opencode/openrouter': { model: 'openai/gpt-6-luna', effort: 'high' },
+  }))).toEqual(selections)
   expect(parseModelSelections(JSON.stringify({ 'claude/': { ...selections['claude/'], mode: 'recommended' } }))).toEqual({ 'claude/': selections['claude/'] })
   for (const raw of [null, 'null', '{bad json', '{"claude/":null}', '{"codex/openai":{"model":2}}']) {
     expect(parseModelSelections(raw)).toEqual({})

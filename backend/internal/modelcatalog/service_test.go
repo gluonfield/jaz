@@ -279,21 +279,13 @@ func TestServiceReturnsOpenAIBackendCatalog(t *testing.T) {
 	if len(models) == 0 || models[0].Value != provider.OpenAIModelGPT63Astra || models[0].Label != "GPT-6.3 Astra" {
 		t.Fatalf("unexpected models %#v", models)
 	}
-	values := map[string]Model{}
-	for _, model := range models {
-		values[model.Value] = model
+	want := []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"}
+	if len(models) != len(want) {
+		t.Fatalf("OpenAI catalog = %#v", models)
 	}
-	for _, value := range []string{provider.OpenAIModelGPT63Astra, provider.OpenAIModelGPT6Astra, provider.OpenAIModelGPT62Sol, provider.OpenAIModelGPT62Astra, provider.OpenAIModelGPT61Sol, provider.OpenAIModelGPT61Terra, provider.OpenAIModelGPT6Sol, provider.DefaultOpenAIModel} {
-		if _, ok := values[value]; !ok {
-			t.Fatalf("OpenAI catalog missing %s: %#v", value, models)
-		}
-	}
-	if values[provider.OpenAIModelGPT6Sol].OpenRouterID != "openai/gpt-6-sol" || values[provider.OpenAIModelGPT61Sol].OpenRouterID != "openai/gpt-6.1-sol" {
-		t.Fatalf("unexpected GPT-6 metadata %#v", values)
-	}
-	for value, model := range values {
-		if model.ContextLength != 0 {
-			t.Fatalf("static OpenAI model %q context length = %d", value, model.ContextLength)
+	for i, model := range models {
+		if model.Value != want[i] || model.OpenRouterID != "openai/"+want[i] || model.ContextLength != 0 {
+			t.Fatalf("static OpenAI model %d = %#v", i, model)
 		}
 	}
 	if models[0].Reasoning.Status != ReasoningPending {

@@ -29,7 +29,7 @@ type advertisingAgent struct {
 // they do not advertise.
 var advertisingAgents = []advertisingAgent{
 	{name: AgentGrok, advertised: []string{"grok-4.5", "grok-4.6"}, missing: "grok-4.7"},
-	{name: AgentCodex, advertised: []string{"gpt-6-sol", "gpt-6-luna"}, missing: "gpt-6-astra"},
+	{name: AgentCodex, advertised: []string{"gpt-6.2-sol", "gpt-6.2-astra"}, missing: "gpt-6.3-astra"},
 }
 
 func threadToolsFor(t *testing.T, agent advertisingAgent) (*mcp.ClientSession, *sqlitestore.Store, string) {

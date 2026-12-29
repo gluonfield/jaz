@@ -90,7 +90,7 @@ func TestSavedCodexModelsStartOnCodexDefaultAfterAPlanWithdrawsThem(t *testing.T
 
 func TestRoutineToolsRefuseAModelCodexDoesNotOffer(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, codexPlan("gpt-6-sol,gpt-6-luna"))
+	jaz := startJaz(t, testContext(t), store, root, codexPlan("gpt-6.2-sol,gpt-6.2-astra"))
 	bot := jaz.bot("Gimli")
 	sendAndWait(t, jaz.ctx, jaz.manager, bot.ID, "hello")
 	tools := loops.NewMCPTools(jaz.loops)
@@ -98,25 +98,25 @@ func TestRoutineToolsRefuseAModelCodexDoesNotOffer(t *testing.T) {
 		Prompt:   "check the inbox",
 		Schedule: loops.Schedule{Kind: loops.ScheduleCron, Expr: "0 9 * * *", Timezone: "UTC"},
 		ACPAgent: acp.AgentCodex,
-		Model:    "gpt-6-astra",
+		Model:    "gpt-6.3-astra",
 		Bot:      bot.ID,
 	}
 
-	if _, _, err := tools.Create(jaz.ctx, toolCallFrom(bot.ID), create); err == nil || !strings.Contains(err.Error(), "available model ids: gpt-6-luna, gpt-6-sol") {
+	if _, _, err := tools.Create(jaz.ctx, toolCallFrom(bot.ID), create); err == nil || !strings.Contains(err.Error(), "available model ids: gpt-6.2-astra, gpt-6.2-sol") {
 		t.Fatalf("loop_create with a model Codex does not offer: %v", err)
 	}
 	if saved, err := jaz.loops.List(); err != nil || len(saved) != 0 {
 		t.Fatalf("refused loop_create saved %#v, %v", saved, err)
 	}
-	create.Model = "gpt-6-sol"
+	create.Model = "gpt-6.2-sol"
 	_, routine, err := tools.Create(jaz.ctx, toolCallFrom(bot.ID), create)
-	if err != nil || routine.Model != "gpt-6-sol" {
+	if err != nil || routine.Model != "gpt-6.2-sol" {
 		t.Fatalf("loop_create with a model Codex offers = %#v, %v", routine, err)
 	}
-	if _, _, err := tools.Update(jaz.ctx, toolCallFrom(bot.ID), loops.MCPUpdateInput{ID: routine.ID, Model: new("gpt-6-astra")}); err == nil || !strings.Contains(err.Error(), "available model ids: gpt-6-luna, gpt-6-sol") {
+	if _, _, err := tools.Update(jaz.ctx, toolCallFrom(bot.ID), loops.MCPUpdateInput{ID: routine.ID, Model: new("gpt-6.3-astra")}); err == nil || !strings.Contains(err.Error(), "available model ids: gpt-6.2-astra, gpt-6.2-sol") {
 		t.Fatalf("loop_update to a model Codex does not offer: %v", err)
 	}
-	if saved, err := jaz.loops.Load(routine.ID); err != nil || saved.Model != "gpt-6-sol" {
+	if saved, err := jaz.loops.Load(routine.ID); err != nil || saved.Model != "gpt-6.2-sol" {
 		t.Fatalf("refused loop_update changed the routine to %#v, %v", saved, err)
 	}
 }

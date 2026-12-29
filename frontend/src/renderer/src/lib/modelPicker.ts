@@ -32,12 +32,16 @@ export function pickerEffortOptions(options: ReasoningEffortOption[]): Reasoning
   })
 }
 
+export function retiredOpenAIModel(model: string): boolean {
+  return /^(?:openrouter\/)?(?:openai\/)?gpt-(?:6(?:\.[01])?|5\.4)(?:$|[-:/]|\[)/i.test(model.trim())
+}
+
 export function parseModelSelections(raw: string | null): Record<string, ModelSelection> {
   try {
     const parsed = JSON.parse(raw ?? '{}')
     return Object.fromEntries(Object.entries(parsed).flatMap(([key, entry]) => {
       const value = entry as Partial<ModelSelection> | null
-      return value != null && typeof value.model === 'string' && typeof value.effort === 'string'
+      return value != null && typeof value.model === 'string' && typeof value.effort === 'string' && !retiredOpenAIModel(value.model)
         ? [[key, { model: value.model, effort: value.effort, ...(typeof value.fastMode === 'boolean' ? { fastMode: value.fastMode } : {}) }]] : []
     }))
   } catch {

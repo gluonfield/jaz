@@ -4,7 +4,8 @@ import { get, isCloudApiSession } from './api/client'
 import { agentSettingsQuery } from './api/settings'
 import { keys } from '@/lib/query/keys'
 import type { AgentSettings, ModelCatalogEntry, Session } from './api/types'
-import { modelSuggestionFor, type ModelSuggestion } from './modelSuggestion'
+import { formatModelLabel, modelSuggestionFor, type ModelSuggestion } from '@/lib/modelSuggestion'
+import { retiredOpenAIModel } from '@/lib/modelPicker'
 
 export {
   filterModelSuggestions,
@@ -24,9 +25,16 @@ export function acpAgentModelSuggestions(
 function usageCatalogEntry(
   model: { agent?: string; model?: string },
   settings?: AgentSettings,
-): ModelSuggestion | undefined {
+): Pick<ModelSuggestion, 'label' | 'openRouterId'> | undefined {
+  const raw = model.model?.trim() ?? ''
+  if (retiredOpenAIModel(raw)) {
+    const slug = raw.replace(/^(?:openrouter\/)?(?:openai\/)?/i, '')
+    if (raw !== slug || model.agent === 'codex') {
+      return { label: formatModelLabel(slug), openRouterId: `openai/${slug}` }
+    }
+  }
   if (!settings || !model.agent) return undefined
-  return modelSuggestionFor(acpAgentModelSuggestions(settings, model.agent), model.model ?? '')
+  return modelSuggestionFor(acpAgentModelSuggestions(settings, model.agent), raw)
 }
 
 export function pricingIdForUsage(
