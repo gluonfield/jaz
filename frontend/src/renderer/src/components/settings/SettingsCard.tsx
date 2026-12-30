@@ -46,10 +46,10 @@ export function SettingsRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2.5 first:border-t-0">
+    <div className="flex flex-wrap items-center gap-2 border-t border-ink/8 px-4 py-3 first:border-t-0">
       <div className="min-w-0 grow basis-48">
         <p className="text-[13px] font-medium text-ink">{title}</p>
-        {description ? <p className="mt-0.5 text-[12px] text-ink-3">{description}</p> : null}
+        {description ? <p className="mt-0.5 text-pretty text-[12px] text-ink-2">{description}</p> : null}
       </div>
       <div className="flex max-w-full items-center">{children}</div>
     </div>

@@ -34,7 +34,7 @@
   /* text hierarchy — near-neutral, same hue as the brand */
   --color-ink: oklch(0.23 0.012 var(--hue));
   --color-ink-2: oklch(0.46 0.012 var(--hue));
-  --color-ink-3: oklch(0.55 0.01 var(--hue));
+  --color-ink-3: oklch(0.49 0.012 var(--hue));
 
   /* brand — the theme's main hue: the everyday accent (primary actions,
    * selection, links, caret). Graphite (no colours) turns it to ink.
@@ -129,8 +129,10 @@
   --color-chart-5: oklch(0.72 0.14 357);
   --color-chart-6: oklch(0.53 0.18 142);
 
-  --thread-max: 760px;
-  --prose-max: 80ch;
+  --thread-max: 816px;
+  --prose-max: 768px;
+  --shadow-workspace: 0 1px 2px rgb(18 27 46 / 0.07), 0 6px 22px rgb(18 27 46 / 0.045);
+  --shadow-dialog: 0 4px 10px rgb(18 27 46 / 0.12), 0 22px 70px rgb(18 27 46 / 0.24);
 
   --z-dropdown: 10;
   /* App-shell / mobile-drawer ladder, below --z-modal so real modals cover it:
@@ -222,7 +224,7 @@
 
   --color-ink: oklch(0.95 0.003 var(--hue));
   --color-ink-2: oklch(0.78 0.006 var(--hue));
-  --color-ink-3: oklch(0.64 0.008 var(--hue));
+  --color-ink-3: oklch(0.71 0.009 var(--hue));
 
   --color-primary: oklch(calc(0.92 - 0.2 * var(--tint)) calc(0.14 * var(--tint)) var(--hue));
   --color-primary-strong: oklch(calc(0.98 - 0.18 * var(--tint)) calc(0.12 * var(--tint)) var(--hue));
@@ -245,6 +247,8 @@
   --color-border: oklch(0.31 0.008 var(--hue));
 
   --shadow-raised: 0 18px 46px rgba(0, 0, 0, 0.18);
+  --shadow-workspace: 0 1px 2px rgb(0 0 0 / 0.25), 0 6px 22px rgb(0 0 0 / 0.14);
+  --shadow-dialog: 0 4px 12px rgb(0 0 0 / 0.3), 0 22px 70px rgb(0 0 0 / 0.55);
   --shadow-floating:
     inset 0 0 0 1px rgba(255, 255, 255, 0.07),
     0 0 0 1px rgba(0, 0, 0, 0.45),
@@ -305,6 +309,8 @@
      max-content (wide code/tables), wrapping prose past the viewport. */
   width: 100%;
   max-width: var(--prose-max);
+  --prose-font-size: 0.9375rem;
+  --prose-line-height: 1.6;
 }
 .file-prose {
   padding: clamp(1rem, 3vw, 2rem);
@@ -889,17 +895,17 @@ body {
     background:
       radial-gradient(
         circle at 0% 0%,
-        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-1)) var(--wash-mix), var(--chrome-ground)) 10%,
+        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-1)) calc(var(--wash-mix) * 0.28), var(--chrome-ground)) 10%,
         transparent 70%
       ),
       radial-gradient(
         circle at 95% 0%,
-        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-2)) var(--wash-mix), var(--chrome-ground)),
+        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-2)) calc(var(--wash-mix) * 0.28), var(--chrome-ground)),
         transparent 75%
       ),
       linear-gradient(
         -5deg,
-        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-3)) var(--wash-mix), var(--chrome-ground)) 10%,
+        color-mix(in oklab, oklch(var(--wash-l) var(--wash-chroma) var(--wash-3)) calc(var(--wash-mix) * 0.28), var(--chrome-ground)) 10%,
         transparent 80%
       ),
       var(--chrome-ground);
@@ -920,6 +926,16 @@ body {
     --chrome-ground: color-mix(in oklab, var(--color-surface) 36%, transparent);
   }
 }
+.workspace-bar {
+  background: var(--color-bg);
+  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-ink) 8%, transparent);
+}
+
+.panel-bar {
+  background: var(--color-panel);
+  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-ink) 10%, transparent);
+}
+
 html.vibrant body {
   background: transparent;
 }
@@ -983,9 +999,9 @@ input:focus-visible,
   outline: none;
 }
 
-.model-picker:focus-visible,
-.model-picker :focus-visible {
-  outline: none;
+.model-picker [role='menuitemradio']:focus {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 72%, transparent);
+  outline-offset: -2px;
 }
 
 textarea,

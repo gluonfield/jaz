@@ -26,12 +26,14 @@ export function Popover({
   children,
   placement = 'above',
   align = 'start',
+  gap = GAP,
 }: {
   open: boolean
   onClose: () => void
   trigger: ReactNode
   children: ReactNode
   placement?: 'above' | 'below'
+  gap?: number
   // 'end' anchors the panel to the trigger's right edge, for triggers near
   // the window's right side.
   align?: 'start' | 'end'
@@ -46,7 +48,7 @@ export function Popover({
     if (open && menuRef.current) setMenuWidth(menuRef.current.offsetWidth)
   }, [open, rect, children])
 
-  const placed = usePlacement(menuRef, rect, placement, GAP)
+  const placed = usePlacement(menuRef, rect, placement, gap)
   const slide = reducedMotion ? 0 : placed?.side === 'below' ? -4 : 4
   const scale = reducedMotion ? 1 : 0.97
   let style: CSSProperties = {}

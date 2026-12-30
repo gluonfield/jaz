@@ -111,18 +111,7 @@ export function PluginDetailModal({
             ) : null}
           </div>
 
-          {action?.configure ? null : singleConnectedAccount && canManageConnections ? (
-            <Button
-              variant="secondary"
-              size="lg"
-              disabled={disconnectingAccountID === singleConnectedAccount.id}
-              onClick={() => onDisconnect(singleConnectedAccount.id)}
-              className="shrink-0"
-            >
-              {disconnectingAccountID === singleConnectedAccount.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
-              {disconnectingAccountID === singleConnectedAccount.id ? 'Disconnecting…' : canRemove ? 'Disconnect account' : 'Disconnect'}
-            </Button>
-          ) : onDisconnectPlugin ? (
+          {action?.configure || (singleConnectedAccount && canManageConnections) ? null : onDisconnectPlugin ? (
             <Button variant="secondary" size="lg" onClick={onDisconnectPlugin} className="shrink-0">
               <Unplug size={14} />
               Disconnect

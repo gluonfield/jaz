@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { FolderMinus, PanelRight, Trash2 } from 'lucide-react'
+import { Folder, FolderMinus, PanelRight, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import { ProjectFilesPanel } from '@/components/projects/ProjectFilesPanel'
@@ -175,21 +175,23 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
     <div className="flex h-full min-w-0">
       <FileDropScope className="flex h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-6 px-6 py-8 max-sm:px-4">
-            <header className="flex items-start justify-between gap-3">
+          <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-8 px-8 pt-10 pb-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-6">
+            <header className="flex items-start gap-4">
+              <span className="grid size-12 shrink-0 place-items-center rounded-card bg-primary-soft text-primary-strong" aria-hidden>
+                <Folder size={23} strokeWidth={1.65} />
+              </span>
               <ProjectHeading project={shown} save={settings.save} onSources={() => setTab('settings')} />
-              {!isMobile ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  aria-label={panel.label}
-                  title={panel.label}
-                  onClick={panel.toggle}
-                >
-                  <PanelRight size={14} />
-                </Button>
-              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="size-10! shrink-0 px-0! aria-expanded:bg-primary-soft aria-expanded:text-primary-strong"
+                aria-label={panel.label}
+                aria-expanded={panel.overview}
+                title={panel.label}
+                onClick={panel.toggle}
+              >
+                <PanelRight size={16} />
+              </Button>
             </header>
 
             <div>
@@ -216,8 +218,8 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
             </div>
 
             <div className="flex flex-col gap-4">
-              <div className="border-b border-border/70">
-                <div role="tablist" aria-label="Project sections" className="-mb-px flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="border-b border-ink/10">
+                <div role="tablist" aria-label="Project sections" className="-mb-px flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {tabs.map((item) => (
                     <button
                       key={item.id}
@@ -225,7 +227,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                       role="tab"
                       aria-selected={tab === item.id}
                       onClick={() => setTab(item.id)}
-                      className={`shrink-0 cursor-pointer border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
+                      className={`min-h-10 shrink-0 cursor-pointer border-b-2 px-3 text-[13px] font-medium transition-colors ${
                         tab === item.id ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
                       }`}
                     >
@@ -241,14 +243,14 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                     No chats yet. Start one above or drag a chat here from the sidebar.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border/70 rounded-card border border-border bg-surface">
+                  <ul className="divide-y divide-ink/8">
                     {projectChats.map((chat) => {
                       return (
-                        <li key={chat.id} className="group flex items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50">
+                        <li key={chat.id} className="group flex min-h-12 items-center gap-2 px-2 transition-colors hover:bg-list-hover">
                           <Link
                             to="/sessions/$sessionId"
                             params={{ sessionId: chat.id }}
-                            className="flex min-w-0 flex-1 items-center gap-2.5 py-0.5"
+                            className="flex min-h-10 min-w-0 flex-1 items-center gap-3"
                           >
                             <RuntimeBadge session={chat} compact />
                             <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">
@@ -266,7 +268,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                                 title="Remove from project"
                                 aria-label={`Remove ${sessionLabel(chat)} from project`}
                                 onClick={() => removeFromProject.mutate(chat.id)}
-                                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+                                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                               >
                                 <FolderMinus size={13} />
                               </button>
@@ -275,7 +277,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                                 title="Delete chat"
                                 aria-label={`Delete ${sessionLabel(chat)}`}
                                 onClick={() => deleteChat.mutate(chat.id)}
-                                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                               >
                                 <Trash2 size={13} />
                               </button>

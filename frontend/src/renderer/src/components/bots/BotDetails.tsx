@@ -21,20 +21,20 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
   const [tab, setTab] = useState<keyof typeof TABS>('Activity')
   const id = useId()
   return (
-    <SidePanelShell className="@container">
-      <header className="flex shrink-0 flex-col items-center gap-1.5 px-[22px] pt-[21px] pb-[19px] text-center">
+    <SidePanelShell>
+      <header className="flex shrink-0 items-center gap-3 px-5 pt-4 pb-3">
         <AvatarEditor bot={bot} />
         <BotNameInput
           key={bot.id}
           bot={bot}
           autoFocus={focusName}
-          className="w-full truncate rounded-md px-1 text-center text-[17px] leading-6 font-semibold tracking-[-0.028em] hover:bg-list-hover focus:bg-list-hover"
+          className="min-h-10 w-full truncate rounded-md px-1 text-[22px] leading-7 font-semibold tracking-[-0.028em] hover:bg-list-hover focus:bg-list-hover"
         />
       </header>
       <div
         role="tablist"
         aria-label="Bot details"
-        className="flex w-[188px] max-w-full shrink-0 self-center rounded-full bg-black/5 p-[3px] inset-shadow-xs dark:bg-black/40"
+        className="mx-5 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-ink/10 pb-1 [scrollbar-width:none]"
         onKeyDown={(event) => {
           const index = NAMES.indexOf(tab)
           const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: -1 }[event.key]
@@ -59,12 +59,12 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
               aria-controls={id}
               tabIndex={name === tab ? 0 : -1}
               onClick={() => setTab(name)}
-              className="group relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-full text-ink-2 before:absolute before:inset-x-0 before:-inset-y-1 hover:text-ink aria-selected:w-[102px] aria-selected:bg-white aria-selected:text-ink aria-selected:shadow-sm motion-safe:transition-[width,color,background-color] motion-safe:duration-175 motion-safe:ease-out dark:aria-selected:bg-surface-2"
+              className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-ink-2 transition-colors duration-150 hover:bg-list-hover hover:text-ink aria-selected:bg-primary-soft aria-selected:text-primary-strong"
             >
-              <Icon size={17} aria-hidden className="shrink-0" />
+              <Icon size={14} aria-hidden className="shrink-0" />
               <span
                 aria-hidden
-                className="max-w-0 overflow-hidden text-[13px] font-medium tracking-[-0.01em] opacity-0 group-aria-selected:ml-1.5 group-aria-selected:max-w-[68px] group-aria-selected:opacity-100 motion-safe:transition-[max-width,margin-left,opacity] motion-safe:duration-175 motion-safe:ease-out"
+                className="text-[12px] font-medium"
               >
                 {name}
               </span>
@@ -77,7 +77,7 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
         role="tabpanel"
         id={id}
         aria-labelledby={id + tab}
-        className={`min-h-0 flex-1 overflow-y-auto pt-[26px] pb-7 ${tab === 'Identity' ? 'px-[clamp(16px,5.5cqw,20px)]' : 'px-[22px]'}`}
+        className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-7"
       >
         {tab === 'Activity' ? (
           <BotActivity bot={bot} />
@@ -103,8 +103,8 @@ function AvatarEditor({ bot }: { bot: Bot }) {
   const { avatar } = bot
   if (isViewer) {
     return (
-      <div className="grid size-[72px] place-items-center rounded-full">
-        <BotAvatar avatar={avatar} size={64} mood={botMood(bot)} live />
+      <div className="grid size-12 place-items-center rounded-full">
+        <BotAvatar avatar={avatar} size={44} mood={botMood(bot)} live />
       </div>
     )
   }
@@ -119,9 +119,9 @@ function AvatarEditor({ bot }: { bot: Bot }) {
           aria-label="Change face"
           title="Change face"
           onClick={() => setOpen((value) => !value)}
-          className="group relative grid size-[72px] cursor-pointer place-items-center rounded-full motion-safe:transition-transform motion-safe:duration-150 motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.97]"
+          className="group relative grid size-12 cursor-pointer place-items-center rounded-full motion-safe:transition-transform motion-safe:duration-150 motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.97]"
         >
-          <BotAvatar avatar={avatar} size={64} mood={botMood(bot)} live />
+          <BotAvatar avatar={avatar} size={44} mood={botMood(bot)} live />
           <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border border-border bg-surface text-ink-2 shadow-sm transition-opacity duration-150 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
             <Pencil size={12} aria-hidden />
           </span>

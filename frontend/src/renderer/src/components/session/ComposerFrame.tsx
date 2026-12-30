@@ -24,7 +24,7 @@ export function ComposerFrame({ className = '', ...content }: ComponentProps<'di
   return (
     <div
       ref={ref}
-      className={`relative rounded-composer transition-shadow ${effectsEnabled ? '' : focused ? 'ring-2 ring-primary' : 'ring-1 ring-border'}`}
+      className={`relative rounded-composer transition-shadow ${!effectsEnabled && focused ? 'ring-2 ring-primary' : ''}`}
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)

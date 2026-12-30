@@ -21,7 +21,7 @@ interface Message {
 const NO_REACTIONS: Reaction[] = []
 
 // The hit area reaches 8px to each side and 12px above and below.
-const BUTTON = "relative grid size-4 shrink-0 cursor-pointer place-items-center rounded text-ink-3/60 transition-[color,transform] duration-150 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-ink active:scale-[0.96] aria-expanded:text-ink"
+const BUTTON = "relative grid size-4 shrink-0 cursor-pointer place-items-center rounded text-ink-3/60 transition-[color,transform,opacity] duration-150 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-ink active:scale-[0.96] pointer-fine:opacity-0 group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 aria-expanded:text-ink"
 
 // What the thread lets the reader do with a message, each absent where the
 // thread does not take it.

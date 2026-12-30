@@ -158,7 +158,7 @@ export function SidebarOrganizationMenu({
 
   return (
     <div className="group/organization flex h-[30px] items-center justify-between pl-2.5 pr-1 max-sm:h-11 max-sm:pl-3">
-      <p className="text-[13px] font-medium text-ink-3 max-sm:text-[15px]">
+      <p className="text-[11.5px] font-semibold tracking-[0.015em] text-ink-2 max-sm:text-[13px]">
         {SECTION_HEADING[view.groupBy]}
       </p>
       <div className="flex items-center gap-0.5">
@@ -168,7 +168,7 @@ export function SidebarOrganizationMenu({
             aria-label="New project"
             title="New project"
             onClick={onCreateProject}
-            className="grid size-6 cursor-pointer place-items-center rounded-md text-ink-3 opacity-75 transition-[background-color,color,opacity] duration-150 hover:bg-list-hover hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/organization:opacity-100 max-sm:size-9"
+            className="grid size-6 cursor-pointer place-items-center rounded-md text-ink-2 transition-[background-color,color] duration-150 hover:bg-list-hover hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/organization:opacity-100 max-sm:size-9"
           >
             <Plus size={14} />
           </button>

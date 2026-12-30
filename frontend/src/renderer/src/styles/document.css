@@ -7,7 +7,7 @@
 .document-reader > .file-prose {
   --prose-font-size: 0.9375rem;
   --prose-color: color-mix(in srgb, var(--color-ink) 86%, var(--color-ink-2));
-  padding: clamp(20px, 4.3cqw, 32px) clamp(20px, 6.4cqw, 60px) 36px;
+  padding: clamp(24px, 5cqw, 48px) max(clamp(20px, 6cqw, 36px), calc((100% - 720px) / 2)) 36px;
   letter-spacing: -0.008em;
 }
 .document-editor > .file-prose {

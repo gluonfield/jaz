@@ -70,15 +70,15 @@ export function ProjectCoordinator({ project, coordinator, canEdit }: { project:
   )
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2.5 rounded-card bg-bg px-3 py-2.5 shadow-(--shadow-workspace)">
       {coordinator ? (
-        <Link to="/bots/$botId" params={{ botId: coordinator.bot_id }} className="flex min-w-0 flex-1 items-center gap-2.5">
+        <Link to="/bots/$botId" params={{ botId: coordinator.bot_id }} className="flex min-h-10 min-w-0 flex-[1_1_8rem] items-center gap-2.5 rounded-control">
           <BotAvatar avatar={coordinator.avatar ?? FALLBACK_AVATAR} size={28} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13.5px] font-medium text-ink">{coordinator.name}</span>
             <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
               {working ? <span aria-hidden className="project-breathe size-1.5 shrink-0 rounded-full bg-running" /> : null}
-              <span className="truncate">{coordinatorLine(coordinator, paused)}</span>
+              <span className="line-clamp-2">{coordinatorLine(coordinator, paused)}</span>
             </span>
           </span>
         </Link>

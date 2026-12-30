@@ -75,7 +75,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
   const closeMenu = () => setMenu(null)
   const menuRow = (icon: LucideIcon, label: string, onSelect: () => void) => <ActionRow onClose={closeMenu} action={{ label, icon, onSelect }} />
   return (
-    <div className="flex h-9 min-w-0 flex-1 items-center gap-1 px-1 pointer-coarse:h-11">
+    <div className="flex h-11 min-w-0 flex-1 items-center gap-1 px-1">
       <Reorder.Group as="div" axis="x" values={tabs.map((tab) => tab.id)} onReorder={onReorder} layoutScroll ref={list} role="tablist" aria-label="Side panel tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]">
         {tabs.map((tab, index) => {
           const label = tab.kind === 'app' ? tab.file?.name ?? tab.app.title
@@ -87,7 +87,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
-            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-list-active text-ink ring-1 ring-ink/10 ring-inset' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
+            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-9 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-bg font-semibold text-ink shadow-(--shadow-workspace)' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
               <motion.button
                 id={`panel-tab-${tab.id}`}
                 type="button"
@@ -124,7 +124,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                     onSelect(tab.id)
                   }
                 }}
-                className="flex h-7 min-w-0 max-w-44 touch-none cursor-grab items-center gap-1.5 rounded-lg pl-2 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
+                className="flex h-9 min-w-0 max-w-44 touch-none cursor-grab items-center gap-2 rounded-lg pl-2.5 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
               >
                 {tab.kind === 'preview' ? <Favicon url={browser?.popup ? '' : target?.displayUrl || ''} iconUrl={target?.favicon} />
                   : tab.kind === 'app' ? <span className="text-ink-3"><AppIcon app={tab.app} size={14} /></span>
@@ -139,7 +139,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           )
         })}
       </Reorder.Group>
-      <IconButton size="sm" className="pointer-coarse:size-10" aria-label="New tab" title="New tab" onClick={() => {
+      <IconButton size="sm" className="size-10!" aria-label="New tab" title="New tab" onClick={() => {
         onAdd('new')
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#panel-body-new input')?.focus())
       }}>

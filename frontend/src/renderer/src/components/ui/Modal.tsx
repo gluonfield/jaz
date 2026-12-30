@@ -39,7 +39,7 @@ export function Modal({
       open={open}
       onClose={onClose}
       title={title}
-      className={`flex w-full max-h-[calc(100dvh-2rem)] ${SIZES[size]} flex-col overflow-hidden rounded-card bg-bg shadow-raised sm:max-h-[calc(100dvh-3rem)] ${className}`}
+      className={`flex w-full max-h-[calc(100dvh-2rem)] ${SIZES[size]} flex-col overflow-hidden rounded-card bg-bg shadow-(--shadow-dialog) sm:max-h-[calc(100dvh-3rem)] ${className}`}
     >
       {chromeless ? (
         <IconButton

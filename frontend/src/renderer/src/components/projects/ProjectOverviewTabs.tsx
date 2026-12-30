@@ -23,13 +23,13 @@ const DOT: Record<ProjectOverviewState, string> = {
   resolved: 'bg-ok',
 }
 
-const ROW = 'flex min-w-0 items-center gap-2.5 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-surface-2/60'
+const ROW = 'flex min-h-11 min-w-0 items-center gap-2.5 rounded-control px-2.5 py-2 transition-colors duration-150 hover:bg-list-hover'
 const EMPTY = 'px-2 py-6 text-center text-[12.5px] text-ink-3'
 
 function threadLine(thread: ProjectOverviewThread): string {
   switch (thread.overview_state) {
     case 'working':
-      return workerNarration(thread.worker)
+      return workerNarration(thread.worker) || 'Working'
     case 'needs_attention':
       return 'Needs you'
     case 'ready_for_review': {
@@ -75,7 +75,7 @@ function ThreadRow({ thread, trailing }: { thread: ProjectOverviewThread; traili
     <Link to="/sessions/$sessionId" params={{ sessionId: thread.id }} className={ROW} data-thread-id={thread.id}>
       <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[thread.overview_state]}`} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] text-ink">{thread.title || 'Untitled chat'}</span>
+        <span className="block truncate text-[13px] font-medium text-ink">{thread.title || 'Untitled chat'}</span>
         {line ? <span className="block truncate text-[12px] text-ink-3">{line}</span> : null}
       </span>
       {trailing}
@@ -103,26 +103,28 @@ function TaskTree({ nodes }: { nodes: ProjectOverviewThread[] }) {
   )
 }
 
-function summary(counts: ProjectOverview['counts']): string {
-  return [
-    [counts.working_threads, 'working'],
-    [counts.needs_attention, 'need you'],
-    [counts.ready_for_review, 'ready for review'],
-  ]
-    .filter(([count]) => Number(count) > 0)
-    .map(([count, label]) => `${count} ${label}`)
-    .join(', ')
-}
-
 type PanelProps = { overview: ProjectOverview; canEditMemory: boolean; onOpenVideo: (path: string) => void }
 
 function OverviewPanel({ overview }: PanelProps) {
   const tree = live(overview.threads)
-  const line = summary(overview.counts)
   if (tree.length === 0) return <p className={EMPTY}>Nothing is running in this project yet.</p>
+  const { working_threads, needs_attention, ready_for_review } = overview.counts
+  const status = [
+    { count: working_threads, label: 'Working', dot: 'bg-running' },
+    { count: needs_attention, label: 'Needs you', dot: 'bg-danger' },
+    { count: ready_for_review, label: 'For review', dot: 'bg-primary' },
+  ].filter(({ count }) => count > 0)
+
   return (
-    <div className="flex flex-col gap-1">
-      {line ? <p className="px-2 text-[12px] text-ink-3">{line}</p> : null}
+    <div className="flex flex-col gap-3">
+      {status.length ? <ul aria-label="Thread status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/8 px-2.5 pb-3">
+        {status.map(({ count, label, dot }) => (
+          <li key={label} className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
+            <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
+            <span className="tabular-nums">{count}</span> {label}
+          </li>
+        ))}
+      </ul> : null}
       <TaskTree nodes={tree} />
     </div>
   )
@@ -255,7 +257,7 @@ export function ProjectOverviewTabs(props: PanelProps) {
   const [tab, setTab] = useState(TABS[0])
   return (
     <div className="flex flex-col gap-3">
-      <div role="tablist" aria-label="Overview sections" className="flex items-center overflow-x-auto border-b border-border/70">
+      <div role="tablist" aria-label="Overview sections" className="flex flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-ink/8 pb-1">
         {TABS.map((item) => (
           <button
             key={item.label}
@@ -263,8 +265,8 @@ export function ProjectOverviewTabs(props: PanelProps) {
             role="tab"
             aria-selected={tab === item}
             onClick={() => setTab(item)}
-            className={`relative -mb-px shrink-0 cursor-pointer border-b-2 px-1.5 py-2 text-[12px] font-medium transition-colors ${
-              tab === item ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
+            className={`relative min-h-10 shrink-0 cursor-pointer rounded-lg px-1.5 text-[12px] font-medium transition-colors ${
+              tab === item ? 'bg-primary-soft text-primary-strong' : 'text-ink-2 hover:bg-list-hover hover:text-ink'
             }`}
           >
             {item.label}

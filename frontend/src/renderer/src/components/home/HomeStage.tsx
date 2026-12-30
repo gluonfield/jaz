@@ -32,14 +32,14 @@ export function HomeStage({ setup, children }: { setup?: ReactNode; children: Re
   return (
     <div className="relative isolate flex h-full flex-col items-center overflow-hidden px-10 py-6 max-sm:px-4 [container-type:size]">
       <SceneryArt />
-      <div aria-hidden className="flex-1" />
-      <div className="flex w-full max-w-[640px] flex-col gap-[min(3.5cqh,32px)]">
-        <div className="flex h-[clamp(64px,28cqh-48px,192px)] items-center justify-center">
+      <div aria-hidden className="flex-[0.7]" />
+      <div className="flex w-full max-w-[768px] flex-col gap-[min(2.6cqh,24px)]">
+        <div className="flex h-[clamp(64px,17cqh,136px)] items-center justify-center">
           <HomeLogo />
         </div>
         {setup}
       </div>
-      <div className="w-full max-w-[640px] flex-[1_1_60px] pt-2">{children}</div>
+      <div className="w-full max-w-[768px] flex-[1.3_1_60px] pt-2">{children}</div>
     </div>
   )
 }

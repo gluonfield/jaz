@@ -48,7 +48,7 @@ export function NewSessionHome({
           banner || setup ? (
             <div>
               {banner}
-              {setup ? <div className="flex items-center gap-0.5 px-1">{setup}</div> : null}
+              {setup ? <div className="flex flex-wrap items-center gap-1.5 px-1">{setup}</div> : null}
             </div>
           ) : null
         }
@@ -56,7 +56,7 @@ export function NewSessionHome({
         <ComposerCard
           streaming={creating}
           autoFocus={!disabled}
-          placeholder={placeholder ?? 'Ask anything, or hand your assistant a task…'}
+          placeholder={placeholder ?? 'Ask anything…'}
           planAvailable
           goalControlVisible
           goalAvailable={goalAvailable}

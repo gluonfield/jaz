@@ -604,7 +604,7 @@ export function ThreadView({
             >
               <div
                 ref={threadFind.rootRef}
-                className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
+                className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+2.25rem)] max-sm:pt-5 ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
                 style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
               >
                 {chat ? (

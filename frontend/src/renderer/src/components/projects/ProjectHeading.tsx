@@ -13,7 +13,7 @@ export function ProjectHeading({ project, save, onSources }: {
   const canEdit = project.role === 'admin'
   return (
     <div className="min-w-0 flex-1">
-      <h1 className="text-[20px] font-semibold tracking-tight text-ink">
+      <h1 className="text-[28px] leading-[1.16] font-semibold tracking-[-0.035em] text-ink max-sm:text-[23px]">
         {canEdit ? (
           <ProjectText
             value={project.name}
@@ -29,7 +29,7 @@ export function ProjectHeading({ project, save, onSources }: {
         )}
       </h1>
       {canEdit ? (
-        <div className="mt-1 text-[13px] text-ink-2">
+        <div className="mt-1.5 text-pretty text-[14px] leading-5 text-ink-2">
           <ProjectText
             value={project.description}
             label="description"
@@ -39,7 +39,7 @@ export function ProjectHeading({ project, save, onSources }: {
           />
         </div>
       ) : project.description ? (
-        <p className="mt-1 whitespace-pre-wrap text-[13px] text-ink-2">{project.description}</p>
+        <p className="mt-1.5 whitespace-pre-wrap text-pretty text-[14px] leading-5 text-ink-2">{project.description}</p>
       ) : null}
       <ProjectSourcesLine project={project} onEdit={onSources} />
     </div>

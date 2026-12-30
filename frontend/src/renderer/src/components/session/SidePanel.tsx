@@ -143,7 +143,7 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
   const navigation = useContext(SidePanelNavigation)
   const label = expanded ? 'Exit full view' : 'Expand side panel'
   return (
-    <div className="titlebar-drag flex h-[46px] shrink-0 items-center justify-end gap-1 px-2">
+    <div className="titlebar-drag panel-bar flex h-[52px] shrink-0 items-center justify-end gap-1 px-2">
       {navigation && <div className="mr-auto pl-1.5">{navigation}</div>}
       {panel.mode === 'tabs' ? <SidePanelTabs
         tabs={panel.tabs}
@@ -154,13 +154,13 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
         onAdd={panel.addTab}
         onDuplicate={panel.duplicateTab}
         tabMenu={panel.tabMenu}
-      /> : null}
+      /> : <h2 className="mr-auto min-w-0 truncate pl-2 text-[13px] font-semibold">{overviewLabel ?? 'Overview'}</h2>}
       {panel.open && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 border-l border-ink/10 pl-1.5">
           {setExpanded && (
             <Button
               size="sm"
-              className={expanded ? 'whitespace-nowrap pointer-coarse:h-10' : 'w-7 px-0! pointer-coarse:size-10'}
+              className={expanded ? 'h-10! whitespace-nowrap' : 'size-10! px-0!'}
               aria-label={label}
               title={label}
               onClick={() => setExpanded(!expanded)}

@@ -521,7 +521,7 @@ function PluginRow({
 }) {
   return (
     <div className="flex items-center gap-3 rounded-[10px] px-2 py-2.5 transition-colors hover:bg-surface">
-      <button type="button" aria-haspopup="dialog" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
+      <button type="button" aria-haspopup="dialog" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3.5 self-stretch text-left">
         <PluginAvatar plugin={plugin} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -532,7 +532,7 @@ function PluginRow({
               </span>
             ) : null}
           </div>
-          {subtitle ? <p className="mt-0.5 truncate text-[12.5px] text-ink-2">{subtitle}</p> : null}
+          {subtitle ? <p className="mt-0.5 line-clamp-2 min-h-[2.25rem] text-pretty text-[12.5px] leading-[1.45] text-ink-2">{subtitle}</p> : null}
         </div>
       </button>
       {children}

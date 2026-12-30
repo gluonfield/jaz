@@ -40,7 +40,7 @@ function Sky() {
       ref={canvas}
       width={W}
       height={H * 2}
-      className="absolute inset-0 size-full object-cover mask-[radial-gradient(ellipse_120%_71%_at_57%_-13%,transparent_61%,#0001_68%,#0007_86%,#000e_100%,black_111%)]"
+      className="absolute inset-0 size-full object-cover mask-[linear-gradient(transparent_48%,#0002_57%,#0009_68%,black_84%)]"
     />
   )
 }
@@ -51,8 +51,8 @@ export function SceneryArt() {
   const reduced = useReducedEffectsMotion()
   const space = scenery === 'rings'
   const layer = space
-    ? 'h-full mask-[linear-gradient(#0002,#0004_42%,black_79%)]'
-    : 'aspect-[20/7] max-h-[47%] mask-[linear-gradient(transparent,black_17%)]'
+    ? 'h-[62%] mask-[linear-gradient(transparent,#0004_30%,black_78%)]'
+    : 'aspect-[20/7] max-h-[38%] mask-[linear-gradient(transparent,black_17%)]'
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
       <AnimatePresence initial={false}>

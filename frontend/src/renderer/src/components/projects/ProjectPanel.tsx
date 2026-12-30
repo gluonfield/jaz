@@ -4,6 +4,7 @@ import { ProjectCoordinator } from '@/components/projects/ProjectCoordinator'
 import { ProjectOverviewTabs } from '@/components/projects/ProjectOverviewTabs'
 import { StatusCanvasFrame } from '@/components/projects/StatusCanvasFrame'
 import { MediaFileView } from '@/components/session/MediaFileView'
+import { Dialog } from '@/components/ui/Dialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -21,6 +22,7 @@ const MIN_WIDTH = 320
 // across projects and restarts.
 export function useProjectPanelLayout(isMobile: boolean) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
   const [video, setVideo] = useState<string>()
   const [resizing, setResizing] = useState(false)
@@ -28,19 +30,49 @@ export function useProjectPanelLayout(isMobile: boolean) {
   useEffect(() => {
     if (!resizing) localStorage.setItem(WIDTH_KEY, String(width))
   }, [resizing, width])
-  const toggle = () => video ? setVideo(undefined) : setOpen((value) => !value)
-  const overview = open && !isMobile
+  const toggle = () => {
+    if (video) setVideo(undefined)
+    else if (isMobile) setMobileOpen((value) => !value)
+    else setOpen((value) => !value)
+  }
+  const overview = isMobile ? mobileOpen : open
   const label = video ? 'Close video' : overview ? 'Hide overview' : 'Show overview'
-  return { overview, label, toggle, width, setWidth, setResizing, video, setVideo }
+  return { overview, label, toggle, width, setWidth, setResizing, video, setVideo, isMobile }
 }
 
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
-  const { video, setVideo, overview } = layout
+  const { video, setVideo, overview, isMobile } = layout
   if (!video && !overview) return null
+  const label = video ? 'Video preview' : 'Project overview'
+  const videoContent = video ? (
+    <>
+      <header className="panel-bar flex min-h-12 shrink-0 items-center gap-2 px-3">
+        <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
+        <IconButton aria-label="Close video" onClick={layout.toggle}><X size={15} /></IconButton>
+      </header>
+      <div className="min-h-0 flex-1">
+        <MediaFileView key={video} kind="video" visible path={video} source={() => projectFileUrl(project.id, video)} />
+      </div>
+    </>
+  ) : null
+  const overviewContent = overview ? (
+    <div hidden={Boolean(video)} className="flex min-h-0 flex-1 flex-col">
+      <header className="panel-bar flex min-h-12 shrink-0 items-center justify-between gap-2 px-5">
+        <h2 className="text-[13px] font-semibold">Project overview</h2>
+        {isMobile ? <IconButton aria-label="Close project overview" className="size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
+      </header>
+      <ProjectPanel project={project} onOpenVideo={setVideo} />
+    </div>
+  ) : null
+
+  if (isMobile) {
+    return <Dialog open onClose={layout.toggle} title={label} className="flex h-[calc(100dvh-32px)] w-full flex-col overflow-hidden rounded-card bg-panel shadow-(--shadow-dialog)">{videoContent}{overviewContent}</Dialog>
+  }
+
   const maxWidth = Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.55)))
   const width = Math.min(Math.max(layout.width, MIN_WIDTH), maxWidth)
   return (
-    <aside aria-label={video ? 'Video preview' : 'Project overview'} style={{ width }} className="relative h-full shrink-0 border-l border-border/70 max-sm:fixed max-sm:inset-0 max-sm:z-shell max-sm:w-full! max-sm:bg-bg">
+    <aside aria-label={label} style={{ width }} className="relative flex h-full shrink-0 flex-col border-l border-ink/8 bg-panel">
       <HorizontalResizeHandle
         label="Resize project panel"
         width={width}
@@ -51,20 +83,7 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         onResizeEnd={() => layout.setResizing(false)}
         onReset={() => layout.setWidth(DEFAULT_WIDTH)}
       />
-      {video ? (
-        <div className="flex h-full flex-col">
-          <header className="flex items-center gap-2 border-b border-border p-2">
-            <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
-            <IconButton aria-label="Close video" onClick={layout.toggle}><X size={15} /></IconButton>
-          </header>
-          <div className="min-h-0 flex-1">
-            <MediaFileView key={video} kind="video" visible path={video} source={() => projectFileUrl(project.id, video)} />
-          </div>
-        </div>
-      ) : null}
-      {overview ? <div hidden={Boolean(video)} className="h-full">
-        <ProjectPanel project={project} onOpenVideo={setVideo} />
-      </div> : null}
+      {videoContent}{overviewContent}
     </aside>
   )
 }
@@ -85,7 +104,7 @@ function ProjectPanel({ project, onOpenVideo }: { project: Project; onOpenVideo:
       ref={root}
       data-project-panel
       data-motion={shown && working ? 'live' : 'paused'}
-      className="flex h-full flex-col gap-5 overflow-y-auto px-4 py-5"
+      className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
     >
       <ProjectCoordinator project={shownProject} coordinator={data?.coordinator} canEdit={project.role === 'admin'} />
       {data?.status_canvas?.html ? (

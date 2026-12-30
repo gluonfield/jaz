@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Archive, Folder, FolderOpen, Lock, SquarePen, Users } from 'lucide-react'
+import { Archive, ChevronRight, Folder, FolderOpen, Lock, SquarePen, Users } from 'lucide-react'
 import { motion, Reorder, type Transition, useDragControls } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatedList, AnimatedListItem } from '@/components/ui/AnimatedList'
@@ -39,9 +39,9 @@ import {
 
 const COLLAPSED_PROJECTS_KEY = 'jaz.sidebar.collapsedProjects'
 const MORE_ACTION_CLASS =
-  'flex h-[30px] items-center rounded-lg pr-2.5 text-[13px] text-ink-3 opacity-80 transition-[background-color,color,opacity] duration-150 hover:bg-list-hover hover:text-ink hover:opacity-100 max-sm:h-11 max-sm:pr-3 max-sm:text-[15px]'
-const SECTION_LABEL_CLASS = 'text-[13px] font-medium text-ink-3 max-sm:text-[15px]'
-const GROUP_LABEL_CLASS = 'text-[13px] font-medium text-ink max-sm:text-[15px]'
+  'flex h-[30px] items-center rounded-lg pr-2.5 text-[13px] text-ink-2 transition-[background-color,color] duration-150 hover:bg-list-hover hover:text-ink max-sm:h-11 max-sm:pr-3 max-sm:text-[15px]'
+const SECTION_LABEL_CLASS = 'text-[11.5px] font-semibold tracking-[0.015em] text-ink-2 max-sm:text-[13px]'
+const GROUP_LABEL_CLASS = 'text-[13px] font-semibold text-ink max-sm:text-[15px]'
 const ROW_SPRING: Transition = { type: 'spring', stiffness: 420, damping: 34 }
 
 function storedCollapsedProjects(): Set<string> {
@@ -168,7 +168,7 @@ function ProjectGroup({
     setMenu(point)
   })
   const hasThreads = group.items.length > 0
-  const rowHoverActionClass = `grid size-6 place-items-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover/project:opacity-100 [@media(hover:none)]:opacity-100 ${hasThreads ? 'opacity-0' : ''}`
+  const rowHoverActionClass = `grid size-6 place-items-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-focus-within/project:opacity-100 group-hover/project:opacity-100 [@media(hover:none)]:opacity-100 ${hasThreads ? 'opacity-0' : ''}`
   const handleTap = () => {
     if (menu) return
     if (hasThreads) onToggle()
@@ -211,7 +211,8 @@ function ProjectGroup({
           </span>
         </motion.button>
         {project ? (
-          <div className="flex items-center gap-0.5">
+          <div className="relative flex items-center gap-0.5">
+            {hasThreads ? <ChevronRight size={13} aria-hidden className={`pointer-events-none absolute right-1.5 text-ink-3 group-focus-within/project:invisible group-hover/project:invisible [@media(hover:none)]:hidden motion-safe:transition-transform ${collapsed ? '' : 'rotate-90'}`} /> : null}
             <Link
               to="/spaces/$spaceId"
               params={{ spaceId: project.id }}
@@ -238,12 +239,14 @@ function ProjectGroup({
       {project ? <ProjectActions project={project} point={menu} onClose={() => setMenu(null)} /> : null}
       {hasThreads ? (
         <Collapse open={!collapsed}>
-          <SessionRows
-            items={items}
-            groupKey={group.key}
-            shortcutByID={shortcutByID}
-            reserveIconSpace={Boolean(project)}
-          />
+          <div className={project ? 'ml-[18px] border-l border-ink/10 pl-2' : ''}>
+            <SessionRows
+              items={items}
+              groupKey={group.key}
+              shortcutByID={shortcutByID}
+              reserveIconSpace={false}
+            />
+          </div>
           {items.length < group.items.length ? (
             <button
               type="button"
@@ -310,7 +313,7 @@ function UngroupedSessions({
   shortcutByID: Map<string, number>
 }) {
   return (
-    <div className="not-first:mt-3">
+    <div className="not-first:mt-4">
       <p
         className={`flex h-[30px] items-center px-2.5 max-sm:h-11 max-sm:px-3 ${SECTION_LABEL_CLASS}`}
       >
@@ -511,7 +514,7 @@ export function SidebarSessions({ open }: { open: boolean }) {
 
   return (
     <HoverCardGroup>
-      <section className="flex shrink-0 flex-col gap-3">
+      <section className="flex shrink-0 flex-col gap-4 pb-4">
         <PinnedSessions
           items={sections.pinnedItems}
           shortcutByID={shortcutByID}

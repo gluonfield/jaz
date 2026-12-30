@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AgentLogo, hasAgentLogo } from '@/components/acp/AgentLogo'
 import { ReasoningEffortSlider } from '@/components/acp/ReasoningEffortSlider'
 import { AgentTabs, agentTabsWidth, useAgentSwipe, type AgentChoice } from '@/components/session/AgentTabs'
-import { Pop, Roll, SWAP, Tick, useDirection, usePickerTrigger } from '@/components/session/pickerMotion'
+import { Pop, Roll, Tick, useDirection, usePickerTrigger } from '@/components/session/pickerMotion'
 import { Button } from '@/components/ui/Button'
 import { Popover } from '@/components/ui/Popover'
 import { SwitchTrack } from '@/components/ui/Switch'
@@ -16,14 +16,8 @@ import { modelSuggestionFor, modelSuggestionLabel } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
 
 const list = {
-  rest: { transition: { staggerChildren: 0.025, delayChildren: 0.03 } },
   exit: (direction: number) => ({ x: direction * -16, opacity: 0, transition: { duration: 0.14 } }),
 }
-const row = {
-  enter: (direction: number) => ({ x: direction * 16, opacity: 0 }),
-  rest: { x: 0, opacity: 1, transition: SWAP },
-}
-
 function ModelList({
   direction,
   models,
@@ -47,10 +41,9 @@ function ModelList({
       aria-label="Models"
       custom={direction}
       variants={list}
-      initial="enter"
-      animate="rest"
+      initial={false}
       exit="exit"
-      className="absolute inset-0 overflow-x-hidden overflow-y-auto"
+      className="absolute inset-0 overflow-x-hidden overflow-y-auto px-1"
       onKeyDown={(event) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
           return
@@ -64,21 +57,19 @@ function ModelList({
       {models.map((model, index) => {
         const on = model === selected
         return (
-          <motion.button
+          <button
             key={model.value}
             type="button"
             role="menuitemradio"
             aria-checked={on}
             tabIndex={on || (!selected && index === 0) ? 0 : -1}
-            custom={direction}
-            variants={row}
             disabled={disabled}
             onClick={() => onPick(model)}
-            className={`flex h-7 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 ${on ? 'text-ink' : 'text-ink-2'}`}
+            className={`flex h-8 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 ${on ? 'bg-primary-soft font-medium text-primary-strong' : 'text-ink-2'}`}
           >
             <span className="min-w-0 flex-1 truncate">{model.label}</span>
             <Tick on={on} />
-          </motion.button>
+          </button>
         )
       })}
       {models.length ? null : <div className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">{loading ? 'Loading models…' : 'No models'}</div>}
@@ -142,7 +133,7 @@ export function ModelSelect({
   const adjustable = effortOptions.length > 1
   const listed = Boolean(tabs || suggestions.length || loading)
   const focusSelection = useCallback((dialog: HTMLElement | null) => {
-    const model = dialog?.querySelector<HTMLElement>('[role="menuitemradio"][tabindex="0"]')
+    const model = dialog?.querySelector<HTMLElement>('[role="menu"]:not([inert]) [role="menuitemradio"][tabindex="0"]')
     const target = model ?? dialog?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')
     target?.focus()
   }, [])
@@ -156,7 +147,8 @@ export function ModelSelect({
           triggerRef.current?.focus()
         }}
         placement={placement}
-        align={align}
+        align={align ?? 'end'}
+        gap={24}
         trigger={
           <Button
             ref={triggerRef}
@@ -189,7 +181,7 @@ export function ModelSelect({
         >
           {tabs ? <AgentTabs {...tabs} disabled={disabled} /> : null}
           {listed ? (
-            <div className="relative h-35 overflow-hidden">
+            <div className="relative h-40 overflow-hidden">
               <AnimatePresence custom={agentDirection}>
                 <ModelList
                   key={agent?.value}

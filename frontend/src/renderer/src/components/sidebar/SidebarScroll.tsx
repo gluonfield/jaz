@@ -7,7 +7,7 @@ export const NAV_LINK_CLASS =
   'group flex h-[30px] items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-list-hover max-sm:h-11 max-sm:px-3 max-sm:text-[15px]'
 
 export const PANEL_ICON_BUTTON_CLASS =
-  'grid size-[30px] shrink-0 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-list-hover hover:text-ink focus-visible:bg-list-hover focus-visible:ring-2 focus-visible:ring-primary/40 max-sm:size-11'
+  'grid size-10 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-list-hover hover:text-ink focus-visible:bg-list-hover focus-visible:ring-2 focus-visible:ring-primary/40 max-sm:size-11'
 
 const ACTIVE_ROW_SPRING = { type: 'spring', duration: 0.3, bounce: 0 } as const
 
@@ -21,7 +21,7 @@ export function ActiveRowHighlight({ layoutId }: { layoutId: string }) {
       layoutId={layoutId}
       transition={reducedMotion ? { duration: 0 } : ACTIVE_ROW_SPRING}
       style={{ borderRadius: 8 }}
-      className="absolute inset-0 -z-10 bg-list-active"
+      className="absolute inset-0 -z-10 bg-primary-soft"
     />
   )
 }
@@ -30,8 +30,8 @@ export function ActiveRowHighlight({ layoutId }: { layoutId: string }) {
 // holds the rows that stay under it while the list scrolls.
 export function SidebarHeader({ children, below }: { children: ReactNode; below?: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col gap-px pl-1.5 pr-3 pt-1.5 pb-px max-sm:px-4 max-sm:pt-2">
-      <div className="flex items-center gap-px">{children}</div>
+    <div className="flex shrink-0 flex-col gap-2 pl-2 pr-3 pt-1.5 pb-px max-sm:px-4 max-sm:pt-2">
+      <div className="flex items-center gap-1.5">{children}</div>
       {below}
     </div>
   )
@@ -92,7 +92,7 @@ export function SidebarScroll({ mobile, children }: { mobile: boolean; children:
       <nav
         ref={navRef}
         onScroll={updateNavEdge}
-        className="isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pl-1.5 pr-3 pt-4 max-sm:gap-6 max-sm:px-4"
+        className="isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pl-2 pr-3 pt-4 max-sm:gap-6 max-sm:px-4"
       >
         {/* Phones have no rail, so its tabs ride at the top of the drawer. */}
         {mobile && (

@@ -25,7 +25,7 @@ export const SECTIONS = [
 
 // The rail holds two groups on the same ground: Chats with Bots, then Apps
 // leading the apps that connected servers and plugins add.
-const GROUP_CLASS = 'flex flex-col gap-[5px] rounded-[13px] bg-bg/50 p-1 dark:bg-bg/30'
+const GROUP_CLASS = 'flex flex-col gap-1'
 const APPS_AT = SECTIONS.findIndex(({ to }) => to === '/apps')
 
 export type RailTab = 'chat' | 'settings' | (typeof SECTIONS)[number]['to'] | `/apps/${string}/${string}` | `/plugins/${string}`
@@ -123,7 +123,7 @@ export function NavRail({
   ))
 
   return (
-    <nav ref={rail} aria-label="Sections" className="flex w-[60px] shrink-0 flex-col items-center gap-2 overflow-y-auto pb-2 max-sm:hidden">
+    <nav ref={rail} aria-label="Sections" className="flex w-[52px] shrink-0 flex-col items-center gap-4 overflow-y-auto pb-3 pt-1.5 max-sm:hidden">
       <div className={GROUP_CLASS}>
         <Link
           to={current ? '/sessions/$sessionId' : '/new'}

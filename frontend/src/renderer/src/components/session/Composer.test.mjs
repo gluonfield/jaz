@@ -72,7 +72,7 @@ test('threads, bot chats and New task share one capsule that rests thin and open
   expect(attached.radius).toBe(24)
   expect(attached.height).toBe(48 + 64 + 8 + 6)
 
-  // With effects off the card wears a hairline at rest and a 2px ring while focused.
-  expect(calm.idle).toMatch(/0px 0px 0px 1px/)
+  // With effects off the capsule stays borderless at rest and gains a 2px focus ring.
+  expect(calm.idle).toBe('none')
   expect(calm.focused).toMatch(/0px 0px 0px 2px/)
 }, 30_000)

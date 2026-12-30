@@ -47,8 +47,8 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
 // card clips its contents while the panel's width animates.
 export function SidePanelCard({ open, expanded, children }: { open: boolean; expanded?: boolean; children: ReactNode }) {
   return (
-    <div className={`h-full sm:pr-2 sm:pb-2 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_200ms_ease-out]' : ''}`}>
-      <div className={`h-full overflow-hidden bg-surface transition-opacity duration-200 sm:rounded-[13px] sm:shadow-xs ${open ? '' : 'sm:opacity-0'}`}>
+    <div className={`h-full sm:pr-3 sm:pb-3 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_200ms_ease-out]' : ''}`}>
+      <div className={`h-full overflow-hidden bg-bg transition-opacity duration-200 sm:rounded-[14px] sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
     </div>

@@ -85,7 +85,7 @@ function Turn({ live, onResize, children }: { live: boolean; onResize?: () => vo
   const box = useEasedHeight(live, { standing: true, onResize })
   return (
     <div ref={box} className={live ? '-mb-1 overflow-y-clip' : '-mb-1'}>
-      <div className="flex flex-col gap-4 pb-1">{children}</div>
+      <div className="flex flex-col gap-4 pb-1 max-sm:gap-2">{children}</div>
     </div>
   )
 }
@@ -291,7 +291,7 @@ export const Transcript = memo(function Transcript({
   return (
     // Turns are spaced wider than the sections inside one turn; at the same gap
     // there is nothing marking where a turn ends and the next begins.
-    <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none] gap-7" aria-busy={paging?.loading}>
+    <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none] gap-5 max-sm:gap-3.5" aria-busy={paging?.loading}>
       {visibleTurns.map((turn, visibleTurnIndex) => {
         const turnIndex = historyStart + visibleTurnIndex
         const active = working && turnIndex === turns.length - 1

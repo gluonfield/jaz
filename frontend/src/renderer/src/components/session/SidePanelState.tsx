@@ -15,7 +15,7 @@ import type { MCPAppThread } from '@/lib/mcpAppThread'
 import { OVERVIEW_PANEL_WIDTH, environmentTab, fileTabId, publishedAppTab, sidePanelTabs, pluginViewTab, refreshPluginTabs, type NewSidePanelTab, type PanelPresentation, type PublishedAppRef, type SidePanelMode, type SidePanelTab, type SidePanelTabs } from '@/lib/sidePanelTabs'
 
 const FILE_MIN_THREAD_WIDTH = 398
-const FILE_MIN_WIDTH = 414
+const FILE_MIN_WIDTH = 368
 
 function isFileReader(tab?: SidePanelTab) {
   return tab?.kind === 'file' && tab.file !== null
@@ -111,11 +111,14 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const panelMinimum = reading ? FILE_MIN_WIDTH : 400
   const maxWidth = Math.max(240, containerWidth - threadMinimum)
   const minWidth = Math.min(panelMinimum, maxWidth)
-  const preferred = widthOverride ?? (reading ? Math.min(850, Math.round(window.innerWidth * 0.448)) : undefined)
-  const width = mode === 'overview' ? OVERVIEW_PANEL_WIDTH : clampWidth(preferred ?? Math.max(640, containerWidth * 0.6), minWidth, maxWidth)
+  const [preferredMin, preferredRatio, preferredMax] = reading ? [384, 0.36, 520] : [440, 0.46, 680]
+  const preferred = widthOverride ?? clampWidth(containerWidth * preferredRatio, preferredMin, preferredMax)
+  const width = mode === 'overview' ? OVERVIEW_PANEL_WIDTH : clampWidth(preferred, minWidth, maxWidth)
   // Let CSS follow the list's animation between ResizeObserver updates.
   const availableCSS = `max(240px, 100% - ${threadMinimum}px)`
-  const preferredCSS = preferred === undefined ? 'max(640px, 60%)' : `${preferred}px`
+  const preferredCSS = widthOverride === undefined
+    ? `clamp(${preferredMin}px, ${preferredRatio * 100}%, ${preferredMax}px)`
+    : `${widthOverride}px`
   const widthStyle = mode === 'tabs'
     ? `clamp(min(${panelMinimum}px, ${availableCSS}), ${preferredCSS}, ${availableCSS})`
     : `${width}px`

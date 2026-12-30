@@ -32,7 +32,7 @@ export function ComposerCard({
   streaming,
   suggestedPrompt,
   autoFocus,
-  placeholder = 'Ask anything, or hand your assistant a task…',
+  placeholder = 'Ask anything…',
   disabled = false,
   planAvailable = false,
   planModeActive = false,

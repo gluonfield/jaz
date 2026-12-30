@@ -102,7 +102,7 @@ function BoardRoot() {
   )
 }
 
-const SIDEBAR_DEFAULT_WIDTH = 257
+const SIDEBAR_DEFAULT_WIDTH = 232
 const SIDEBAR_MIN_WIDTH = 200
 const SIDEBAR_MAX_WIDTH = 480
 const SIDEBAR_PREF_KEY = 'jaz.sidebar'
@@ -313,7 +313,7 @@ function RootLayout() {
     <span className="ml-3 text-[13px] font-medium text-ink-2">Settings</span>
   ) : (
     <>
-      <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5">
+      <div id="titlebar-slot" className="relative z-shell ml-3.5 flex min-w-0 flex-1 items-center gap-2.5">
         <TitlebarSlotOutlet />
       </div>
       <div id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5">
@@ -327,7 +327,7 @@ function RootLayout() {
       <ToastProvider>
         <div className="app-chrome flex h-full flex-col" data-sidebar-open={sidebarOpen || undefined}>
           {isMobile && (
-            <div className="titlebar-drag flex h-[52px] shrink-0 items-center pl-2 pr-3">
+            <div className="titlebar-drag workspace-bar flex h-[54px] shrink-0 items-center pl-2 pr-3">
               {navigation}
               {titleRow}
             </div>
@@ -338,11 +338,11 @@ function RootLayout() {
                 content floats beside them as cards. */}
             <div className="flex shrink-0 flex-col">
               {!isMobile && (
-                <div className="titlebar-drag flex h-[60px] shrink-0 items-center overflow-hidden [contain:inline-size]">
+                <div className="titlebar-drag flex h-[70px] shrink-0 items-center overflow-hidden [contain:inline-size]">
                   <SidebarWorkspaceSwitcher
                     rail={!listVisible}
                     showWithoutCloud
-                    className={`min-w-0 ${!listVisible ? 'mx-auto' : isMacDesktop ? 'ml-[84px] mr-3' : 'mx-3'}`}
+                    className={`min-w-0 ${!listVisible ? 'mx-auto' : isMacDesktop ? 'ml-[84px] mr-3' : 'mx-3.5'}`}
                   />
                 </div>
               )}
@@ -386,17 +386,17 @@ function RootLayout() {
               </div>
             </div>
 
-            <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-2">
+            <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-3">
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
               <div
                 inert={expanded}
-                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
+                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-3 sm:mb-3 sm:rounded-[14px] sm:shadow-(--shadow-workspace) sm:[--titlebar-height:52px]"
               >
                 {!isMobile && (
                   <div
                     // Settings sits below the row, so nothing should show through it there.
-                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
+                    className="titlebar-drag workspace-bar absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5"
                   >
                     {!expanded && navigation}
                     {titleRow}
