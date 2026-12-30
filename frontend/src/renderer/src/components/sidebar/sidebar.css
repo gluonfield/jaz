@@ -1,0 +1,68 @@
+/* The desktop column drives the card's layout on every frame. Animating the
+ * reveal separately from the stored width keeps resizing and width reset direct. */
+@property --sidebar-reveal {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.app-chrome {
+  transition: --sidebar-reveal 200ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  &[data-sidebar-open] {
+    --sidebar-reveal: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.sidebar-column {
+  width: calc(var(--sidebar-width) * var(--sidebar-reveal));
+  flex-shrink: 0;
+  overflow: clip;
+
+  &[data-settings-menu] {
+    --sidebar-reveal: 1;
+  }
+
+  @media (width < 40rem) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: var(--z-drawer);
+    width: 100%;
+    translate: calc((var(--sidebar-reveal) - 1) * 100%);
+  }
+}
+
+.sidebar-column-content {
+  @media (width >= 40rem) {
+    opacity: var(--sidebar-reveal);
+    translate: calc((var(--sidebar-reveal) - 1) * 12px);
+  }
+}
+
+.titlebar-navigation {
+  --titlebar-control-size: 30px;
+  --titlebar-control-gap: 4px;
+
+  > button + button {
+    margin-inline-start: var(--titlebar-control-gap);
+  }
+
+  @media (width < 40rem) {
+    --titlebar-control-size: 40px;
+  }
+}
+
+/* The shortcut and thread title share the same progress as the column. */
+.sidebar-new-chat {
+  --shortcut-reveal: calc(1 - var(--sidebar-reveal));
+  width: calc((var(--titlebar-control-size) + var(--titlebar-control-gap)) * var(--shortcut-reveal));
+  padding-inline-start: calc(var(--titlebar-control-gap) * var(--shortcut-reveal));
+  flex-shrink: 0;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+  opacity: var(--shortcut-reveal);
+}

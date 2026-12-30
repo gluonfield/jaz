@@ -1,5 +1,4 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
-import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 
 export function BottomDock({
@@ -36,12 +35,12 @@ export function BottomDock({
           last line of the thread got sliced by the composer instead of fading
           out under it. */}
       <div aria-hidden className={`absolute inset-0 -z-10 transition-opacity duration-300 [background:linear-gradient(to_bottom,transparent,var(--color-bg)_24px)] ${floating ? 'opacity-0' : ''}`} />
-      <SidebarAnchor className={`pointer-events-none relative ${compact ? 'px-3' : THREAD_COLUMN_CLASS}`}>
+      <div className={`pointer-events-none relative ${compact ? 'px-3' : THREAD_COLUMN_CLASS}`}>
         <div className="pointer-events-auto absolute inset-x-0 bottom-full">{before}</div>
         <div className={`pointer-events-auto rounded-composer transition-shadow duration-300 ${floating ? 'shadow-raised' : ''}`}>
           {children}
         </div>
-      </SidebarAnchor>
+      </div>
     </div>
   )
 }

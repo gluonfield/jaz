@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, createLucideIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import type { BrowserNavigationDirection } from '@shared/browserNavigation'
 
-const CONTROL_CLASS = 'grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-lg text-ink-2 transition-colors duration-150 not-disabled:hover:bg-list-hover not-disabled:hover:text-ink disabled:cursor-default disabled:opacity-30 max-sm:size-10'
+const CONTROL_CLASS = 'grid size-[var(--titlebar-control-size)] shrink-0 cursor-pointer place-items-center rounded-lg text-ink-2 transition-colors duration-150 not-disabled:hover:bg-list-hover not-disabled:hover:text-ink disabled:cursor-default disabled:opacity-30'
 
 const SidebarIcon = createLucideIcon('sidebar-rounded', [
   ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '4', key: 'frame' }],
@@ -38,7 +38,7 @@ export function TitlebarNavigation({
   useSyncExternalStore(subscribe, () => window.navigation.currentEntry)
 
   return (
-    <div role="group" aria-label="Window navigation" className="flex items-center gap-1 [&_svg]:stroke-[1.75]">
+    <div role="group" aria-label="Window navigation" className="titlebar-navigation flex items-center [&_svg]:stroke-[1.75]">
       {hasPanel && (
         <button
           type="button"
@@ -87,9 +87,11 @@ export function TitlebarNavigation({
         </>
       )}
       {newChat && (
-        <Link to="/new" aria-label="New chat" aria-keyshortcuts="Meta+N" title="New chat" className={CONTROL_CLASS}>
-          <NewChatIcon className="size-4 max-sm:size-[18px]" aria-hidden />
-        </Link>
+        <div className="sidebar-new-chat" inert={panelOpen}>
+          <Link to="/new" aria-label="New chat" aria-keyshortcuts="Meta+N" title="New chat" className={CONTROL_CLASS}>
+            <NewChatIcon className="size-4 max-sm:size-[18px]" aria-hidden />
+          </Link>
+        </div>
       )}
     </div>
   )

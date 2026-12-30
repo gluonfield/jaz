@@ -125,20 +125,6 @@
   will-change: transform;
 }
 
-/* While the card clips the slide, let the old view extend past the new
- * board edge and ease the single camera refit into place. */
-main[data-sliding]:has(.canvas-chat-card) {
-  overflow: visible;
-}
-
-main[data-sliding] .canvas .react-flow {
-  overflow: visible !important;
-}
-
-main[data-sliding] .canvas-board:not(.canvas-busy) .react-flow__viewport {
-  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
 .canvas-busy .canvas-card,
 .canvas-busy .canvas-edge-label {
   pointer-events: none;

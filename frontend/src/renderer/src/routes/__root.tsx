@@ -5,8 +5,8 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
-import { motion, useReducedMotion } from 'motion/react'
 import {
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -24,7 +24,6 @@ import { NavRail, railTab } from '@/components/sidebar/NavRail'
 import { BotsPanel } from '@/components/bots/BotsPanel'
 import { ChatPanel } from '@/components/sidebar/ChatPanel'
 import { Sidebar } from '@/components/sidebar/Sidebar'
-import { SidebarAnchor, SidebarLayout } from '@/components/sidebar/SidebarLayout'
 import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceSwitcher'
 import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
@@ -103,8 +102,6 @@ function BoardRoot() {
   )
 }
 
-const INSTANT = { duration: 0 }
-const SIDEBAR_SLIDE = { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
 const SIDEBAR_DEFAULT_WIDTH = 257
 const SIDEBAR_MIN_WIDTH = 200
 const SIDEBAR_MAX_WIDTH = 480
@@ -180,12 +177,8 @@ function RootLayout() {
     void navigate({ to: '.', search: (prev) => ({ ...prev, settings: undefined, plugin: undefined }) })
   }, [navigate])
 
-  // Phone: the sidebar is a full-screen drawer (CSS `max-sm:w-full`) that slides
-  // over the thread rather than a resizable column, and auto-dismisses on
-  // navigation to reveal the thread underneath. On desktop the thread panel
-  // belongs to Chat and Bots; the other sections take the full card.
-  // Only the toggle animates the panel: switching tabs hides and restores it
-  // instantly.
+  // The sidebar overlays the page on phones and closes on navigation.
+  // On desktop, Chat and Bots keep the list beside the content card.
   const isMobile = useIsMobile()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const tab = railTab(pathname, settingsOpen)
@@ -290,17 +283,6 @@ function RootLayout() {
     }
   })
 
-  const reducedMotion = useReducedMotion()
-  const slide = resizing || reducedMotion ? INSTANT : SIDEBAR_SLIDE
-  // Motion registers layout tracking at mount, even when the first route has no
-  // sidebar. Keep it mounted and only project changes to the column toggle.
-  const transition = !isMobile && hasPanel ? slide : INSTANT
-  const position = useMemo(() => ({
-    layout: 'position',
-    layoutDependency: columnOpen,
-    transition,
-  } as const), [columnOpen, transition])
-  const main = useRef<HTMLElement>(null)
   // On desktop there's no titlebar strip: the window buttons sit above the
   // thread list and hide while the list is collapsed, so they never jump.
   useEffect(() => {
@@ -312,7 +294,7 @@ function RootLayout() {
       hasPanel={hasPanel}
       panelOpen={panelOpen}
       // Bots start bots from their own panel, not threads.
-      newChat={hasPanel && !panelOpen && tab !== '/bots'}
+      newChat={hasPanel && tab !== '/bots'}
       isMobile={isMobile}
       onToggleSidebar={() => setSidebarOpen((open) => !open)}
       onNavigate={handleBrowserNavigation}
@@ -334,16 +316,16 @@ function RootLayout() {
       <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5">
         <TitlebarSlotOutlet />
       </div>
-      <SidebarAnchor id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5">
+      <div id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5">
         <TitlebarActionsOutlet />
-      </SidebarAnchor>
+      </div>
     </>
   )
 
   return (
     <TitlebarProvider>
       <ToastProvider>
-        <div className="app-chrome flex h-full flex-col">
+        <div className="app-chrome flex h-full flex-col" data-sidebar-open={sidebarOpen || undefined}>
           {isMobile && (
             <div className="titlebar-drag flex h-[52px] shrink-0 items-center pl-2 pr-3">
               {navigation}
@@ -366,20 +348,13 @@ function RootLayout() {
               )}
               <div className="flex min-h-0 flex-1">
                 <NavRail tab={tab} onOpenSidebar={() => setSidebarOpen(true)} onOpenSettings={openSettings} />
-                <motion.div
-                  className={`shrink-0 max-sm:overflow-hidden max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-drawer max-sm:w-full! ${hasPanel || settingsMenu ? '' : 'hidden'}`}
+                <div
+                  className={`sidebar-column ${hasPanel || settingsMenu ? '' : 'hidden'}`}
                   inert={!columnOpen}
-                  initial={false}
-                  style={{ width: columnOpen ? sidebarWidth : 0 }}
-                  animate={{ x: isMobile && !columnOpen ? '-100%' : 0 }}
-                  transition={slide}
+                  data-settings-menu={settingsMenu || undefined}
+                  style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
                 >
-                  <motion.div
-                    className="h-full"
-                    initial={false}
-                    animate={isMobile || columnOpen ? { opacity: 1, x: 0 } : { opacity: 0, x: -12 }}
-                    transition={slide}
-                  >
+                  <div className="sidebar-column-content h-full">
                     <Sidebar
                       width={sidebarWidth}
                       mobile={isMobile}
@@ -406,44 +381,34 @@ function RootLayout() {
                         </>
                       )}
                     </Sidebar>
-                  </motion.div>
-                </motion.div>
+                  </div>
+                </div>
               </div>
             </div>
 
             <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-2">
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
-              <motion.div
-                {...position}
-                layout
+              <div
                 inert={expanded}
                 className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-2 sm:mb-2 sm:rounded-[13px] sm:shadow-xs sm:[--titlebar-height:46px]"
               >
-                <SidebarLayout value={position}>
-                  {!isMobile && (
-                    <SidebarAnchor
-                      // Settings sits below the row, so nothing should show through it there.
-                      className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
-                    >
-                      {!expanded && navigation}
-                      {titleRow}
-                    </SidebarAnchor>
-                  )}
-                  <motion.main
-                    {...position}
-                    ref={main}
-                    onLayoutAnimationStart={() => main.current?.toggleAttribute('data-sliding', transition.duration > 0)}
-                    onLayoutAnimationComplete={() => main.current?.removeAttribute('data-sliding')}
-                    className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"
+                {!isMobile && (
+                  <div
+                    // Settings sits below the row, so nothing should show through it there.
+                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
                   >
-                    <SidePanelSlot value={sidePanelSlot}>
-                      <SidePanelNavigation value={expanded ? navigation : null}>
-                        <Outlet />
-                      </SidePanelNavigation>
-                    </SidePanelSlot>
-                  </motion.main>
-                </SidebarLayout>
+                    {!expanded && navigation}
+                    {titleRow}
+                  </div>
+                )}
+                <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
+                  <SidePanelSlot value={sidePanelSlot}>
+                    <SidePanelNavigation value={expanded ? navigation : null}>
+                      <Outlet />
+                    </SidePanelNavigation>
+                  </SidePanelSlot>
+                </main>
 
                 <MCPApps />
 
@@ -455,7 +420,7 @@ function RootLayout() {
                   onSectionChange={goToSettingsSection}
                   onClose={closeSettings}
                 />
-              </motion.div>
+              </div>
               {/* A thread's side panel floats here as its own card. */}
               <div ref={setPanelSlot} className="contents" />
             </div>

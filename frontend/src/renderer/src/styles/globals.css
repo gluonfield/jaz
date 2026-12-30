@@ -7,6 +7,7 @@
 @import './document.css';
 @import './tasks.css';
 @import './session-plan.css';
+@import '../components/sidebar/sidebar.css';
 
 /* Class-based dark mode: tokens are redefined under :root.dark below, so the
  * `dark:` variant is only needed for the rare per-element tweak. `.night` is
