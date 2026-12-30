@@ -617,7 +617,7 @@ async function verifyInlineWidgets(expected: 'web' | 'electron') {
   setApiBaseUrl(window.location.origin)
   await exerciseBotArtifactDelivery(false)
   await exerciseBotArtifactDelivery()
-  window.smoke.result({ ok: true, checks: ['Regular thread and bot chat widgets render inline on ' + expected] })
+  window.smoke.result({ ok: true, checks: ['Regular thread and bot chat widgets render inline on ' + expected, 'Reloaded bot artifact card reopens its app once'] })
 }
 
 const suite = new URLSearchParams(location.search).get('suite')

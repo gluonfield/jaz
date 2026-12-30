@@ -317,6 +317,9 @@ export function botChat(
     items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   }
   items.push(...pending)
+  const presentedApps = new Set(events.flatMap(({ session_id, artifact }) =>
+    session_id === self.id && artifact?.kind === 'app' && artifact.presented ? [artifact.app.id] : [],
+  ))
   const entries: ChatEntry[] = []
   const questions = new Map<string, Extract<ChatEntry, { kind: 'question' }>>()
   const answers = new Map<string, ACPPermission>()
@@ -372,6 +375,7 @@ export function botChat(
       entries.push({ kind: 'artifact', ...source, event })
     } else if (event.type === 'acp_tool') {
       for (const { id, result } of completedAppResults(event, self.id)) {
+        if ('app' in result && presentedApps.has(result.app.id)) continue
         entries.push({ kind: 'deliverable', ...source, key: `app:${id}`, result })
       }
     } else if (event.type === 'permission_request' && event.permission && hasPermissionSurface(event.permission)) {

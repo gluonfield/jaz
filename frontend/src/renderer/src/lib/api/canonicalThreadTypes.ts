@@ -213,6 +213,13 @@ export type AgentTaskUsage = {
   total_tokens: number
 }
 
+export type ArtifactCard = {
+  id: string
+  in_library: boolean
+  kind: "artifact" | "document"
+  title: string
+}
+
 export type ArtifactEvent = {
   artifact_type?: string
   data?: unknown
@@ -565,9 +572,13 @@ export type PresentationEvent = {
   kind: PresentationKind & "map"
   map: PlaceMap
   presented?: boolean
+} | {
+  app: ArtifactCard
+  kind: PresentationKind & "app"
+  presented?: boolean
 }
 
-export type PresentationKind = "artifact" | "plugin-view" | "canvas" | "map"
+export type PresentationKind = "artifact" | "plugin-view" | "canvas" | "map" | "app"
 
 export type ProjectionOp = "append" | "replace"
 

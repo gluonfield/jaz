@@ -147,6 +147,10 @@ func (t *Service) Present(sessionID string, artifact *sessionevents.Presentation
 		events[0].ProjectionKey = fmt.Sprintf("map:%s:%d:%s", sessionID, session.Turn.StartedAt.UnixNano(), artifact.Map.Title)
 		events[0].ProjectionOp = sessionevents.ProjectionReplace
 	}
+	if artifact.App != nil {
+		events[0].ProjectionKey = artifact.App.ProjectionKey()
+		events[0].ProjectionOp = sessionevents.ProjectionReplace
+	}
 	if err := t.Store.AppendSessionEvents(sessionID, events...); err != nil {
 		return nil, err
 	}

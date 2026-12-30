@@ -58,7 +58,7 @@ type sessionLoader interface {
 	LoadSession(ref string) (storage.Session, error)
 }
 
-func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
+func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader, present func(string, *protocol.PresentationEvent) ([]string, error)) {
 	if server == nil || svc == nil {
 		return
 	}
@@ -79,13 +79,25 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 		if err != nil {
 			return nil, nil, err
 		}
-		threadScoped := sessionID != "" && !args.Save && !bundle.HasWidget()
-		app, _, err := svc.publishBundle(ctx, bundle, target, sessionID, key, threadScoped)
+		source := AppSource{
+			TargetAppID: target, ThreadID: sessionID, Key: key,
+			ThreadScoped: sessionID != "" && !args.Save && !bundle.HasWidget(),
+		}
+		app, _, err := svc.PublishBundle(ctx, bundle, source)
 		if errors.Is(err, storage.ErrAppApprovalRequired) {
-			return stageForApproval(ctx, svc, bundle, target, sessionID, key, threadScoped)
+			return stageForApproval(ctx, svc, bundle, source)
 		}
 		if err != nil {
 			return nil, nil, err
+		}
+		if present != nil && sessionID != "" {
+			event := &protocol.PresentationEvent{
+				Kind: protocol.PresentationApp,
+				App:  &protocol.ArtifactCard{ID: app.ID, Title: app.Title, Kind: app.Kind, InLibrary: app.InLibrary},
+			}
+			if _, err := present(sessionID, event); err != nil {
+				return nil, nil, err
+			}
 		}
 		note := "Created a thread artifact."
 		if app.InLibrary {
@@ -102,8 +114,8 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 	})
 }
 
-func stageForApproval(ctx context.Context, svc *Service, bundle appbundle.Bundle, targetAppID, sessionID, key string, threadScoped bool) (*mcpsdk.CallToolResult, any, error) {
-	draft, err := svc.stageDraft(ctx, bundle, targetAppID, sessionID, key, threadScoped)
+func stageForApproval(ctx context.Context, svc *Service, bundle appbundle.Bundle, source AppSource) (*mcpsdk.CallToolResult, any, error) {
+	draft, err := svc.StageDraft(ctx, bundle, source)
 	if err != nil {
 		return nil, nil, err
 	}

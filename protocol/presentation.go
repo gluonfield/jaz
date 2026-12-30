@@ -9,6 +9,7 @@ type PresentationKind string
 
 const (
 	PresentationArtifact   PresentationKind = "artifact"
+	PresentationApp        PresentationKind = "app"
 	PresentationPluginView PresentationKind = "plugin-view"
 	PresentationCanvas     PresentationKind = "canvas"
 	PresentationMap        PresentationKind = "map"
@@ -21,6 +22,18 @@ type PresentationEvent struct {
 	Artifact  *ArtifactEvent `json:"artifact,omitempty"`
 	View      *PluginView    `json:"view,omitempty"`
 	Map       *PlaceMap      `json:"map,omitempty"`
+	App       *ArtifactCard  `json:"app,omitempty"`
+}
+
+type ArtifactCard struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+	InLibrary bool   `json:"in_library"`
+}
+
+func (a ArtifactCard) ProjectionKey() string {
+	return "artifact-app:" + a.ID
 }
 
 // PlaceMap accepts a nullable pair for lookups. Presented pins have both coordinates.
@@ -74,26 +87,43 @@ func (p *PresentationEvent) UnmarshalJSON(data []byte) error {
 		}
 	}
 	// A presentation keeps only the payload its kind names.
-	artifact, view, placeMap := p.Artifact, p.View, p.Map
-	p.Artifact, p.View, p.Map = nil, nil, nil
+	artifact, view, placeMap, app := p.Artifact, p.View, p.Map, p.App
+	p.Artifact, p.View, p.Map, p.App = nil, nil, nil, nil
+	switch p.Kind {
+	case PresentationArtifact:
+		p.Artifact = artifact
+	case PresentationApp:
+		p.App = app
+	case PresentationPluginView:
+		p.View = view
+	case PresentationMap:
+		p.Map = placeMap
+	}
+	if !p.Valid() {
+		return errors.New("invalid presentation payload")
+	}
+	return nil
+}
+
+func (p *PresentationEvent) Valid() bool {
+	if p == nil {
+		return false
+	}
 	switch p.Kind {
 	case PresentationCanvas:
-		return nil
+		return p.Artifact == nil && p.View == nil && p.Map == nil && p.App == nil
 	case PresentationArtifact:
-		if artifact != nil && artifact.Title != "" && artifact.WidgetCode != "" {
-			p.Artifact = artifact
-			return nil
-		}
+		return p.View == nil && p.Map == nil && p.App == nil &&
+			p.Artifact != nil && p.Artifact.Title != "" && p.Artifact.WidgetCode != ""
+	case PresentationApp:
+		return p.Artifact == nil && p.View == nil && p.Map == nil &&
+			p.App != nil && p.App.ID != "" && p.App.Title != "" && (p.App.Kind == "artifact" || p.App.Kind == "document")
 	case PresentationPluginView:
-		if view != nil && view.Title != "" && view.WidgetCode != "" && view.File != "" {
-			p.View = view
-			return nil
-		}
+		return p.Artifact == nil && p.Map == nil && p.App == nil &&
+			p.View != nil && p.View.Title != "" && p.View.WidgetCode != "" && p.View.File != ""
 	case PresentationMap:
-		if placeMap != nil && len(placeMap.Places) > 0 {
-			p.Map = placeMap
-			return nil
-		}
+		return p.Artifact == nil && p.View == nil && p.App == nil &&
+			p.Map != nil && len(p.Map.Places) > 0
 	}
-	return errors.New("invalid presentation payload")
+	return false
 }

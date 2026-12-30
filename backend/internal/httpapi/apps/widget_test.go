@@ -131,7 +131,7 @@ func TestWidgetTicketAndOptimisticIncrement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = s.PublishBundle(ctx, bundle, id, "", ""); err != nil {
+	if _, _, err = s.PublishBundle(ctx, bundle, apps.AppSource{TargetAppID: id}); err != nil {
 		t.Fatal(err)
 	}
 	call("POST", route, "", issued.Ticket, `"rev-3"`, 412)

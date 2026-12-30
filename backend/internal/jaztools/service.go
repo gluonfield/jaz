@@ -516,7 +516,11 @@ func (s *Service) syncAppsToolsFor(slot *serverSlot, surface toolSurface) {
 	if (surface != threadSurface && surface != botSurface) || slot.server == nil || slot.appsTools || s.appsService == nil {
 		return
 	}
-	apps.AddMCPTools(slot.server, s.appsService, s.sessions)
+	var present func(string, *sessionevents.PresentationEvent) ([]string, error)
+	if surface == botSurface {
+		present = s.visualizeTools.Present
+	}
+	apps.AddMCPTools(slot.server, s.appsService, s.sessions, present)
 	slot.appsTools = true
 }
 

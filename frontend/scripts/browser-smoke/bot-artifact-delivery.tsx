@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { Transcript } from '@/components/session/Transcript'
 import { ChatLog } from '@/components/bots/ChatLog'
 import type { SessionEvent } from '@/lib/api/types'
+import { ArtifactPanelContext } from '@/lib/artifactPanel'
+import { keys } from '@/lib/query/keys'
 import { botChat } from '@/lib/bots'
 import { coalesceSessionEvents } from '@/lib/sessionEvents'
 
@@ -32,6 +34,7 @@ setTimeout(() => {
   let ready = 0
   let mounts = 0
   const prompts: string[] = []
+  const opened: string[] = []
   const receive = (message: MessageEvent) => {
     if (message.source === element.querySelector('iframe')?.contentWindow && message.data?.type === 'map-ready') ready += 1
   }
@@ -65,7 +68,11 @@ setTimeout(() => {
     }
   }
   const render = (key: string, initial?: SessionEvent[]) => root.render(
-    <StrictMode><QueryClientProvider client={client}><Chat key={key} initial={initial} /></QueryClientProvider></StrictMode>,
+    <StrictMode><QueryClientProvider client={client}>
+      <ArtifactPanelContext value={{ openPublishedApp: (app) => opened.push(app.id) }}>
+        <Chat key={key} initial={initial} />
+      </ArtifactPanelContext>
+    </QueryClientProvider></StrictMode>,
   )
   try {
     render('live')
@@ -94,6 +101,33 @@ setTimeout(() => {
     await window.smoke.capture(asBot ? 'bot-artifact-reloaded' : 'regular-widget-reloaded')
     update([{ ...event, seq: 317, artifact: { kind: 'artifact', presented: true, artifact: { title: 'Broken map', widget_code: '<script>throw new Error("Map rendering failed")</script>' } } }])
     await until(() => Boolean(element.querySelector('pre')?.textContent?.includes('Map rendering failed')))
+    if (asBot) {
+      const app = { id: 'thread-app', title: 'Persistent app', kind: 'artifact' as const, in_library: false }
+      const detailKey = keys.appDetail(app.id)
+      client.setQueryDefaults(detailKey, { staleTime: Infinity })
+      client.setQueryData(detailKey, app)
+      const card: SessionEvent = {
+        ...event, seq: 318,
+        artifact: { kind: 'app', presented: true, app },
+      }
+      const tool: SessionEvent = {
+        session_id: event.session_id, seq: 319, type: 'acp_tool', at: event.at,
+        acp: {
+          id: event.session_id, slug: event.session_id, agent: 'codex', session_id: event.session_id,
+          state: 'running', last_event_at: event.at, model: '',
+          tool_calls: [{ id: 'same-app', tool_name: 'create_artifact', title: 'Create artifact', status: 'completed', raw_output: { app_id: app.id, title: app.title } }],
+        },
+      }
+      const openButtons = () => [...element.querySelectorAll('button')].filter((button) => button.textContent === 'Open')
+      render('app-reloaded', [JSON.parse(JSON.stringify(card))])
+      await until(() => openButtons().length === 1)
+      if (!element.textContent?.includes('Thread artifact')) throw new Error('The replayed app lost its library state')
+      openButtons()[0].click()
+      if (opened[0] !== app.id) throw new Error('The replayed bot card did not reopen the app in its panel')
+      render('app-with-tool-history', [card, tool])
+      await until(() => mounts === 8)
+      if (openButtons().length !== 1) throw new Error('Provider output duplicated the durable bot card')
+    }
   } finally {
     root.unmount()
     element.remove()

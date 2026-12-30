@@ -71,7 +71,7 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 		t.Fatalf("PackFiles v1: %v", err)
 	}
 
-	draft1, err := svc.StageDraft(ctx, bundle1, "", "")
+	draft1, err := svc.StageDraft(ctx, bundle1, apps.AppSource{})
 	if err != nil {
 		t.Fatalf("StageDraft: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestLocalAppsLifecycleKVTicketsAndAI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft, err := svc.StageDraft(ctx, updatedBundle, app.ID, "")
+	draft, err := svc.StageDraft(ctx, updatedBundle, apps.AppSource{TargetAppID: app.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 	var group errgroup.Group
 	for range savers {
 		group.Go(func() error {
-			app, _, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+			app, _, err := svc.PublishBundle(ctx, document("# Report"), apps.AppSource{ThreadID: "thread", Key: "docs/report.md"})
 			ids <- app.ID
 			return err
 		})
@@ -290,16 +290,16 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 		}
 	}
 
-	edited, isNew, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), "", "thread", "docs/report.md")
+	edited, isNew, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), apps.AppSource{ThreadID: "thread", Key: "docs/report.md"})
 	if err != nil || isNew || edited.ID != saved[0].ID || edited.CurrentVersion != 2 {
 		t.Fatalf("saving the edited document: %+v new=%v err=%v", edited, isNew, err)
 	}
-	unchanged, _, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), edited.ID, "thread", "docs/report.md")
+	unchanged, _, err := svc.PublishBundle(ctx, document("# Report\n\nEdited."), apps.AppSource{TargetAppID: edited.ID, ThreadID: "thread", Key: "docs/report.md"})
 	if err != nil || unchanged.CurrentVersion != 2 {
 		t.Fatalf("saving an app's own content again: %+v err=%v", unchanged, err)
 	}
 	for _, other := range [][2]string{{"thread", "docs/other.md"}, {"other-thread", "docs/report.md"}} {
-		if _, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", other[0], other[1]); err != nil || !isNew {
+		if _, isNew, err := svc.PublishBundle(ctx, document("# Report"), apps.AppSource{ThreadID: other[0], Key: other[1]}); err != nil || !isNew {
 			t.Fatalf("saving %v: new=%v err=%v", other, isNew, err)
 		}
 	}
@@ -310,7 +310,7 @@ func TestSavingTheSameSourceKeepsOneApp(t *testing.T) {
 	if err := svc.DeleteApp(ctx, edited.ID); err != nil {
 		t.Fatalf("DeleteApp: %v", err)
 	}
-	again, isNew, err := svc.PublishBundle(ctx, document("# Report"), "", "thread", "docs/report.md")
+	again, isNew, err := svc.PublishBundle(ctx, document("# Report"), apps.AppSource{ThreadID: "thread", Key: "docs/report.md"})
 	if err != nil || !isNew || again.ID == edited.ID || again.CurrentVersion != 1 || len(library()) != 3 {
 		t.Fatalf("saving a removed document again: %+v new=%v err=%v", again, isNew, err)
 	}

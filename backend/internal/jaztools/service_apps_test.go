@@ -138,7 +138,7 @@ func TestChatArtifactLifecycle(t *testing.T) {
 	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
 	appsSvc := apps.NewService(store, store, nil, nil, root, t.TempDir())
 	service.SetApps(appsSvc)
-	thread, err := store.CreateSession(storage.CreateSession{Title: "Artifact source"})
+	thread, err := store.CreateSession(storage.CreateSession{Title: "Artifact source", SourceType: storage.SourceBot})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,10 +162,21 @@ func TestChatArtifactLifecycle(t *testing.T) {
 		return structured[map[string]any](t, res)
 	}
 
+	if err := store.StartSessionTurn(thread.ID, storage.Turn{Output: &storage.TurnOutput{User: true}}); err != nil {
+		t.Fatal(err)
+	}
 	initial := call(map[string]any{"title": "Prototype", "key": "prototype", "html": "<p>1</p>"})
 	id := initial["app_id"].(string)
 	if initial["in_library"] != false {
 		t.Fatalf("tool published a chat artifact to the library: %v", initial)
+	}
+	page, err := store.LoadTranscriptPage(ctx, thread.ID, storage.TranscriptPageRequest{Turns: 14, ChatOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Events) != 1 || page.Events[0].Artifact == nil || page.Events[0].Artifact.App == nil ||
+		page.Events[0].Artifact.App.ID != id || !page.Events[0].Artifact.Presented {
+		t.Fatalf("bot chat history did not retain the published app card: %+v", page.Events)
 	}
 	global, err := appsSvc.ListApps(ctx, storage.AppListFilter{Kind: storage.AppKindArtifact})
 	if err != nil || len(global) != 0 {

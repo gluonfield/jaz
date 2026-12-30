@@ -61,8 +61,9 @@ func wireSchemas() map[string]shape {
 		protocol.StatusRequested, protocol.StatusActive, protocol.StatusPaused, protocol.StatusBlocked,
 		protocol.StatusUsageLimited, protocol.StatusBudgetLimited, protocol.StatusComplete,
 	)
-	schemas["PresentationKind"] = stringEnum(protocol.PresentationArtifact, protocol.PresentationPluginView, protocol.PresentationCanvas, protocol.PresentationMap)
+	schemas["PresentationKind"] = stringEnum(protocol.PresentationArtifact, protocol.PresentationPluginView, protocol.PresentationCanvas, protocol.PresentationMap, protocol.PresentationApp)
 	schemas["ProviderSubagentStatus"] = stringEnum(protocol.SubagentRunning, protocol.SubagentCompleted, protocol.SubagentFailed, protocol.SubagentCancelled)
+	schemas["ArtifactCard"]["properties"].(shape)["kind"] = stringEnum("artifact", "document")
 	presentation := schemas["PresentationEvent"]
 	properties := presentation["properties"].(shape)
 	var variants []shape
@@ -71,7 +72,7 @@ func wireSchemas() map[string]shape {
 		payload string
 	}{
 		{protocol.PresentationArtifact, "artifact"}, {protocol.PresentationPluginView, "view"},
-		{protocol.PresentationCanvas, ""}, {protocol.PresentationMap, "map"},
+		{protocol.PresentationCanvas, ""}, {protocol.PresentationMap, "map"}, {protocol.PresentationApp, "app"},
 	} {
 		fields := shape{"kind": stringEnum(entry.kind)}
 		required := []string{"kind"}

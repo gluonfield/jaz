@@ -193,7 +193,7 @@ func (h *Handler) CreateDraft(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	draft, err := h.service.StageDraft(r.Context(), bundle, targetAppID, sourceThreadID)
+	draft, err := h.service.StageDraft(r.Context(), bundle, appscore.AppSource{TargetAppID: targetAppID, ThreadID: sourceThreadID})
 	if err != nil {
 		writeAppError(w, err)
 		return
@@ -298,7 +298,11 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request, requestedID st
 		if targetID == "new" {
 			targetID = ""
 		}
-		app, isNew, err = h.service.PublishBundle(r.Context(), bundle, targetID, strings.TrimSpace(body.SourceThreadID), strings.TrimSpace(body.SourceKey))
+		app, isNew, err = h.service.PublishBundle(r.Context(), bundle, appscore.AppSource{
+			TargetAppID: targetID,
+			ThreadID:    strings.TrimSpace(body.SourceThreadID),
+			Key:         strings.TrimSpace(body.SourceKey),
+		})
 	} else {
 		app, isNew, err = h.service.PublishFromDraft(r.Context(), appscore.PublishInput{
 			RequestedID:  requestedID,

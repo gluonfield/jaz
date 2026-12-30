@@ -767,6 +767,34 @@
         "type": "object",
         "x-jaz-generated": true
       },
+      "ArtifactCard": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "in_library": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "artifact",
+              "document"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "in_library"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
       "ArtifactEvent": {
         "properties": {
           "artifact_type": {
@@ -1993,6 +2021,23 @@
               "kind",
               "map"
             ]
+          },
+          {
+            "properties": {
+              "app": {
+                "$ref": "#/components/schemas/ArtifactCard"
+              },
+              "kind": {
+                "enum": [
+                  "app"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "app"
+            ]
           }
         ],
         "properties": {
@@ -2014,7 +2059,8 @@
           "artifact",
           "plugin-view",
           "canvas",
-          "map"
+          "map",
+          "app"
         ],
         "type": "string",
         "x-jaz-generated": true

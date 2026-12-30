@@ -35,7 +35,12 @@ export function appDeliverable(call: AppCall): AppDeliverable | null {
 }
 
 export function completedAppResults(event: SessionEvent, threadId: string) {
-  if (event.type !== 'acp_tool' || event.session_id !== threadId || event.acp?.id !== threadId) return []
+  if (event.session_id !== threadId) return []
+  const presentation = event.artifact
+  if (event.type === 'artifact' && presentation?.kind === 'app' && presentation.presented) {
+    return [{ id: `artifact:${event.seq ?? presentation.app.id}`, result: { app: presentation.app } }]
+  }
+  if (event.type !== 'acp_tool' || event.acp?.id !== threadId) return []
   return (event.acp.tool_calls ?? []).flatMap((call) => {
     if (!call.id || call.status !== 'completed') return []
     const result = appDeliverable(call)
