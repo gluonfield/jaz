@@ -14,13 +14,12 @@ import { composerConfig } from '@/lib/jazDefaults'
 import { useModelReasoningState } from '@/lib/modelReasoning'
 import {
   parseModelSelections,
-  retiredOpenAIModel,
   pickerEffortOptions,
   unavailableModelMessage,
   type ModelSelection,
   type PickerAgentOption,
 } from '@/lib/modelPicker'
-import { modelSuggestionFor } from '@/lib/modelSuggestion'
+import { modelSuggestionFor, retiredOpenAIModel } from '@/lib/modelSuggestion'
 import {
   NEW_SESSION_AGENT_KEY,
   NEW_SESSION_CLOUD_PROFILE_KEY,
@@ -119,11 +118,9 @@ export function useNewThreadControls(
     if (!agents.includes(next)) return
     const key = selectionKeyFor(next)
     selectRuntime(next)
-    const modelAllowed = !targetCloud?.models?.length
-      || targetCloud.models.some((option) => option.value === presetModel)
-    if (presetModel && modelAllowed && !retiredOpenAIModel(presetModel)) {
-      storeSelections({ ...selections, [key]: { ...selections[key], effort: selections[key]?.effort ?? '', model: presetModel } })
-    }
+    if (!presetModel || retiredOpenAIModel(presetModel)) return
+    if (targetCloud?.models?.length && !modelSuggestionFor(targetCloud.models, presetModel)) return
+    storeSelections({ ...selections, [key]: { ...selections[key], effort: selections[key]?.effort ?? '', model: presetModel } })
   })
   const pendingPreset = preset && runtimeReady ? preset : ''
   useEffect(() => {

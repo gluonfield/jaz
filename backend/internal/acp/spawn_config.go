@@ -53,7 +53,7 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 		return SpawnRequest{}, AgentConfig{}, "", err
 	}
 	model := strings.TrimSpace(req.Model)
-	modelOverridden := model != ""
+	modelOverridden := model != "" && !(req.StoredModel && provider.RetiredOpenAIModel(model))
 	if modelOverridden {
 		cfg.Model = model
 	}
@@ -185,7 +185,7 @@ func (m *Manager) defaultSpawnAgent() (string, error) {
 
 func agentProviderDefaultModel(agent, id string, providers map[string]provider.ModelProviderConfig) string {
 	if CanonicalAgentName(agent) == AgentCodex && codexProviderKeyID(id) == provider.ProviderOpenAI {
-		return CodexOpenAIDefaultModel
+		return provider.DefaultOpenAIModel
 	}
 	return strings.TrimSpace(provider.ResolveModelProvider(id, providers).Meta.DefaultModel)
 }

@@ -138,7 +138,7 @@ func ApplyModelProviderConfig(meta ModelProvider, cfg ModelProviderConfig) Model
 	if strings.TrimSpace(cfg.BaseURL) != "" {
 		meta.BaseURL = cfg.BaseURL
 	}
-	if strings.TrimSpace(cfg.DefaultModel) != "" {
+	if strings.TrimSpace(cfg.DefaultModel) != "" && (!builtIn || !RetiredOpenAIModel(cfg.DefaultModel)) {
 		meta.DefaultModel = cfg.DefaultModel
 	}
 	if strings.TrimSpace(cfg.APIKeyEnv) != "" {

@@ -211,14 +211,13 @@ func codexModelProviders(providers []settingsModelProvider) []settingsModelProvi
 	if hasOpenAI {
 		native := openAI
 		native.Label = "OpenAI Account"
-		native.DefaultModel = acp.CodexOpenAIDefaultModel
+		native.DefaultModel = provider.DefaultOpenAIModel
 		out = append(out, native)
 
 		if openAI.SupportsCapability(provider.CapabilityResponses) {
-			apiKey := openAI
+			apiKey := native
 			apiKey.ID = acp.CodexProviderOpenAIAPIKey
 			apiKey.Label = "OpenAI API key"
-			apiKey.DefaultModel = acp.CodexOpenAIDefaultModel
 			out = append(out, apiKey)
 		}
 	}

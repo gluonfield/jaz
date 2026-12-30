@@ -11,10 +11,7 @@ import (
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 )
 
-const (
-	CodexProviderOpenAIAPIKey = "openai-api-key"
-	CodexOpenAIDefaultModel   = modelprovider.DefaultOpenAIModel
-)
+const CodexProviderOpenAIAPIKey = "openai-api-key"
 
 func codexProvider(modelProvider string, providers map[string]modelprovider.ModelProviderConfig) (modelprovider.ModelProvider, bool) {
 	id := strings.ToLower(strings.TrimSpace(modelProvider))
@@ -28,7 +25,7 @@ func codexProvider(modelProvider string, providers map[string]modelprovider.Mode
 		}
 		meta.ID = CodexProviderOpenAIAPIKey
 		meta.Label = "OpenAI API key"
-		meta.DefaultModel = CodexOpenAIDefaultModel
+		meta.DefaultModel = modelprovider.DefaultOpenAIModel
 		return meta, true
 	}
 	meta := modelprovider.ResolveModelProvider(id, providers).Meta

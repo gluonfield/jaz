@@ -266,10 +266,10 @@ func TestAgentSettingsAPIControlsEnabledACPAgents(t *testing.T) {
 	}
 	if len(got.ACPOptions["codex"].ModelProviders) < 2 ||
 		got.ACPOptions["codex"].ModelProviders[0].Label != "OpenAI Account" ||
-		got.ACPOptions["codex"].ModelProviders[0].DefaultModel != acp.CodexOpenAIDefaultModel ||
+		got.ACPOptions["codex"].ModelProviders[0].DefaultModel != provider.DefaultOpenAIModel ||
 		got.ACPOptions["codex"].ModelProviders[1].ID != acp.CodexProviderOpenAIAPIKey ||
 		got.ACPOptions["codex"].ModelProviders[1].Label != "OpenAI API key" ||
-		got.ACPOptions["codex"].ModelProviders[1].DefaultModel != acp.CodexOpenAIDefaultModel {
+		got.ACPOptions["codex"].ModelProviders[1].DefaultModel != provider.DefaultOpenAIModel {
 		t.Fatalf("unexpected codex model providers %#v", got.ACPOptions["codex"].ModelProviders)
 	}
 	if got.ACP["grok"].Enabled || got.ACP["grok"].Model != "" || got.ACP["grok"].ReasoningEffort != "" {

@@ -1,4 +1,4 @@
-import { retiredOpenAIModel } from '@/lib/modelPicker'
+import { retiredOpenAIModel } from './modelSuggestion'
 import { agentDefault } from './jazDefaults'
 import { agentInstallation } from '@/lib/agentInstallation'
 import type { ACPAgentAuthStatus, AgentSettings, ModelProviderOption } from './api/types'

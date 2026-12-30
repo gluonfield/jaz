@@ -62,9 +62,9 @@ var (
 		},
 	}
 	openAIModels = []Model{
-		openRouterBackedModel(provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work", "openai/gpt-6.3-astra"),
-		openRouterBackedModel(provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work", "openai/gpt-6.2-sol"),
-		openRouterBackedModel(provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Previous generation model for complex coding and professional work", "openai/gpt-6.2-astra"),
+		openAIModel(provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work"),
+		openAIModel(provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work"),
+		openAIModel(provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Previous generation model for complex coding and professional work"),
 	}
 	agentModels = map[string][]Model{
 		"codex": openAIModels,
@@ -81,20 +81,25 @@ var (
 			modelWithoutProviderReasoning("grok-4.6", "Grok 4.6", "Previous Grok model"),
 			modelWithoutProviderReasoning("grok-4.5", "Grok 4.5", "Older Grok model"),
 		},
-		"opencode": {
-			openRouterNativeModel(provider.DefaultOpenRouterModel, "GLM 5.2", "Default OpenRouter coding model"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT63Astra, "GPT-6.3 Astra", "Flagship model for complex coding and professional work"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Sol, "GPT-6.2 Sol", "Fast, go-to model for coding and everyday work"),
-			openRouterNativeModel("openai/"+provider.OpenAIModelGPT62Astra, "GPT-6.2 Astra", "Most capable model for complex coding and professional work"),
-			openRouterNativeModel("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash", "Popular OpenRouter coding model"),
-			openRouterNativeModel("xiaomi/mimo-v2.5", "MiMo-V2.5", "Popular OpenRouter coding model"),
-			openRouterNativeModel("minimax/minimax-m3", "MiniMax M3", "Popular OpenRouter coding model"),
-			openRouterNativeModel("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro", "Popular OpenRouter coding model"),
-			openRouterNativeModel("tencent/hy3-preview", "Hy3 preview", "Popular OpenRouter coding model"),
-			openRouterNativeModel("stepfun/step-3.7-flash", "Step 3.7 Flash", "Popular OpenRouter coding model"),
-		},
+		"opencode": openCodeModels(),
 	}
 )
+
+func openCodeModels() []Model {
+	models := []Model{openRouterNativeModel(provider.DefaultOpenRouterModel, "GLM 5.2", "Default OpenRouter coding model")}
+	for _, model := range openAIModels {
+		model.Value = model.OpenRouterID
+		models = append(models, model)
+	}
+	return append(models,
+		openRouterNativeModel("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash", "Popular OpenRouter coding model"),
+		openRouterNativeModel("xiaomi/mimo-v2.5", "MiMo-V2.5", "Popular OpenRouter coding model"),
+		openRouterNativeModel("minimax/minimax-m3", "MiniMax M3", "Popular OpenRouter coding model"),
+		openRouterNativeModel("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro", "Popular OpenRouter coding model"),
+		openRouterNativeModel("tencent/hy3-preview", "Hy3 preview", "Popular OpenRouter coding model"),
+		openRouterNativeModel("stepfun/step-3.7-flash", "Step 3.7 Flash", "Popular OpenRouter coding model"),
+	)
+}
 
 func cloneModels(models []Model) []Model {
 	out := make([]Model, len(models))
@@ -134,6 +139,10 @@ func openRouterBackedModel(value, label, description, openRouterID string) Model
 	model.OpenRouterID = openRouterID
 	model.Reasoning.Status = ReasoningPending
 	return model
+}
+
+func openAIModel(value, label, description string) Model {
+	return openRouterBackedModel(value, label, description, provider.ProviderOpenAI+"/"+value)
 }
 
 func openRouterNativeModel(value, label, description string) Model {

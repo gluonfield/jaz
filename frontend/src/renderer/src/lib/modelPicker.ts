@@ -1,5 +1,5 @@
 import type { ReasoningEffortOption } from '@/lib/api/types'
-import { formatModelLabel, modelSuggestionFor, type ModelSuggestion } from '@/lib/modelSuggestion'
+import { formatModelLabel, modelSuggestionFor, retiredOpenAIModel, type ModelSuggestion } from '@/lib/modelSuggestion'
 
 export interface PickerAgentOption {
   id: string
@@ -32,17 +32,14 @@ export function pickerEffortOptions(options: ReasoningEffortOption[]): Reasoning
   })
 }
 
-export function retiredOpenAIModel(model: string): boolean {
-  return /^(?:openrouter\/)?(?:openai\/)?gpt-(?:6(?:\.[01])?|5\.4)(?:$|[-:/]|\[)/i.test(model.trim())
-}
-
 export function parseModelSelections(raw: string | null): Record<string, ModelSelection> {
   try {
-    const parsed = JSON.parse(raw ?? '{}')
-    return Object.fromEntries(Object.entries(parsed).flatMap(([key, entry]) => {
-      const value = entry as Partial<ModelSelection> | null
-      return value != null && typeof value.model === 'string' && typeof value.effort === 'string' && !retiredOpenAIModel(value.model)
-        ? [[key, { model: value.model, effort: value.effort, ...(typeof value.fastMode === 'boolean' ? { fastMode: value.fastMode } : {}) }]] : []
+    const parsed: Record<string, Partial<ModelSelection> | null> = JSON.parse(raw ?? '{}')
+    return Object.fromEntries(Object.entries(parsed).flatMap(([key, value]) => {
+      if (typeof value?.model !== 'string' || typeof value.effort !== 'string' || retiredOpenAIModel(value.model)) return []
+      const selection: ModelSelection = { model: value.model, effort: value.effort }
+      if (typeof value.fastMode === 'boolean') selection.fastMode = value.fastMode
+      return [[key, selection]]
     }))
   } catch {
     return {}

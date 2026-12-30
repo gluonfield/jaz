@@ -192,6 +192,18 @@ func TestSpawnConfigReasoningEffortNoneAndDefault(t *testing.T) {
 	}
 }
 
+func TestSpawnConfigRetiredStoredModelInheritsConfiguredPick(t *testing.T) {
+	agent := codexBuiltinAgent()
+	agent.Model = modelprovider.OpenAIModelGPT63Astra
+	manager := &Manager{agents: AgentCatalog{AgentCodex: agent}}
+	_, cfg, effort, err := manager.spawnConfig(t.Context(), SpawnRequest{
+		ACPAgent: AgentCodex, Model: "gpt-6.1-sol", StoredModel: true, ReasoningEffort: "high",
+	})
+	if err != nil || cfg.Model != agent.Model || effort != "high" {
+		t.Fatalf("inherited model = %q, effort = %q, err = %v", cfg.Model, effort, err)
+	}
+}
+
 func TestSpawnConfigUsesCodexOpenAIDefaultModelForOpenAIProviders(t *testing.T) {
 	tests := []struct {
 		name               string
@@ -228,7 +240,7 @@ func TestSpawnConfigUsesCodexOpenAIDefaultModelForOpenAIProviders(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.ModelProvider != tt.wantProvider || cfg.Model != CodexOpenAIDefaultModel {
+			if cfg.ModelProvider != tt.wantProvider || cfg.Model != modelprovider.DefaultOpenAIModel {
 				t.Fatalf("unexpected codex provider override %#v", cfg)
 			}
 		})

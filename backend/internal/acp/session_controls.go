@@ -133,13 +133,11 @@ func translateConfigOptions(raw json.RawMessage) []sessionevents.AgentConfigOpti
 				})
 			}
 		}
-		if item.Category == "model" {
+		if isModelOption(item.ID, item.Category) {
 			item.Options = slices.DeleteFunc(item.Options, func(value sessionevents.AgentConfigValue) bool {
 				return provider.RetiredOpenAIModel(value.Value)
 			})
-			if provider.RetiredOpenAIModel(item.RecommendedValue) {
-				item.RecommendedValue = ""
-			}
+			item.RecommendedValue = option.Meta.recommendedModel()
 		}
 		result = append(result, item)
 	}

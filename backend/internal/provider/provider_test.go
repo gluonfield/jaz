@@ -83,6 +83,23 @@ func TestCustomOpenAICompatibleProviderDefaultsToChatCompletions(t *testing.T) {
 	}
 }
 
+func TestResolveModelProviderIgnoresRetiredBuiltInDefaults(t *testing.T) {
+	configs := map[string]ModelProviderConfig{
+		ProviderOpenAI:     {DefaultModel: "gpt-6.1-sol"},
+		ProviderOpenRouter: {DefaultModel: "openai/gpt-5.4-mini"},
+		"custom":           {DefaultModel: "other/gpt-6-sol"},
+	}
+	for id, want := range map[string]string{
+		ProviderOpenAI:     DefaultOpenAIModel,
+		ProviderOpenRouter: DefaultOpenRouterModel,
+		"custom":           "other/gpt-6-sol",
+	} {
+		if got := ResolveModelProvider(id, configs).Meta.DefaultModel; got != want {
+			t.Errorf("%s default = %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestResolveModelProvidersAppliesConfiguredDefaultsOnce(t *testing.T) {
 	resolved := ResolveModelProviders(map[string]ModelProviderConfig{
 		ProviderOpenRouter: {DefaultModel: "router-custom"},

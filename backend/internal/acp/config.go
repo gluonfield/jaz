@@ -368,7 +368,7 @@ func codexBuiltinAgent() AgentConfig {
 		ModelProviderCapability: provider.CapabilityResponses,
 		ModelProvider:           provider.ProviderOpenAI,
 		AuthProviderID:          provider.ProviderOpenAI,
-		Model:                   CodexOpenAIDefaultModel,
+		Model:                   provider.DefaultOpenAIModel,
 		ReasoningEffort:         DefaultAgentReasoningEffort(AgentCodex),
 	}
 }

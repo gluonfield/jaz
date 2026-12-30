@@ -122,7 +122,7 @@ func TestNormalizeAgentDefaultsAllowsCodexUltra(t *testing.T) {
 	catalog := acp.AgentCatalog{acp.AgentCodex: builtin[acp.AgentCodex]}
 	input := AgentDefaultsFromCatalog(catalog)
 	codex := input.ACP[acp.AgentCodex]
-	codex.Model = acp.CodexOpenAIDefaultModel
+	codex.Model = provider.DefaultOpenAIModel
 	codex.ReasoningEffort = "ultra"
 	input.ACP[acp.AgentCodex] = codex
 

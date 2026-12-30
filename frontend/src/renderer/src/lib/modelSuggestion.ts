@@ -18,6 +18,10 @@ export interface ModelSuggestion {
   reasoning: ModelReasoningCapabilities
 }
 
+export function retiredOpenAIModel(model: string): boolean {
+  return /^(?:openrouter\/)?(?:openai\/)?gpt-(?:6(?:\.[01])?|5\.4)(?:$|[-:/]|\[)/i.test(model.trim())
+}
+
 export function modelSuggestionFor<T extends Pick<ModelSuggestion, 'value' | 'aliases'>>(
   suggestions: T[],
   value: string,

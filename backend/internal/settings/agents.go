@@ -282,9 +282,26 @@ func MergeAgentDefaults(stored, seed AgentDefaults, agentNames []string) AgentDe
 		} else {
 			value = mergeACPAgentDefaults(name, value, seed.ACP[name])
 		}
+		value.Model = currentAgentModel(value.ModelProvider, value.Model)
 		next.ACP[name] = value
 	}
 	return next
+}
+
+func currentAgentModel(providerID, model string) string {
+	if !provider.RetiredOpenAIModel(model) {
+		return model
+	}
+	switch providerID {
+	case provider.ProviderOpenAI, acp.CodexProviderOpenAIAPIKey, acp.AgentCodex:
+		return provider.DefaultOpenAIModel
+	case provider.ProviderOpenRouter:
+		return provider.ProviderOpenAI + "/" + provider.DefaultOpenAIModel
+	case "":
+		return ""
+	default:
+		return model
+	}
 }
 
 func mergeACPAgentDefaults(name string, stored, seed ACPAgentDefaults) ACPAgentDefaults {
@@ -301,14 +318,6 @@ func mergeACPAgentDefaults(name string, stored, seed ACPAgentDefaults) ACPAgentD
 		}.NormalizeProviderModel(seed.ModelProvider)
 		stored.ModelProvider = cfg.ModelProvider
 		stored.Model = cfg.Model
-		if provider.RetiredOpenAIModel(stored.Model) {
-			switch stored.ModelProvider {
-			case provider.ProviderOpenAI, acp.CodexProviderOpenAIAPIKey, acp.AgentCodex:
-				stored.Model = provider.DefaultOpenAIModel
-			case provider.ProviderOpenRouter:
-				stored.Model = "openai/" + provider.DefaultOpenAIModel
-			}
-		}
 		if strings.TrimSpace(stored.Model) == "" {
 			stored.Model = seed.Model
 		}

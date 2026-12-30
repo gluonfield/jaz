@@ -5,7 +5,6 @@ import { agentSettingsQuery } from './api/settings'
 import { keys } from '@/lib/query/keys'
 import type { AgentSettings, ModelCatalogEntry, Session } from './api/types'
 import { formatModelLabel, modelSuggestionFor, type ModelSuggestion } from '@/lib/modelSuggestion'
-import { retiredOpenAIModel } from '@/lib/modelPicker'
 
 export {
   filterModelSuggestions,
@@ -27,14 +26,15 @@ function usageCatalogEntry(
   settings?: AgentSettings,
 ): Pick<ModelSuggestion, 'label' | 'openRouterId'> | undefined {
   const raw = model.model?.trim() ?? ''
-  if (retiredOpenAIModel(raw)) {
-    const slug = raw.replace(/^(?:openrouter\/)?(?:openai\/)?/i, '')
-    if (raw !== slug || model.agent === 'codex') {
-      return { label: formatModelLabel(slug), openRouterId: `openai/${slug}` }
-    }
+  const current = modelSuggestionFor(acpAgentModelSuggestions(settings, model.agent ?? ''), raw)
+  if (current?.openRouterId) return current
+  // Account catalogs can omit pricing IDs or stop listing a previously used model.
+  const direct = raw.replace(/^openrouter\//, '')
+  const slug = direct.replace(/^openai\//, '').match(/^gpt-\d[\w.:-]*/i)?.[0]
+  if (slug && (model.agent === 'codex' || direct.startsWith('openai/'))) {
+    return { label: current?.label || formatModelLabel(slug), openRouterId: `openai/${slug}` }
   }
-  if (!settings || !model.agent) return undefined
-  return modelSuggestionFor(acpAgentModelSuggestions(settings, model.agent), raw)
+  return current
 }
 
 export function pricingIdForUsage(

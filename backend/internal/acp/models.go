@@ -516,6 +516,18 @@ type configOptionMeta struct {
 	} `json:"jetbrains"`
 }
 
+func isModelOption(id, category string) bool {
+	return id == sessionConfigModel || strings.TrimSpace(category) == string(acpschema.SessionConfigOptionCategoryModel)
+}
+
+func (m configOptionMeta) recommendedModel() string {
+	model := m.Jetbrains.Air.RecommendedValue
+	if provider.RetiredOpenAIModel(model) {
+		return ""
+	}
+	return model
+}
+
 func parseSessionConfigOptions(raw json.RawMessage) sessionConfigOptionsState {
 	var envelope map[string]json.RawMessage
 	if len(raw) == 0 || json.Unmarshal(raw, &envelope) != nil {
@@ -544,10 +556,10 @@ func parseSessionConfigOptions(raw json.RawMessage) sessionConfigOptionsState {
 			if configOptionValueAvailable(values, "default") && configOptionValueAvailable(values, "plan") {
 				state.planConfigID = option.ID
 			}
-		case category == string(acpschema.SessionConfigOptionCategoryModel) || option.ID == sessionConfigModel:
+		case isModelOption(option.ID, category):
 			state.modelOptions = parseConfigOptionValues(option.Options)
 			state.currentModel = option.CurrentValue
-			state.defaultModel = option.Meta.Jetbrains.Air.RecommendedValue
+			state.defaultModel = option.Meta.recommendedModel()
 		case category == string(acpschema.SessionConfigOptionCategoryThoughtLevel) || option.ID == claudeSessionConfigEffort || option.ID == sessionConfigReasoningEffort:
 			priority := 1
 			if category == string(acpschema.SessionConfigOptionCategoryThoughtLevel) {

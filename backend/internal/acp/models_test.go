@@ -32,11 +32,18 @@ func TestParseEffortOptions(t *testing.T) {
 }
 
 func TestSessionModelPickerPreservesCurrentValueWithoutOfferingRetiredModels(t *testing.T) {
-	options := translateConfigOptions(json.RawMessage(`[{
-  "id":"model","category":"model","type":"select","currentValue":"gpt-6.1-sol",
+	const raw = `[{
+  "id":"model","type":"select","currentValue":"gpt-6.1-sol",
+  "_meta":{"jetbrains":{"air":{"recommendedValue":"gpt-6.1-sol"}}},
   "options":[{"name":"OpenAI","options":[{"value":"gpt-6.1-sol"},{"value":"gpt-6.3-astra"}]},{"value":"gpt-5.4"}]
- }]`))
-	if len(options) != 1 || options[0].CurrentValue != "gpt-6.1-sol" || len(options[0].Options) != 1 || options[0].Options[0].Value != "gpt-6.3-astra" {
+ }]`
+	state := parseSessionConfigOptions(json.RawMessage(`{"configOptions":` + raw + `}`))
+	if state.currentModel != "gpt-6.1-sol" || state.defaultModel != "" {
+		t.Fatalf("session model fallback = %#v", state)
+	}
+	options := translateConfigOptions(json.RawMessage(raw))
+	if len(options) != 1 || options[0].CurrentValue != state.currentModel || options[0].RecommendedValue != "" ||
+		len(options[0].Options) != 1 || options[0].Options[0].Value != "gpt-6.3-astra" {
 		t.Fatalf("session model controls = %#v", options)
 	}
 }

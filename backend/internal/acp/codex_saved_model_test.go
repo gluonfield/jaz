@@ -42,19 +42,19 @@ func ranOnly(turns []fakeTurn, model string) bool {
 
 func TestSavedCodexModelsStartOnCodexDefaultAfterAPlanWithdrawsThem(t *testing.T) {
 	store, root := newTestStore(t)
-	jaz := startJaz(t, testContext(t), store, root, codexPlan("gpt-6-sol,gpt-6-luna,gpt-6-astra"))
-	bot, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "gimli", Title: "Gimli", SourceType: storage.SourceBot, Directory: root, Model: "gpt-6-astra"})
+	jaz := startJaz(t, testContext(t), store, root, codexPlan("gpt-6.2-sol,gpt-6.2-astra,gpt-6.3-astra"))
+	bot, err := jaz.manager.CreateSession(jaz.ctx, acp.SpawnRequest{Slug: "gimli", Title: "Gimli", SourceType: storage.SourceBot, Directory: root, Model: "gpt-6.3-astra"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sendAndWait(t, jaz.ctx, jaz.manager, bot.ID, "hello")
-	routine := jaz.routine(loops.CreateLoop{Name: "Inbox", Prompt: "check the inbox", BotID: bot.ID, Model: "gpt-6-astra"})
-	ownerless := jaz.routine(loops.CreateLoop{Name: "Digest", Prompt: "write the digest", Model: "gpt-6-astra"})
-	if turns := jaz.turns(); !ranOnly(turns, "gpt-6-astra") {
-		t.Fatalf("turns while the plan offered gpt-6-astra = %v", turns)
+	routine := jaz.routine(loops.CreateLoop{Name: "Inbox", Prompt: "check the inbox", BotID: bot.ID, Model: "gpt-6.3-astra"})
+	ownerless := jaz.routine(loops.CreateLoop{Name: "Digest", Prompt: "write the digest", Model: "gpt-6.3-astra"})
+	if turns := jaz.turns(); !ranOnly(turns, "gpt-6.3-astra") {
+		t.Fatalf("turns while the plan offered gpt-6.3-astra = %v", turns)
 	}
 
-	jaz = jaz.restart(codexPlan("gpt-6-sol,gpt-6-luna"))
+	jaz = jaz.restart(codexPlan("gpt-6.2-sol,gpt-6.2-astra"))
 	sendAndWait(t, jaz.ctx, jaz.manager, bot.ID, "hello again")
 	_, subtask, err := acp.NewMCPTools(jaz.manager).Create(jaz.ctx, toolCallFrom(bot.ID), acp.MCPCreateInput{Prompt: "summarise the inbox", Commitment: owe(t, store, bot.ID)})
 	if err != nil {
@@ -78,13 +78,13 @@ func TestSavedCodexModelsStartOnCodexDefaultAfterAPlanWithdrawsThem(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owner, err := store.LoadSession(adopted.BotID); err != nil || owner.Model != "gpt-6-astra" {
+	if owner, err := store.LoadSession(adopted.BotID); err != nil || owner.Model != "gpt-6.3-astra" {
 		t.Fatalf("adopting bot = %#v, %v; want it on the routine's saved model", owner, err)
 	}
 	// Only the bot's first turn started before Jaz saw the plan's models.
 	turns := jaz.turns()
-	if len(turns) < 3 || !ranOnly(turns, "gpt-6-sol") || slices.ContainsFunc(turns[1:], func(turn fakeTurn) bool { return turn.Switched }) {
-		t.Fatalf("turns after the plan withdrew gpt-6-astra = %v; want all on Codex's default gpt-6-sol, started there", turns)
+	if len(turns) < 3 || !ranOnly(turns, "gpt-6.2-sol") || slices.ContainsFunc(turns[1:], func(turn fakeTurn) bool { return turn.Switched }) {
+		t.Fatalf("turns after the plan withdrew gpt-6.3-astra = %v; want all on Codex's default gpt-6.2-sol, started there", turns)
 	}
 }
 
