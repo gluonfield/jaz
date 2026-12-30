@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Transcript } from '@/components/session/Transcript'
 import { ChatLog } from '@/components/bots/ChatLog'
 import type { SessionEvent } from '@/lib/api/types'
 import { botChat } from '@/lib/bots'
 import { coalesceSessionEvents } from '@/lib/sessionEvents'
 
-export async function exerciseBotArtifactDelivery() {
+export async function exerciseBotArtifactDelivery(asBot = true) {
   const client = new QueryClient()
   const element = document.createElement('div')
   element.style.cssText = 'position:fixed;inset:0;background:var(--color-bg)'
@@ -42,11 +43,18 @@ setTimeout(() => {
     useEffect(() => {
       mounts += 1
     }, [])
-    const { entries } = botChat([], coalesceSessionEvents(events), { id: event.session_id, name: 'Manufacturing Bot' }, [])
+    const reconciled = coalesceSessionEvents(events)
+    const onPrompt = (text: string) => prompts.push(text)
+    if (!asBot) {
+      return <div ref={scrollRef}>
+        <Transcript sessionId={event.session_id} messages={[]} events={reconciled} groupTurns scrollRef={scrollRef} onArtifactPrompt={onPrompt} />
+      </div>
+    }
+    const { entries } = botChat([], reconciled, { id: event.session_id, name: 'Manufacturing Bot' }, [])
     return <div ref={scrollRef}>
       <ChatLog entries={entries} bots={[]} named={false} working={[]} scrollRef={scrollRef}
         paging={{ hasEarlier: false, loading: false, loadEarlier: async () => false }}
-        onSendPrompt={(text) => prompts.push(text)} />
+        onSendPrompt={onPrompt} />
     </div>
   }
   const until = async (check: () => boolean) => {
@@ -66,7 +74,7 @@ setTimeout(() => {
     await until(() => ready === 1 && prompts.length === 1)
     const frame = element.querySelector('iframe')!
     if (frame.title !== 'Supply chain map' || frame.sandbox.value !== 'allow-scripts allow-forms') {
-      throw new Error('Bot artifact did not reuse the sandboxed artifact renderer')
+      throw new Error('Widget did not use the sandboxed inline renderer')
     }
     update([JSON.parse(JSON.stringify(event)), event])
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -83,7 +91,7 @@ setTimeout(() => {
     }
     await new Promise(requestAnimationFrame)
     await new Promise(requestAnimationFrame)
-    await window.smoke.capture('bot-artifact-reloaded')
+    await window.smoke.capture(asBot ? 'bot-artifact-reloaded' : 'regular-widget-reloaded')
     update([{ ...event, seq: 317, artifact: { kind: 'artifact', presented: true, artifact: { title: 'Broken map', widget_code: '<script>throw new Error("Map rendering failed")</script>' } } }])
     await until(() => Boolean(element.querySelector('pre')?.textContent?.includes('Map rendering failed')))
   } finally {

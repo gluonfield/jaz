@@ -28,6 +28,8 @@ type AppToolArgs struct {
 	Paths        []string            `json:"paths,omitempty"`
 	Capabilities []string            `json:"capabilities,omitempty"`
 	AllowedTools []string            `json:"allowed_tools,omitempty"`
+	Key          string              `json:"key,omitempty"`
+	Save         bool                `json:"save,omitempty"`
 	TargetAppID  string              `json:"target_app_id,omitempty"`
 	Icon         *appbundle.IconSpec `json:"icon,omitempty"`
 }
@@ -72,15 +74,26 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 		if err != nil {
 			return nil, nil, err
 		}
-		app, _, err := svc.PublishBundle(ctx, bundle, args.TargetAppID, sessionID, "")
+		target := strings.TrimSpace(args.TargetAppID)
+		key, err := appbundle.ChatArtifactKey(sessionID, target, args.Key, bundle.Manifest.Title)
+		if err != nil {
+			return nil, nil, err
+		}
+		threadScoped := sessionID != "" && !args.Save && !bundle.HasWidget()
+		app, _, err := svc.publishBundle(ctx, bundle, target, sessionID, key, threadScoped)
 		if errors.Is(err, storage.ErrAppApprovalRequired) {
-			return stageForApproval(ctx, svc, bundle, args.TargetAppID, sessionID)
+			return stageForApproval(ctx, svc, bundle, target, sessionID, key, threadScoped)
 		}
 		if err != nil {
 			return nil, nil, err
 		}
+		note := "Created a thread artifact."
+		if app.InLibrary {
+			note = "Saved to the user's Artifacts."
+		}
 		return toolResult(map[string]any{
-			"note":       "Saved to the user's Artifacts. Do not repeat it as a widget or ask the user to confirm.",
+			"note":       note,
+			"in_library": app.InLibrary,
 			"app_id":     app.ID,
 			"title":      app.Title,
 			"kind":       app.Kind,
@@ -89,13 +102,13 @@ func AddMCPTools(server *mcpsdk.Server, svc *Service, sessions sessionLoader) {
 	})
 }
 
-func stageForApproval(ctx context.Context, svc *Service, bundle appbundle.Bundle, targetAppID, sessionID string) (*mcpsdk.CallToolResult, any, error) {
-	draft, err := svc.StageDraft(ctx, bundle, targetAppID, sessionID)
+func stageForApproval(ctx context.Context, svc *Service, bundle appbundle.Bundle, targetAppID, sessionID, key string, threadScoped bool) (*mcpsdk.CallToolResult, any, error) {
+	draft, err := svc.stageDraft(ctx, bundle, targetAppID, sessionID, key, threadScoped)
 	if err != nil {
 		return nil, nil, err
 	}
 	return toolResult(map[string]any{
-		"note":          "Not saved yet. Jaz shows a card where the user approves these capabilities; tell them it is waiting there.",
+		"note":          "Jaz shows a card where the user can approve the requested capabilities.",
 		"draft_id":      draft.ID,
 		"bundle_sha256": draft.BundleSHA256,
 		"target_app_id": draft.TargetAppID,

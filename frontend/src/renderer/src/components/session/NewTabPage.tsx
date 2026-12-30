@@ -47,15 +47,18 @@ export function NewTabPage({ session, messages, events, readCanvas, working, onA
   const items = useMemo(() => threadPanelItems({ session, messages, events, apps: threadApps, canvas }), [session, messages, events, threadApps, canvas])
   const recent = useMemo(() => {
     const choices = new Map<string, Choice>()
+    const library = (apps ?? []).filter((app) => app.in_library !== false && app.status !== 'deleting')
+    const accessible = new Set([...(threadApps ?? []), ...library].map((app) => app.id))
     for (const { id, label, tab } of items) {
+      if (tab.kind === 'published-app' && !accessible.has(tab.app.id)) continue
       choices.set(id, { id, label, icon: <KindIcon kind={tab.kind} path={tab.kind === 'file' ? tab.file.path : undefined} />, open: () => tab.kind === 'file' ? onOpenFile(tab.file) : onAdd(tab) })
     }
-    for (const app of (apps ?? []).toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+    for (const app of library.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))) {
       const tab = publishedAppTab(app)
       if (!choices.has(tab.id)) choices.set(tab.id, { id: tab.id, label: app.title, icon: <KindIcon kind="published-app" />, open: () => onAdd(tab) })
     }
     return [...choices.values()]
-  }, [items, apps, onAdd, onOpenFile])
+  }, [items, apps, threadApps, onAdd, onOpenFile])
 
   const address = resolveAddress(query)
   const opens = address?.kind ?? 'blank'

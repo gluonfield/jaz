@@ -1,12 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AppWindow, FileText, LoaderCircle } from 'lucide-react'
 import { memo, use, useState, type ReactNode } from 'react'
 import { AppApprovalModal } from '@/components/apps/AppApprovalModal'
+import { SaveArtifactButton } from '@/components/apps/SaveArtifactButton'
 import { DesktopAppButton, useDesktopApps } from '@/components/apps/useDesktopApps'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { Button } from '@/components/ui/Button'
-import { elevatedCapabilities, saveAppDraft, type BundleKind, type PendingAppDraft } from '@/lib/api/apps'
+import { appDetailQuery, elevatedCapabilities, saveAppDraft, type BundleKind, type PendingAppDraft } from '@/lib/api/apps'
 import { ArtifactPanelContext } from '@/lib/artifactPanel'
 import { installFolder } from '@/lib/desktopApps'
 import { keys } from '@/lib/query/keys'
@@ -29,7 +30,10 @@ function Card({ icon, title, note, noteTitle, children }: { icon: ReactNode; tit
 const kindIcon = (kind: BundleKind) =>
   kind === 'document' ? <FileText size={16} aria-hidden /> : <AppWindow size={16} aria-hidden />
 
-function SavedApp({ app }: { app: PublishedAppRef & { kind: BundleKind } }) {
+function DeliveredApp({ app }: { app: PublishedAppRef & { kind: BundleKind; in_library?: boolean } }) {
+  const detail = useQuery(appDetailQuery(app.id))
+  const saved = (detail.data?.in_library ?? app.in_library) !== false
+  const unavailable = detail.isError && !detail.data
   const panel = use(ArtifactPanelContext)
   const desktop = useDesktopApps()
   const launcher = desktop.records.get(app.id)?.launcherPath
@@ -37,11 +41,12 @@ function SavedApp({ app }: { app: PublishedAppRef & { kind: BundleKind } }) {
     <Card
       icon={kindIcon(app.kind)}
       title={app.title}
-      note={launcher ? `Installed in ${installFolder(launcher)}` : 'Saved to your Artifacts'}
+      note={unavailable ? 'Artifact unavailable' : launcher ? `Installed in ${installFolder(launcher)}` : saved ? 'Saved to your Artifacts' : 'Thread artifact'}
       noteTitle={launcher}
     >
-      <DesktopAppButton desktop={desktop} app={app.id} />
-      {panel ? (
+      {!unavailable && !saved && <SaveArtifactButton compact appId={app.id} canEdit={detail.data?.can_edit} />}
+      {!unavailable && <DesktopAppButton desktop={desktop} app={app.id} />}
+      {!unavailable && (panel ? (
         <Button variant="primary" size="sm" onClick={() => panel.openPublishedApp(app)}>
           Open
         </Button>
@@ -53,7 +58,7 @@ function SavedApp({ app }: { app: PublishedAppRef & { kind: BundleKind } }) {
         >
           Open
         </Link>
-      )}
+      ))}
       {launcher ? <ActionMenu label="Installed app actions" actions={desktop.actions(app.id)} /> : null}
       {desktop.dialog}
     </Card>
@@ -70,9 +75,9 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
       setReviewing(false)
     },
   })
-  if (save.data) return <SavedApp app={save.data} />
+  if (save.data) return <DeliveredApp app={save.data} />
   if (isAppDraftExpired(draft.expires_at)) {
-    return <Card icon={kindIcon(draft.kind)} title={draft.title} note="Not saved. Ask for it again to save it." />
+    return <Card icon={kindIcon(draft.kind)} title={draft.title} note="Approval expired. Ask for the artifact again." />
   }
   const needsApproval = elevatedCapabilities(draft.capabilities).length > 0
   const error = save.isError ? (save.error as Error).message : undefined
@@ -81,7 +86,7 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
       <Card
         icon={kindIcon(draft.kind)}
         title={draft.title}
-        note={(!reviewing && error) || (needsApproval ? 'Needs your approval before it is saved' : 'Ready to save')}
+        note={(!reviewing && error) || (needsApproval ? 'Needs your approval to open' : 'Ready to open')}
       >
         <Button
           variant="primary"
@@ -89,7 +94,7 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
           disabled={save.isPending}
           onClick={() => (needsApproval ? setReviewing(true) : save.mutate())}
         >
-          {needsApproval ? 'Review permissions' : save.isPending ? 'Saving…' : 'Save artifact'}
+          {needsApproval ? 'Review permissions' : save.isPending ? 'Saving…' : 'Open artifact'}
         </Button>
       </Card>
       {reviewing ? (
@@ -105,10 +110,9 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
   )
 }
 
-// An artifact the agent saved, shown in the message stream with its two actions.
 export const AppDeliverableCard = memo(function AppDeliverableCard({ result }: { result: AppDeliverable }) {
   if (result === 'saving') {
     return <Card icon={<LoaderCircle size={16} className="animate-spin text-running" aria-hidden />} title="Saving artifact…" note="It will appear here in a moment." />
   }
-  return 'app' in result ? <SavedApp app={result.app} /> : <PendingApp draft={result.draft} />
+  return 'app' in result ? <DeliveredApp app={result.app} /> : <PendingApp draft={result.draft} />
 })

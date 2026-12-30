@@ -3,13 +3,16 @@ package jaztools
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/apps"
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/mcpdeferred"
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -46,7 +49,7 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 	}
 
 	saved, failed := call("create_artifact", map[string]any{"title": "World Clock", "html": "<div><h1>Clock</h1></div>"})
-	if saved["note"] != "Saved to the user's Artifacts. Do not repeat it as a widget or ask the user to confirm." {
+	if saved["note"] != "Saved to the user's Artifacts." {
 		t.Fatalf("unexpected save receipt: %v", saved["note"])
 	}
 	appID, _ := saved["app_id"].(string)
@@ -120,5 +123,94 @@ func TestPublishAppSavesDirectlyHoldsElevatedAppsAndIsDiscoverable(t *testing.T)
 		if json.Unmarshal(data, &page) != nil || len(page.Tools) != 1 || page.Tools[0].Name != want {
 			t.Fatalf("search %q must lead with %s: %s", query, want, data)
 		}
+	}
+}
+
+func TestChatArtifactLifecycle(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	service := newTestService(t, store)
+	service.SetLoops(loops.NewService(store, &fakeExecutor{started: make(chan loops.Run, 1)}, nil))
+	appsSvc := apps.NewService(store, store, nil, nil, root, t.TempDir())
+	service.SetApps(appsSvc)
+	thread, err := store.CreateSession(storage.CreateSession{Title: "Artifact source"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(mcpsession.HeaderName, thread.ID)
+		service.Handler().ServeHTTP(w, r)
+	}))
+	t.Cleanup(host.Close)
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: host.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	call := func(args map[string]any) map[string]any {
+		t.Helper()
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "create_artifact", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return structured[map[string]any](t, res)
+	}
+
+	initial := call(map[string]any{"title": "Prototype", "key": "prototype", "html": "<p>1</p>"})
+	id := initial["app_id"].(string)
+	if initial["in_library"] != false {
+		t.Fatalf("tool published a chat artifact to the library: %v", initial)
+	}
+	global, err := appsSvc.ListApps(ctx, storage.AppListFilter{Kind: storage.AppKindArtifact})
+	if err != nil || len(global) != 0 {
+		t.Fatalf("library contains a preview: %v, %v", global, err)
+	}
+	inThread, err := appsSvc.ListApps(ctx, storage.AppListFilter{SourceThreadID: thread.ID})
+	if err != nil || len(inThread) != 1 || inThread[0].ID != id {
+		t.Fatalf("thread artifacts = %v, %v", inThread, err)
+	}
+	if _, _, err := store.PutAppKV(ctx, id, storage.AppKVScopePersonal, storage.AppKVLocalOwnerID, "count", "1", storage.AppKVLocalOwnerID, nil, 1024); err != nil {
+		t.Fatal(err)
+	}
+	revised := call(map[string]any{"title": "Renamed preview", "key": "prototype", "html": "<p>2</p>"})
+	if revised["app_id"] != id || revised["in_library"] != false {
+		t.Fatalf("revision did not update the original preview: %v", revised)
+	}
+	entry, err := store.GetAppKV(ctx, id, storage.AppKVScopePersonal, storage.AppKVLocalOwnerID, "count")
+	if err != nil || entry.Value != "1" {
+		t.Fatalf("revision lost the stored value: %+v, %v", entry, err)
+	}
+	saved := call(map[string]any{"title": "Renamed preview", "key": "prototype", "html": "<p>2</p>", "save": true})
+	if saved["app_id"] != id || saved["in_library"] != true {
+		t.Fatalf("identical explicit save did not promote the existing artifact: %v", saved)
+	}
+	revised = call(map[string]any{"title": "Renamed preview", "key": "prototype", "html": "<p>3</p>"})
+	if revised["app_id"] != id || revised["in_library"] != true {
+		t.Fatalf("revision lost library membership: %v", revised)
+	}
+
+	preview := call(map[string]any{"title": "Disposable", "html": "<p>Preview</p>"})
+	previewID := preview["app_id"].(string)
+	bundle, err := store.GetAppBundle(ctx, previewID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteThread(thread.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetApp(ctx, previewID); err != storage.ErrAppNotFound {
+		t.Fatalf("preview lookup after deletion: %v", err)
+	}
+	if _, err := os.Stat(bundle.StorageDir); !os.IsNotExist(err) {
+		t.Fatalf("preview bundle remains after deletion: %v", err)
+	}
+	if _, err := store.GetApp(ctx, id); err != nil {
+		t.Fatalf("deleting the thread deleted its saved artifact: %v", err)
 	}
 }

@@ -4,12 +4,19 @@ import { MarkdownManager } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { NewTabPage } from '@/components/session/NewTabPage'
-import { threadPanelItems } from '@/components/session/threadPanelItems'
-import { appsQuery } from '@/lib/api/apps'
+const fixtureWindow = { addEventListener: () => {} }
+const previousWindow = globalThis.window
+const previousStorage = globalThis.localStorage
+globalThis.localStorage ??= { getItem: () => null, removeItem: () => {} }
+globalThis.window ??= fixtureWindow
+const { NewTabPage } = await import('@/components/session/NewTabPage')
+const { threadPanelItems } = await import('@/components/session/threadPanelItems')
+const { appsQuery } = await import('@/lib/api/apps')
+globalThis.window = previousWindow
+globalThis.localStorage = previousStorage
 
 const session = { id: 'current', runtime_ref: { cwd: '/workspace' } }
-const app = (id, title, source_thread_id, status = 'active') => ({ id, title, source_thread_id, status })
+const app = (id, title, source_thread_id, status = 'active') => ({ id, title, source_thread_id, status, updated_at: '2026-11-28T08:00:00Z' })
 const event = (extra) => ({ session_id: session.id, at: '2026-11-28T08:00:00Z', ...extra })
 const page = (nodes = []) => ({ id: 'sketches', name: 'Sketches', nodes, edges: [], files: {}, components: {} })
 
@@ -18,6 +25,8 @@ test('the New tab requests and caches apps by thread and renders only the matchi
     app('policy', 'Policy dashboard', 'other-thread'),
     app('global', 'Workspace app'),
     app('deleted', 'Deleted app', session.id, 'deleting'),
+    { ...app('preview', 'Current preview', session.id), in_library: false },
+    { ...app('foreign', 'Foreign preview', 'other-thread'), in_library: false },
   ]
   const events = [event({
     session_id: 'other-thread',
@@ -31,19 +40,32 @@ test('the New tab requests and caches apps by thread and renders only the matchi
     return Response.json({ apps })
   })
   const client = new QueryClient()
-  const render = (session) => renderToStaticMarkup(createElement(QueryClientProvider, { client },
-    createElement(NewTabPage, { session, events, messages: [], readCanvas: false }),
-  ))
+  const render = (session) => {
+    const currentWindow = globalThis.window
+    globalThis.window ??= fixtureWindow
+    try {
+      return renderToStaticMarkup(createElement(QueryClientProvider, { client },
+        createElement(NewTabPage, { session, events, messages: [], readCanvas: false }),
+      ))
+    } finally {
+      globalThis.window = currentWindow
+    }
+  }
   try {
     await client.fetchQuery(appsQuery({ scope: 'mine', sourceThreadId: 'other-thread' }))
     await client.fetchQuery(appsQuery({ scope: 'mine', sourceThreadId: session.id }))
+    await client.fetchQuery(appsQuery({ scope: 'all' }))
     expect(requests).toEqual([
       [['scope', 'mine'], ['source_thread_id', 'other-thread']],
       [['scope', 'mine'], ['source_thread_id', session.id]],
+      [['scope', 'all']],
     ])
 
     const html = render(session)
-    expect(html.match(/<button\b/g)).toHaveLength(4)
+    expect(html).toContain('Current preview')
+    expect(html).toContain('Workspace app')
+    expect(html).not.toContain('Foreign preview')
+    expect(html).not.toContain('Deleted app')
     for (const label of ['Files', 'Browser', 'Terminal', 'Code diff']) expect(html).toContain(`>${label}</span>`)
     const otherThread = render({ id: 'other-thread' })
     expect(otherThread).toContain('Policy dashboard')

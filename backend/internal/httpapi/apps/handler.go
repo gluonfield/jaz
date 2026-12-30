@@ -333,12 +333,13 @@ func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
 		Description *string             `json:"description"`
 		Icon        *appbundle.IconSpec `json:"icon"`
 		Visibility  *string             `json:"visibility"`
+		InLibrary   *bool               `json:"in_library"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, errors.New("invalid json"))
 		return
 	}
-	var patch storage.AppPatch
+	patch := storage.AppPatch{InLibrary: body.InLibrary}
 	if body.Title != nil {
 		trimmed := strings.TrimSpace(*body.Title)
 		if trimmed == "" || utf8.RuneCountInString(trimmed) > appbundle.MaxTitleRunes {

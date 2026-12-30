@@ -43,6 +43,10 @@ export function useDesktopApps() {
   const [dialog, setDialog] = useState<BundledApp | null>(null)
   const [installing, setInstalling] = useState<string | null>(null)
   const refresh = () => void queryClient.invalidateQueries({ queryKey: keys.desktopApps })
+  const refreshAfterInstall = () => {
+    refresh()
+    void queryClient.invalidateQueries({ queryKey: keys.appsRoot })
+  }
   const fail = (error: unknown) => toast(error instanceof Error ? error.message : 'Something went wrong', 'danger')
   const resolve = async (app: AppRef): Promise<BundledApp> => {
     if (typeof app !== 'string') return app
@@ -58,8 +62,11 @@ export function useDesktopApps() {
       if (declaredDesktopPermissions(target.capabilities).length) {
         setDialog(target)
       } else {
-        await installDesktopApp(target, [], [], false, scope)
-        refresh()
+        try {
+          await installDesktopApp(target, [], [], false, scope)
+        } finally {
+          refreshAfterInstall()
+        }
       }
     } catch (error) {
       fail(error)
@@ -98,7 +105,7 @@ export function useDesktopApps() {
     review: (app: AppRef) => void resolve(app).then(setDialog, fail),
     actions,
     dialog: dialog ? (
-      <DesktopAppDialog app={dialog} installed={records.get(dialog.id) ?? null} scope={scope} onClose={() => setDialog(null)} onSaved={refresh} />
+      <DesktopAppDialog app={dialog} installed={records.get(dialog.id) ?? null} scope={scope} onClose={() => setDialog(null)} onSaved={refreshAfterInstall} />
     ) : null,
   }
 }

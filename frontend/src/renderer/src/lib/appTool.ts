@@ -5,7 +5,7 @@ import { type DisplayToolCall, isJazTool, isRunningToolStatus } from '@/lib/tool
 
 // What create_artifact returned: the saved artifact, or a draft held until the
 // user approves its capabilities.
-export type AppToolResult = { app: PublishedAppRef & { kind: BundleKind } } | { draft: PendingAppDraft }
+export type AppToolResult = { app: PublishedAppRef & { kind: BundleKind; in_library?: boolean } } | { draft: PendingAppDraft }
 
 export type AppDeliverable = 'saving' | AppToolResult
 export type AppCall = Pick<DisplayToolCall, 'tool_name' | 'title' | 'mcp' | 'raw_input' | 'raw_output' | 'status'>
@@ -103,7 +103,9 @@ export function parseAppToolOutput(rawOutput: unknown): AppToolResult | null {
   const title = typeof c.title === 'string' && c.title.trim() ? c.title.trim() : 'Untitled artifact'
   const kind: BundleKind = c.kind === 'document' ? 'document' : 'artifact'
   if (typeof c.app_id === 'string') {
-    return c.app_id ? { app: { id: c.app_id, title, kind } } : null
+    if (!c.app_id) return null
+    const library = typeof c.in_library === 'boolean' ? { in_library: c.in_library } : {}
+    return { app: { id: c.app_id, title, kind, ...library } }
   }
   if (typeof c.draft_id !== 'string' || !c.draft_id || typeof c.bundle_sha256 !== 'string' || !c.bundle_sha256) return null
   return {

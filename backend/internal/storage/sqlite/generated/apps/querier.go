@@ -9,11 +9,15 @@ import (
 )
 
 type Querier interface {
+	AppThreadExists(ctx context.Context, threadID string) (bool, error)
+	CanUnsaveApp(ctx context.Context, appID string) (bool, error)
 	ConsumeAppDraft(ctx context.Context, arg ConsumeAppDraftParams) (int64, error)
 	DeleteAppDraftsForApp(ctx context.Context, appID string) error
 	DeleteAppKV(ctx context.Context, arg DeleteAppKVParams) error
 	DeleteAppRow(ctx context.Context, id string) error
 	DeleteReplacedAppBundle(ctx context.Context, appID string) (string, error)
+	DeleteThreadAppDrafts(ctx context.Context, threadID string) error
+	DeleteThreadApps(ctx context.Context, threadID string) error
 	GetApp(ctx context.Context, id string) (GetAppRow, error)
 	GetAppBundle(ctx context.Context, appID string) (GetAppBundleRow, error)
 	GetAppDraft(ctx context.Context, id string) (AppDraft, error)
@@ -28,7 +32,9 @@ type Querier interface {
 	ListAppStorageDirs(ctx context.Context, appID string) ([]string, error)
 	ListApps(ctx context.Context, arg ListAppsParams) ([]ListAppsRow, error)
 	MarkAppDeleting(ctx context.Context, arg MarkAppDeletingParams) (int64, error)
+	PromoteBoardTileApp(ctx context.Context, appID string) error
 	SumAppKVBytes(ctx context.Context, appID string) (int64, error)
+	ThreadAppStorageDirs(ctx context.Context, threadID string) ([]string, error)
 	UpdateAppMeta(ctx context.Context, arg UpdateAppMetaParams) error
 	UpdateAppPublished(ctx context.Context, arg UpdateAppPublishedParams) error
 	UpsertAppKV(ctx context.Context, arg UpsertAppKVParams) error

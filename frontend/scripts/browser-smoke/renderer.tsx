@@ -50,6 +50,8 @@ import { exerciseMarkdownDocuments } from './markdown-documents'
 import { exerciseSpreadsheetReload } from './spreadsheet-reload'
 import { exercisePresentations } from './presentations'
 import { exerciseWordDocuments } from './word-documents'
+import { exerciseBotArtifactDelivery } from './bot-artifact-delivery'
+import { clientRuntime } from '@/lib/clientRuntime'
 import { exerciseMarkdownArtifacts } from './markdown-artifacts'
 import { exerciseBrowserAppearance } from './appearance'
 import { exerciseAddressBar } from './address-bar'
@@ -59,7 +61,7 @@ import { exerciseConnectionSecurity } from './connection-security'
 import { exerciseBrowserVisibility } from './browser-visibility'
 import { exerciseRepoStatus } from './repo-status'
 import { exerciseBrowserStartup } from './browser-startup'
-import { apiBaseUrl, apiWebSocketProtocols, setApiAuthToken } from '@/lib/api/client'
+import { apiBaseUrl, apiWebSocketProtocols, setApiAuthToken, setApiBaseUrl } from '@/lib/api/client'
 import type { DictationEvent } from '@shared/dictation'
 
 declare global {
@@ -610,4 +612,19 @@ await tab.scroll('down', 0, targetRef)` } })
   return <><div id="profile-settings" className="absolute left-4 top-4"><BrowserProfileImport /></div><div className="h-full" style={{ width: PREVIEW_PANEL_WIDTH }}><PreviewPanel target={target} onTargetChange={setTarget} onClose={() => {}} browserControl={browser} /></div></>
 }
 
-createRoot(document.getElementById('root')!).render(<Fixture />)
+async function verifyInlineWidgets(expected: 'web' | 'electron') {
+  if (clientRuntime.kind !== expected) throw new Error('Wrong client runtime for inline widget smoke')
+  setApiBaseUrl(window.location.origin)
+  await exerciseBotArtifactDelivery(false)
+  await exerciseBotArtifactDelivery()
+  window.smoke.result({ ok: true, checks: ['Regular thread and bot chat widgets render inline on ' + expected] })
+}
+
+const suite = new URLSearchParams(location.search).get('suite')
+if (suite === 'inline-widget' || suite === 'inline-widget-web') {
+  void verifyInlineWidgets(suite === 'inline-widget-web' ? 'web' : 'electron').catch((error) => {
+    window.smoke.result({ ok: false, error: error.message, stack: error.stack })
+  })
+} else {
+  createRoot(document.getElementById('root')!).render(<Fixture />)
+}

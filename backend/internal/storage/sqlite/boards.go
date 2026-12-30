@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	appsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/apps"
 	boardsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/boards"
 )
 
@@ -34,7 +35,7 @@ func (s *Store) ListBoardTiles(ctx context.Context, boardID string) ([]storage.B
 		tile := storage.BoardTile{
 			App: appFromRow(
 				r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
-				r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
+				r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status, r.InLibrary,
 				r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 				r.CapabilitiesJson, r.AllowedToolsJson,
 			),
@@ -69,7 +70,11 @@ func (s *Store) PlaceBoardTiles(ctx context.Context, boardID string, placements 
 	defer func() { _ = tx.Rollback() }()
 	q := boardsdb.New(tx)
 	nowMs := timeToMs(time.Now().UTC())
+	aq := appsdb.New(tx)
 	for _, p := range placements {
+		if err := aq.PromoteBoardTileApp(ctx, p.AppID); err != nil {
+			return err
+		}
 		if err := q.UpsertBoardTile(ctx, boardsdb.UpsertBoardTileParams{
 			BoardID:  boardID,
 			AppID:    p.AppID,

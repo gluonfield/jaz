@@ -12,7 +12,7 @@ ON CONFLICT(board_id) DO UPDATE SET font_scale = excluded.font_scale;
 SELECT
   t.x, t.y, t.w, t.h, t.placed_by,
   a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
-  a.icon_json, a.kind, a.visibility, a.current_version, a.status,
+  a.icon_json, a.kind, a.visibility, a.current_version, a.status, a.in_library,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
   COALESCE(v.bundle_sha256, '') AS bundle_sha256,

@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"os"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	appsdb "github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/apps"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
 
@@ -53,7 +55,24 @@ func (s *Store) DeleteThread(id string) error {
 	if rows == 0 {
 		return storage.ErrSessionNotFound
 	}
-	return tx.Commit()
+	aq := appsdb.New(tx)
+	dirs, err := aq.ThreadAppStorageDirs(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := aq.DeleteThreadAppDrafts(ctx, id); err != nil {
+		return err
+	}
+	if err := aq.DeleteThreadApps(ctx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, dir := range dirs {
+		_ = os.RemoveAll(dir)
+	}
+	return nil
 }
 
 func (s *Store) PatchThreadUserState(id string, patch storage.ThreadUserStatePatch) (storage.ThreadUserState, error) {

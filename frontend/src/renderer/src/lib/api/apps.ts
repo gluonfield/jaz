@@ -42,6 +42,7 @@ export interface AppExternalURL {
 }
 
 export interface JazApp {
+  in_library?: boolean
   id: string
   org_id?: string
   owner_user_id: string
@@ -265,6 +266,7 @@ export function patchApp(
     description?: string
     icon?: AppIconSpec
     visibility?: AppVisibility
+    in_library?: boolean
     space_id?: string | null
     member_user_ids?: string[]
     members?: AppMemberInput[]

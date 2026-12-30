@@ -178,6 +178,10 @@ func copyBundleFiles(srcDir, dstDir string, files []storage.AppBundleFile) error
 }
 
 func (s *Service) StageDraft(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID string) (storage.AppDraft, error) {
+	return s.stageDraft(ctx, bundle, targetAppID, sourceThreadID, "", false)
+}
+
+func (s *Service) stageDraft(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string, threadScoped bool) (storage.AppDraft, error) {
 	targetAppID = strings.TrimSpace(targetAppID)
 	if targetAppID != "" {
 		if !IsValidAppID(targetAppID) {
@@ -221,6 +225,8 @@ func (s *Service) StageDraft(ctx context.Context, bundle appbundle.Bundle, targe
 		ID:             draftID,
 		WorkspaceID:    storage.LocalWorkspaceID,
 		TargetAppID:    targetAppID,
+		ThreadScoped:   threadScoped,
+		SourceKey:      sourceKey,
 		SourceThreadID: strings.TrimSpace(sourceThreadID),
 		Title:          bundle.Manifest.Title,
 		Description:    bundle.Manifest.Description,
@@ -251,6 +257,10 @@ func (s *Service) StageDraft(ctx context.Context, bundle appbundle.Bundle, targe
 //
 // A sourceKey lets a thread save again into the same app and skip identical bundles.
 func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string) (storage.App, bool, error) {
+	return s.publishBundle(ctx, bundle, targetAppID, sourceThreadID, sourceKey, false)
+}
+
+func (s *Service) publishBundle(ctx context.Context, bundle appbundle.Bundle, targetAppID, sourceThreadID, sourceKey string, threadScoped bool) (storage.App, bool, error) {
 	if appbundle.RequiresPublishApproval(bundle.Manifest.Capabilities) {
 		return storage.App{}, false, storage.ErrAppApprovalRequired
 	}
@@ -269,10 +279,14 @@ func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, ta
 			return storage.App{}, false, err
 		}
 		if saved.BundleSHA256 == bundle.BundleSHA256 {
-			return saved, false, nil
+			if !threadScoped && !saved.InLibrary {
+				promote := true
+				saved, err = s.UpdateApp(ctx, saved.ID, storage.AppPatch{InLibrary: &promote})
+			}
+			return saved, false, err
 		}
 	}
-	draft, err := s.StageDraft(ctx, bundle, targetAppID, sourceThreadID)
+	draft, err := s.stageDraft(ctx, bundle, targetAppID, sourceThreadID, sourceKey, threadScoped)
 	if err != nil {
 		return storage.App{}, false, err
 	}
@@ -280,7 +294,6 @@ func (s *Service) PublishBundle(ctx context.Context, bundle appbundle.Bundle, ta
 		RequestedID:  draft.TargetAppID,
 		DraftID:      draft.ID,
 		BundleSHA256: draft.BundleSHA256,
-		SourceKey:    sourceKey,
 	})
 }
 
@@ -338,7 +351,6 @@ type PublishInput struct {
 	RequestedID  string
 	DraftID      string
 	BundleSHA256 string
-	SourceKey    string
 	Title        string
 	Description  string
 	Visibility   string
@@ -388,9 +400,18 @@ func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (sto
 		if draft.TargetAppID != "" {
 			return storage.App{}, false, fmt.Errorf("draft is bound to target_app_id %s", draft.TargetAppID)
 		}
-		appID, err = generateAppID()
-		if err != nil {
-			return storage.App{}, false, err
+		if draft.SourceKey != "" {
+			saved, err := s.store.GetAppBySource(ctx, storage.LocalWorkspaceID, draft.SourceThreadID, draft.SourceKey)
+			if err != nil && !errors.Is(err, storage.ErrAppNotFound) {
+				return storage.App{}, false, err
+			}
+			appID = saved.ID
+		}
+		if appID == "" || appID == "new" {
+			appID, err = generateAppID()
+			if err != nil {
+				return storage.App{}, false, err
+			}
 		}
 	} else {
 		if !IsValidAppID(appID) {
@@ -411,7 +432,6 @@ func (s *Service) publishFromDraft(ctx context.Context, input PublishInput) (sto
 		AppID:          appID,
 		WorkspaceID:    storage.LocalWorkspaceID,
 		DraftID:        draft.ID,
-		SourceKey:      input.SourceKey,
 		ExpectedSHA256: sha,
 		Title:          input.Title,
 		Description:    input.Description,

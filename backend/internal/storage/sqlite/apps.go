@@ -58,7 +58,7 @@ func rawJSONOrNil(raw string) json.RawMessage {
 
 func appFromRow(
 	id, workspaceID, sourceThreadID, sourceKey, title, description, iconJSON, kind, visibility string,
-	currentVersion int64, status string, createdAtMs, updatedAtMs int64, loopID string,
+	currentVersion int64, status string, inLibrary bool, createdAtMs, updatedAtMs int64, loopID string,
 	bundleSHA, entryPath, capsJSON, toolsJSON string,
 ) storage.App {
 	return storage.App{
@@ -73,6 +73,7 @@ func appFromRow(
 		IconJSON:       rawJSONOrNil(iconJSON),
 		Kind:           kind,
 		Visibility:     visibility,
+		InLibrary:      inLibrary,
 		CurrentVersion: int(currentVersion),
 		Status:         status,
 		BundleSHA256:   bundleSHA,
@@ -96,6 +97,8 @@ func appDraftFromRow(row appsdb.AppDraft) storage.AppDraft {
 		ID:             row.ID,
 		WorkspaceID:    firstNonEmpty(row.WorkspaceID, storage.LocalWorkspaceID),
 		TargetAppID:    row.TargetAppID,
+		ThreadScoped:   row.ThreadScoped,
+		SourceKey:      row.SourceKey,
 		SourceThreadID: row.SourceThreadID,
 		Title:          row.Title,
 		Description:    row.Description,
@@ -132,6 +135,7 @@ func (s *Store) CreateApp(ctx context.Context, app storage.App) (storage.App, er
 		WorkspaceID: firstNonEmpty(app.WorkspaceID, storage.LocalWorkspaceID),
 		Title:       app.Title,
 		IconJson:    "{}",
+		InLibrary:   true,
 		Kind:        app.Kind,
 		Visibility:  storage.AppVisibilityPrivate,
 		CreatedAtMs: nowMs,
@@ -166,10 +170,22 @@ func (s *Store) CreateAppDraft(ctx context.Context, draft storage.AppDraft) (sto
 	if len(draft.ManifestJSON) > 0 {
 		manifestStr = string(draft.ManifestJSON)
 	}
-	err := appsdb.New(s.db).InsertAppDraft(ctx, appsdb.InsertAppDraftParams{
+	q := appsdb.New(s.db)
+	if draft.ThreadScoped {
+		exists, err := q.AppThreadExists(ctx, draft.SourceThreadID)
+		if err != nil {
+			return storage.AppDraft{}, err
+		}
+		if !exists {
+			return storage.AppDraft{}, storage.ErrAppNotFound
+		}
+	}
+	err := q.InsertAppDraft(ctx, appsdb.InsertAppDraftParams{
 		ID:               draft.ID,
 		WorkspaceID:      ws,
 		TargetAppID:      draft.TargetAppID,
+		ThreadScoped:     draft.ThreadScoped,
+		SourceKey:        draft.SourceKey,
 		SourceThreadID:   draft.SourceThreadID,
 		Title:            draft.Title,
 		Description:      draft.Description,
@@ -262,12 +278,26 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 		return storage.AppPublication{}, err
 	}
 	nextRevision := int64(1)
+	inLibrary := !draftRow.ThreadScoped || vis != storage.AppVisibilityPrivate
+	if created && draftRow.TargetAppID != "" {
+		return storage.AppPublication{}, storage.ErrAppNotFound
+	}
+	if created && !inLibrary {
+		exists, err := q.AppThreadExists(ctx, draftRow.SourceThreadID)
+		if err != nil {
+			return storage.AppPublication{}, err
+		}
+		if !exists {
+			return storage.AppPublication{}, storage.ErrAppNotFound
+		}
+	}
 	if created {
 		if err := q.InsertApp(ctx, appsdb.InsertAppParams{
 			ID:             params.AppID,
 			WorkspaceID:    ws,
 			SourceThreadID: draftRow.SourceThreadID,
-			SourceKey:      params.SourceKey,
+			SourceKey:      draftRow.SourceKey,
+			InLibrary:      inLibrary,
 			Title:          title,
 			Description:    desc,
 			IconJson:       draftRow.IconJson,
@@ -291,6 +321,7 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 			vis = existing.Visibility
 		}
 		if err := q.UpdateAppPublished(ctx, appsdb.UpdateAppPublishedParams{
+			Promote:        inLibrary,
 			Title:          title,
 			Description:    desc,
 			IconJson:       draftRow.IconJson,
@@ -335,7 +366,7 @@ func (s *Store) PublishAppFromDraft(ctx context.Context, params storage.PublishA
 	}
 	app := appFromRow(
 		appRow.ID, appRow.WorkspaceID, appRow.SourceThreadID, appRow.SourceKey, appRow.Title, appRow.Description,
-		appRow.IconJson, appRow.Kind, appRow.Visibility, appRow.CurrentVersion, appRow.Status,
+		appRow.IconJson, appRow.Kind, appRow.Visibility, appRow.CurrentVersion, appRow.Status, appRow.InLibrary,
 		appRow.CreatedAtMs, appRow.UpdatedAtMs, appRow.LoopID, appRow.BundleSha256, appRow.EntryPath,
 		appRow.CapabilitiesJson, appRow.AllowedToolsJson,
 	)
@@ -356,7 +387,7 @@ func (s *Store) ListApps(ctx context.Context, workspaceID string, filter storage
 	for _, r := range rows {
 		out = append(out, appFromRow(
 			r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
-			r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
+			r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status, r.InLibrary,
 			r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 			r.CapabilitiesJson, r.AllowedToolsJson,
 		))
@@ -374,7 +405,7 @@ func (s *Store) GetApp(ctx context.Context, appID string) (storage.App, error) {
 	}
 	return appFromRow(
 		r.ID, r.WorkspaceID, r.SourceThreadID, r.SourceKey, r.Title, r.Description,
-		r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status,
+		r.IconJson, r.Kind, r.Visibility, r.CurrentVersion, r.Status, r.InLibrary,
 		r.CreatedAtMs, r.UpdatedAtMs, r.LoopID, r.BundleSha256, r.EntryPath,
 		r.CapabilitiesJson, r.AllowedToolsJson,
 	), nil
@@ -452,7 +483,21 @@ func (s *Store) UpdateApp(ctx context.Context, appID string, patch storage.AppPa
 	if patch.Visibility != nil {
 		vis = *patch.Visibility
 	}
+	inLibrary := cur.InLibrary
+	if patch.InLibrary != nil {
+		inLibrary = *patch.InLibrary
+		if !inLibrary && cur.InLibrary {
+			allowed, err := q.CanUnsaveApp(ctx, appID)
+			if err != nil {
+				return storage.App{}, err
+			}
+			if !allowed || vis != storage.AppVisibilityPrivate {
+				return storage.App{}, storage.ErrAppConflict
+			}
+		}
+	}
 	if err := q.UpdateAppMeta(ctx, appsdb.UpdateAppMetaParams{
+		InLibrary:   inLibrary || vis != storage.AppVisibilityPrivate,
 		Title:       title,
 		Description: desc,
 		IconJson:    iconStr,

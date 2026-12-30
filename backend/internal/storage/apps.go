@@ -81,6 +81,8 @@ type AppBundle struct {
 }
 
 type AppDraft struct {
+	ThreadScoped   bool             `json:"-"`
+	SourceKey      string           `json:"-"`
 	ID             string           `json:"draft_id"`
 	WorkspaceID    string           `json:"-"`
 	TargetAppID    string           `json:"target_app_id,omitempty"`
@@ -106,6 +108,7 @@ type AppDraft struct {
 }
 
 type App struct {
+	InLibrary        bool            `json:"in_library"`
 	ID               string          `json:"id"`
 	WorkspaceID      string          `json:"-"`
 	OwnerUserID      string          `json:"owner_user_id"`
@@ -142,6 +145,7 @@ type AppListFilter struct {
 }
 
 type AppPatch struct {
+	InLibrary   *bool
 	Title       *string
 	Description *string
 	IconJSON    *json.RawMessage
@@ -188,7 +192,6 @@ type PublishAppDraftParams struct {
 	AppID          string
 	WorkspaceID    string
 	DraftID        string
-	SourceKey      string
 	ExpectedSHA256 string
 	Title          string
 	Description    string

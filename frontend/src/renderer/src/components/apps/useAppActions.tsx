@@ -46,6 +46,10 @@ export function useAppActions() {
     onError: fail,
   })
 
+  const confirmDelete = (app: JazApp) => {
+    if (window.confirm(appDeleteWarning(app))) remove.mutate(app)
+  }
+
   const menu = (app: JazApp): MenuAction[] => {
     const editable = !isViewer && app.can_edit !== false
     const published = hasBundle(app)
@@ -61,15 +65,15 @@ export function useAppActions() {
         label: 'Delete',
         icon: Trash2,
         danger: true,
-        onSelect: () => {
-          if (window.confirm(appDeleteWarning(app))) remove.mutate(app)
-        },
+        onSelect: () => confirmDelete(app),
       }] : []),
     ]
   }
 
   return {
     menu,
+    confirmDelete,
+    deleting: remove.isPending,
     share: (app: JazApp) => setDialog({ Dialog: AppShareModal, app }),
     dialog: dialog ? <dialog.Dialog app={dialog.app} onClose={() => setDialog(null)} /> : null,
   }

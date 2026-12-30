@@ -10,6 +10,38 @@ import (
 	"database/sql"
 )
 
+const appThreadExists = `-- name: AppThreadExists :one
+SELECT EXISTS(SELECT 1 FROM threads WHERE id = ?1)
+`
+
+func (q *Queries) AppThreadExists(ctx context.Context, threadID string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, appThreadExists, threadID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const canUnsaveApp = `-- name: CanUnsaveApp :one
+SELECT EXISTS(
+  SELECT 1 FROM apps a JOIN threads t ON t.id = a.source_thread_id
+  WHERE a.id = ?1 AND a.kind <> 'board'
+    AND NOT EXISTS (SELECT 1 FROM board_tiles WHERE app_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM loop_apps WHERE app_id = a.id)
+    AND NOT EXISTS (
+      SELECT 1 FROM app_versions v, json_each(v.files_json) f
+      WHERE v.app_id = a.id AND v.version = a.current_version
+        AND json_extract(f.value, '$.path') = 'widget.json'
+    )
+)
+`
+
+func (q *Queries) CanUnsaveApp(ctx context.Context, appID string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, canUnsaveApp, appID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const consumeAppDraft = `-- name: ConsumeAppDraft :execrows
 UPDATE app_drafts
 SET consumed_at_ms = ?1
@@ -97,10 +129,32 @@ func (q *Queries) DeleteReplacedAppBundle(ctx context.Context, appID string) (st
 	return storage_dir, err
 }
 
+const deleteThreadAppDrafts = `-- name: DeleteThreadAppDrafts :exec
+DELETE FROM app_drafts
+WHERE (app_drafts.source_thread_id = ?1 AND app_drafts.thread_scoped)
+   OR target_app_id IN (
+     SELECT a.id FROM apps a WHERE a.source_thread_id = ?1 AND NOT a.in_library
+   )
+`
+
+func (q *Queries) DeleteThreadAppDrafts(ctx context.Context, threadID string) error {
+	_, err := q.db.ExecContext(ctx, deleteThreadAppDrafts, threadID)
+	return err
+}
+
+const deleteThreadApps = `-- name: DeleteThreadApps :exec
+DELETE FROM apps WHERE source_thread_id = ?1 AND NOT in_library
+`
+
+func (q *Queries) DeleteThreadApps(ctx context.Context, threadID string) error {
+	_, err := q.db.ExecContext(ctx, deleteThreadApps, threadID)
+	return err
+}
+
 const getApp = `-- name: GetApp :one
 SELECT
   a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
-  a.icon_json, a.kind, a.visibility, a.current_version, a.status,
+  a.icon_json, a.kind, a.visibility, a.current_version, a.status, a.in_library,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
   COALESCE(v.bundle_sha256, '') AS bundle_sha256,
@@ -127,6 +181,7 @@ type GetAppRow struct {
 	Visibility       string `json:"visibility"`
 	CurrentVersion   int64  `json:"current_version"`
 	Status           string `json:"status"`
+	InLibrary        bool   `json:"in_library"`
 	CreatedAtMs      int64  `json:"created_at_ms"`
 	UpdatedAtMs      int64  `json:"updated_at_ms"`
 	LoopID           string `json:"loop_id"`
@@ -151,6 +206,7 @@ func (q *Queries) GetApp(ctx context.Context, id string) (GetAppRow, error) {
 		&i.Visibility,
 		&i.CurrentVersion,
 		&i.Status,
+		&i.InLibrary,
 		&i.CreatedAtMs,
 		&i.UpdatedAtMs,
 		&i.LoopID,
@@ -201,7 +257,7 @@ SELECT
   icon_json, kind, bundle_sha256, entry_path, storage_dir, size_bytes,
   file_count, manifest_json, capabilities_json, allowed_tools_json,
   external_urls_json, warnings_json, files_json, expires_at_ms,
-  consumed_at_ms, created_at_ms
+  consumed_at_ms, created_at_ms, thread_scoped, source_key
 FROM app_drafts
 WHERE id = ?1
 LIMIT 1
@@ -233,6 +289,8 @@ func (q *Queries) GetAppDraft(ctx context.Context, id string) (AppDraft, error) 
 		&i.ExpiresAtMs,
 		&i.ConsumedAtMs,
 		&i.CreatedAtMs,
+		&i.ThreadScoped,
+		&i.SourceKey,
 	)
 	return i, err
 }
@@ -343,12 +401,12 @@ func (q *Queries) GetAppKV(ctx context.Context, arg GetAppKVParams) (AppKv, erro
 const insertApp = `-- name: InsertApp :exec
 INSERT INTO apps (
   id, workspace_id, source_thread_id, source_key, title, description, icon_json,
-  kind, visibility, current_version, status, created_at_ms, updated_at_ms
+  kind, visibility, current_version, status, created_at_ms, updated_at_ms, in_library
 ) VALUES (
   ?1, ?2, ?3, ?4,
   ?5, ?6, ?7,
   ?8, ?9, ?10,
-  'active', ?11, ?12
+  'active', ?11, ?12, ?13
 )
 `
 
@@ -365,6 +423,7 @@ type InsertAppParams struct {
 	CurrentVersion int64  `json:"current_version"`
 	CreatedAtMs    int64  `json:"created_at_ms"`
 	UpdatedAtMs    int64  `json:"updated_at_ms"`
+	InLibrary      bool   `json:"in_library"`
 }
 
 func (q *Queries) InsertApp(ctx context.Context, arg InsertAppParams) error {
@@ -381,6 +440,7 @@ func (q *Queries) InsertApp(ctx context.Context, arg InsertAppParams) error {
 		arg.CurrentVersion,
 		arg.CreatedAtMs,
 		arg.UpdatedAtMs,
+		arg.InLibrary,
 	)
 	return err
 }
@@ -439,6 +499,8 @@ INSERT INTO app_drafts (
   id,
   workspace_id,
   target_app_id,
+  thread_scoped,
+  source_key,
   source_thread_id,
   title,
   description,
@@ -478,7 +540,9 @@ INSERT INTO app_drafts (
   ?18,
   ?19,
   ?20,
-  ?21
+  ?21,
+  ?22,
+  ?23
 )
 `
 
@@ -486,6 +550,8 @@ type InsertAppDraftParams struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspace_id"`
 	TargetAppID      string `json:"target_app_id"`
+	ThreadScoped     bool   `json:"thread_scoped"`
+	SourceKey        string `json:"source_key"`
 	SourceThreadID   string `json:"source_thread_id"`
 	Title            string `json:"title"`
 	Description      string `json:"description"`
@@ -511,6 +577,8 @@ func (q *Queries) InsertAppDraft(ctx context.Context, arg InsertAppDraftParams) 
 		arg.ID,
 		arg.WorkspaceID,
 		arg.TargetAppID,
+		arg.ThreadScoped,
+		arg.SourceKey,
 		arg.SourceThreadID,
 		arg.Title,
 		arg.Description,
@@ -620,7 +688,7 @@ func (q *Queries) ListAppStorageDirs(ctx context.Context, appID string) ([]strin
 const listApps = `-- name: ListApps :many
 SELECT
   a.id, a.workspace_id, a.source_thread_id, a.source_key, a.title, a.description,
-  a.icon_json, a.kind, a.visibility, a.current_version, a.status,
+  a.icon_json, a.kind, a.visibility, a.current_version, a.status, a.in_library,
   a.created_at_ms, a.updated_at_ms,
   CAST(COALESCE(la.loop_id, '') AS TEXT) AS loop_id,
   COALESCE(v.bundle_sha256, '') AS bundle_sha256,
@@ -633,7 +701,8 @@ LEFT JOIN loop_apps la ON la.app_id = a.id
 WHERE a.status = 'active'
   AND (a.current_version > 0 OR a.kind = 'board')
   AND (CAST(?1 AS TEXT) = '' OR a.workspace_id = ?1)
-  AND (CAST(?2 AS TEXT) = '' OR a.source_thread_id = ?2)
+  AND CASE WHEN CAST(?2 AS TEXT) = ''
+    THEN a.in_library ELSE a.source_thread_id = ?2 END
   AND (CAST(?3 AS TEXT) = '' OR a.kind = ?3)
   AND (CAST(?4 AS TEXT) = '' OR LOWER(a.title) LIKE '%' || LOWER(?4) || '%' OR LOWER(a.description) LIKE '%' || LOWER(?4) || '%')
 ORDER BY a.updated_at_ms DESC, a.id ASC
@@ -658,6 +727,7 @@ type ListAppsRow struct {
 	Visibility       string `json:"visibility"`
 	CurrentVersion   int64  `json:"current_version"`
 	Status           string `json:"status"`
+	InLibrary        bool   `json:"in_library"`
 	CreatedAtMs      int64  `json:"created_at_ms"`
 	UpdatedAtMs      int64  `json:"updated_at_ms"`
 	LoopID           string `json:"loop_id"`
@@ -693,6 +763,7 @@ func (q *Queries) ListApps(ctx context.Context, arg ListAppsParams) ([]ListAppsR
 			&i.Visibility,
 			&i.CurrentVersion,
 			&i.Status,
+			&i.InLibrary,
 			&i.CreatedAtMs,
 			&i.UpdatedAtMs,
 			&i.LoopID,
@@ -735,6 +806,15 @@ func (q *Queries) MarkAppDeleting(ctx context.Context, arg MarkAppDeletingParams
 	return result.RowsAffected()
 }
 
+const promoteBoardTileApp = `-- name: PromoteBoardTileApp :exec
+UPDATE apps SET in_library = TRUE WHERE id = ?1
+`
+
+func (q *Queries) PromoteBoardTileApp(ctx context.Context, appID string) error {
+	_, err := q.db.ExecContext(ctx, promoteBoardTileApp, appID)
+	return err
+}
+
 const sumAppKVBytes = `-- name: SumAppKVBytes :one
 SELECT CAST(COALESCE(SUM(size_bytes), 0) AS INTEGER) AS total_bytes
 FROM app_kv
@@ -748,14 +828,50 @@ func (q *Queries) SumAppKVBytes(ctx context.Context, appID string) (int64, error
 	return total_bytes, err
 }
 
+const threadAppStorageDirs = `-- name: ThreadAppStorageDirs :many
+SELECT v.storage_dir FROM app_versions v
+JOIN apps a ON a.id = v.app_id
+WHERE a.source_thread_id = ?1 AND NOT a.in_library
+UNION ALL
+SELECT d.storage_dir FROM app_drafts d
+WHERE (d.source_thread_id = ?1 AND thread_scoped)
+   OR target_app_id IN (
+     SELECT a.id FROM apps a WHERE a.source_thread_id = ?1 AND NOT a.in_library
+   )
+`
+
+func (q *Queries) ThreadAppStorageDirs(ctx context.Context, threadID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, threadAppStorageDirs, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var storage_dir string
+		if err := rows.Scan(&storage_dir); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_dir)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAppMeta = `-- name: UpdateAppMeta :exec
 UPDATE apps
 SET title = ?1,
     description = ?2,
     icon_json = ?3,
     visibility = ?4,
-    updated_at_ms = ?5
-WHERE id = ?6
+    in_library = ?5,
+    updated_at_ms = ?6
+WHERE id = ?7
   AND status = 'active'
 `
 
@@ -764,6 +880,7 @@ type UpdateAppMetaParams struct {
 	Description string `json:"description"`
 	IconJson    string `json:"icon_json"`
 	Visibility  string `json:"visibility"`
+	InLibrary   bool   `json:"in_library"`
 	UpdatedAtMs int64  `json:"updated_at_ms"`
 	ID          string `json:"id"`
 }
@@ -774,6 +891,7 @@ func (q *Queries) UpdateAppMeta(ctx context.Context, arg UpdateAppMetaParams) er
 		arg.Description,
 		arg.IconJson,
 		arg.Visibility,
+		arg.InLibrary,
 		arg.UpdatedAtMs,
 		arg.ID,
 	)
@@ -787,9 +905,10 @@ SET title = ?1,
     icon_json = ?3,
     kind = ?4,
     visibility = ?5,
-    current_version = ?6,
-    updated_at_ms = ?7
-WHERE id = ?8
+    in_library = in_library OR CAST(?6 AS BOOLEAN),
+    current_version = ?7,
+    updated_at_ms = ?8
+WHERE id = ?9
   AND status = 'active'
 `
 
@@ -799,6 +918,7 @@ type UpdateAppPublishedParams struct {
 	IconJson       string `json:"icon_json"`
 	Kind           string `json:"kind"`
 	Visibility     string `json:"visibility"`
+	Promote        bool   `json:"promote"`
 	CurrentVersion int64  `json:"current_version"`
 	UpdatedAtMs    int64  `json:"updated_at_ms"`
 	ID             string `json:"id"`
@@ -811,6 +931,7 @@ func (q *Queries) UpdateAppPublished(ctx context.Context, arg UpdateAppPublished
 		arg.IconJson,
 		arg.Kind,
 		arg.Visibility,
+		arg.Promote,
 		arg.CurrentVersion,
 		arg.UpdatedAtMs,
 		arg.ID,

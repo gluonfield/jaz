@@ -114,8 +114,8 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		"Omit model overrides unless the user asks for a specific model",
 		"Generic requests to use subagents, parallelize, or spawn child agents stay with the active agent's native collaboration tools",
 		"a Markdown file path on its own paragraph renders as a document preview card",
-		"Make a widget whenever a picture explains the answer better than text",
-		"When the user asks for an artifact or an app, or for something to play with or keep, call `create_artifact`",
+		"Use inline `show_widget` by default for visual explanations",
+		"Use `create_artifact` for a standalone page, app, or something the user wants to play with or keep",
 		"`web-artifacts-builder`",
 	} {
 		if !strings.Contains(prompt, want) {

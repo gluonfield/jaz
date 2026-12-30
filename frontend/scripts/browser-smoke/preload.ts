@@ -18,7 +18,7 @@ const dictation = { available: false, id: '', handlers: new Set<Parameters<Dicta
 
 if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   process.getBuiltinModule('module').createRequire(`${process.env.JAZ_BROWSER_SMOKE_DIR}/preload.js`)('./index.js')
-} else contextBridge.exposeInMainWorld('jaz', {
+} else if (process.env.JAZ_BROWSER_SMOKE_SUITE !== 'inline-widget-web') contextBridge.exposeInMainWorld('jaz', {
   claudeVoice,
   browserPages,
   browserPasskeyFallback: process.argv.includes(BROWSER_PASSKEY_FALLBACK_ARGUMENT),

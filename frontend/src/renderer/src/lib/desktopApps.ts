@@ -1,4 +1,4 @@
-import type { BundledApp, JazApp } from '@/lib/api/apps'
+import { patchApp, type BundledApp, type JazApp } from '@/lib/api/apps'
 import { apiBaseUrl, isLocalBackendUrl, normalizeBaseUrl } from '@/lib/api/client'
 import type { ActiveCloudSession } from '@/lib/cloudSession'
 import { clientRuntime } from '@/lib/clientRuntime'
@@ -35,6 +35,7 @@ export async function installDesktopApp(
   scope?: DesktopAppScope,
 ): Promise<InstalledDesktopApp> {
   const origin = scope?.origin || normalizeBaseUrl(apiBaseUrl())
+  if (app.in_library === false) await patchApp(app.id, { in_library: true })
   const installed = await desktopApps!.install({
     appId: app.id,
     workspaceId: app.org_id || scope?.workspaceId || 'local',

@@ -31,6 +31,8 @@ type AppDraft struct {
 	ExpiresAtMs      int64         `json:"expires_at_ms"`
 	ConsumedAtMs     sql.NullInt64 `json:"consumed_at_ms"`
 	CreatedAtMs      int64         `json:"created_at_ms"`
+	ThreadScoped     bool          `json:"thread_scoped"`
+	SourceKey        string        `json:"source_key"`
 }
 
 type AppKv struct {

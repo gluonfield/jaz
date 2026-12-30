@@ -184,7 +184,7 @@
     }
   },
   "show_widget": {
-    "description": "Shows a widget inline in the user's chat: a chart, diagram, explainer, calculator, mockup or other small interactive visual that is part of your answer, as finished SVG or an HTML fragment drawn for the 680px chat column, never a placeholder. Use it whenever a picture explains the answer better than text. A widget stays in this thread; anything the user wants to keep is an artifact, made with create_artifact. Call widget_guide before the first widget in a turn.",
+    "description": "Shows a visual explanation inline in chat as finished SVG or an HTML fragment for the 680px chat column. Use this by default for diagrams, charts, timelines, interactive explainers, and mockups that illustrate your answer. Call widget_guide before the first widget in a turn. Use create_artifact for a standalone page or an explicit request to keep the widget.",
     "inputSchema": {
       "type": "object",
       "required": ["loading_messages", "title", "html"],
@@ -208,7 +208,7 @@
     }
   },
   "create_artifact": {
-    "description": "Creates an artifact: a page the user uses, revisits, shares or installs, such as an app, tool, game, dashboard or document. Jaz saves it privately to the user's Artifacts with its own link and opens it in their side panel. Use it when the user asks for an artifact or an app, or for something to play with or keep, and when they ask to save, keep, share or install a widget. Pass html, markdown, files or workspace paths. For Home Screen and Mac widgets, request widget_guide module widgetkit and include both index.html and widget.json in files. The artifact is saved at once; one that declares AI, MCP tool or desktop capabilities is held on its card until the user approves them. Pass target_app_id to update an earlier artifact in place.",
+    "description": "Create, publish, save, share or install an app, artifact, game, dashboard, page or document. It opens in the chat side panel as a private thread artifact. Use show_widget for visual explanations and diagrams in your answer. Use this tool to install app bundles or save a dashboard as an artifact. Set save only when the user asks to save, keep, share or install it. Bundles containing widget.json are saved automatically. With widget_guide's widgetkit module, include both index.html and widget.json for Home Screen and Mac widgets. Reuse target_app_id or a stable key when iterating. Elevated capabilities wait for user approval.",
     "inputSchema": {
       "type": "object",
       "required": ["title"],
@@ -216,7 +216,7 @@
       "properties": {
         "title": {
           "type": "string",
-          "description": "Artifact name shown in the Artifacts library."
+          "description": "Artifact name shown in the thread and, if saved, in Artifacts."
         },
         "description": {
           "type": "string",
@@ -252,12 +252,20 @@
         "capabilities": {
           "type": "array",
           "items": {"type": "string"},
-          "description": "Declare only capabilities the artifact uses. storage:personal and storage:shared are saved at once. ai:complete (viewer AI credits), tools:call (MCP tools) and desktop:* wait for the user's approval."
+          "description": "Declare only capabilities the artifact uses. storage:personal and storage:shared need no approval. ai:complete (viewer AI credits), tools:call (MCP tools) and desktop:* wait for the user's approval."
         },
         "allowed_tools": {
           "type": "array",
           "items": {"type": "string"},
           "description": "Exact names of MCP tools the artifact may call. Requires tools:call."
+        },
+        "key": {
+          "type": "string",
+          "description": "Stable key for this artifact within the thread. Reuse it when changing the title. Defaults to a key derived from the title."
+        },
+        "save": {
+          "type": "boolean",
+          "description": "Save privately to Artifacts when the user asks to save, keep, share or install. Defaults to false. Existing saved artifacts stay saved."
         },
         "target_app_id": {
           "type": "string",
