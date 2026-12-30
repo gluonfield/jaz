@@ -290,7 +290,7 @@ export async function exerciseAppNavigation() {
     // With the sidebar hidden, Chats offer a new chat in the titlebar and
     // Bots, which start bots from their own panel, do not.
     const toggle = () => element.querySelector<HTMLButtonElement>('button[aria-label="Hide sidebar"], button[aria-label="Show sidebar"]')
-    const newChat = () => element.querySelector('a[aria-label="New chat"]')
+    const newChat = () => element.querySelector('a[aria-label="New chat"]:not([inert] *)')
     await router.navigate({ to: '/new' })
     await until(() => Boolean(toggle()))
     if (toggle()!.getAttribute('aria-label') === 'Hide sidebar') {
@@ -302,7 +302,8 @@ export async function exerciseAppNavigation() {
     if (newChat()) {
       throw new Error('Bots offered a new chat in the titlebar')
     }
-    const sidebarWidth = () => element.querySelector('aside')!.parentElement!.parentElement!.getBoundingClientRect().width
+    const sidebarBounds = () => element.querySelector('.sidebar-column')!.getBoundingClientRect()
+    const sidebarWidth = () => sidebarBounds().width
     for (const selected of [false, true]) {
       for (const open of [false, true]) {
         if (selected) await router.navigate({ to: '/bots' })
@@ -325,21 +326,23 @@ export async function exerciseAppNavigation() {
     const left = () => main.getBoundingClientRect().left
     const start = left()
     const end = rail.getBoundingClientRect().right
-    const widths = new Set([main.offsetWidth])
     let moved = false
-    const observer = new ResizeObserver(() => widths.add(main.offsetWidth))
-    observer.observe(main)
+    let largestGap = 0
+    let animationFrame = 0
+    const observe = () => {
+      const x = left()
+      if (x < start - 1 && x > end + 1) moved = true
+      largestGap = Math.max(largestGap, Math.abs(x - sidebarBounds().right))
+      animationFrame = requestAnimationFrame(observe)
+    }
     try {
+      observe()
       await click(toggle()!)
-      await until(() => {
-        const x = left()
-        if (x < start - 1 && x > end + 1) moved = true
-        return Math.abs(x - end) < 1 && sidebarWidth() === 0 && settled() && widths.size > 1
-      })
+      await until(() => Math.abs(left() - end) < 1 && sidebarWidth() === 0 && settled())
       if (!moved && !matchMedia('(prefers-reduced-motion: reduce)').matches) throw new Error('The thread jumped when the sidebar closed')
-      if (widths.size !== 2) throw new Error('Sidebar relaid out the thread at intermediate widths: ' + [...widths])
+      if (largestGap > 1) throw new Error(`The thread moved out of sync with the sidebar by ${largestGap}px`)
     } finally {
-      observer.disconnect()
+      cancelAnimationFrame(animationFrame)
     }
     const workspace = () => element.querySelector<HTMLButtonElement>('button[aria-label="Workspace: Local"]')!
     if (workspace().textContent || workspace().getBoundingClientRect().width === 0 || rail.getBoundingClientRect().width > 60) {

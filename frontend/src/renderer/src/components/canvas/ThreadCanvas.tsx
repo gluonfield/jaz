@@ -18,15 +18,13 @@ import '@xyflow/react/dist/base.css'
 import './canvas.css'
 import './canvas-format.css'
 import { Minus, Plus } from 'lucide-react'
-import { motion } from 'motion/react'
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { CanvasItem, CanvasPage, CanvasPatch } from '@/lib/api/canvas'
 import { dataTransferHasFiles } from '@/components/ui/fileTransfer'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { useToast } from '@/components/ui/toast'
 import { apiBaseUrl } from '@/lib/api/client'
 import { useArtifactThemeCSS } from '@/lib/hooks/useArtifactThemeCSS'
-import { SidebarLayout } from '@/components/sidebar/SidebarLayout'
 import { layerItems } from './arrange'
 import {
   bounds,
@@ -504,12 +502,9 @@ function Board({ sessionId, cloudRunId, pageData, viewPage, localVersion, viewVe
   )
 }
 
-const MapPanel = motion.create(Panel)
-
 const CanvasMap = memo(function CanvasMap({ camera }: Pick<ReturnType<typeof useAgentFollow>, 'camera'>) {
-  const sidebarLayout = useContext(SidebarLayout)
   return (
-    <MapPanel {...sidebarLayout} position="bottom-right" className="canvas-map canvas-overlay">
+    <Panel position="bottom-right" className="canvas-map canvas-overlay">
       <MiniMap
         pannable
         zoomable
@@ -530,7 +525,7 @@ const CanvasMap = memo(function CanvasMap({ camera }: Pick<ReturnType<typeof use
           <Plus size={14} />
         </button>
       </div>
-    </MapPanel>
+    </Panel>
   )
 })
 

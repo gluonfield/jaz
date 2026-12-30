@@ -67,7 +67,6 @@ import type { AgentSessionState, SessionEvent, SessionOverview } from '@/lib/api
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
-import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { isPanelPresentation, type CanvasTarget } from '@/lib/sidePanelTabs'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
@@ -600,7 +599,7 @@ export function ThreadView({
               onScroll={onThreadScroll}
               onClickCapture={onThreadClickCapture}
             >
-              <SidebarAnchor
+              <div
                 ref={threadFind.rootRef}
                 className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+1.5rem)] ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
                 style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
@@ -665,7 +664,7 @@ export function ThreadView({
                     {errorNotice}
                   </>
                 )}
-              </SidebarAnchor>
+              </div>
             </div>
             {chat || canvas ? null : (
               <ThreadOutline

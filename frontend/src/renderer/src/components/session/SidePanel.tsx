@@ -1,6 +1,5 @@
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
-import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
 import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SidePanelNavigation } from '@/lib/sidePanelSlot'
@@ -63,7 +62,7 @@ export function SidePanel({
   const isMobile = useIsMobile()
   const isCloudSession = Boolean(cloudRunId)
   return (
-    <SidebarAnchor className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
+    <div className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
       {!isMobile && <PanelHeader panel={panel} overviewLabel={overviewLabel} />}
       {panel.open && panel.mode === 'overview' ? (
         <div className="min-h-0 flex-1">
@@ -135,7 +134,7 @@ export function SidePanel({
           )
         })}
       </div>
-    </SidebarAnchor>
+    </div>
   )
 }
 
@@ -157,7 +156,7 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
         tabMenu={panel.tabMenu}
       /> : null}
       {panel.open && (
-        <SidebarAnchor className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {setExpanded && (
             <Button
               size="sm"
@@ -171,7 +170,7 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
             </Button>
           )}
           <SidePanelControl open mode={panel.mode} overviewLabel={overviewLabel} onToggle={panel.toggleMode} />
-        </SidebarAnchor>
+        </div>
       )}
     </div>
   )

@@ -1,7 +1,6 @@
 import { spring } from 'motion'
 import { motion, useReducedMotion } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
-import { SidebarAnchor } from '@/components/sidebar/SidebarLayout'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import type { useSidePanelState } from '@/components/session/SidePanelState'
 
@@ -48,10 +47,10 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
 // card clips its contents while the panel's width animates.
 export function SidePanelCard({ open, expanded, children }: { open: boolean; expanded?: boolean; children: ReactNode }) {
   return (
-    <SidebarAnchor data-framer-portal-id="side-panel" layout className={`h-full sm:pr-2 sm:pb-2 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_200ms_ease-out]' : ''}`}>
+    <div className={`h-full sm:pr-2 sm:pb-2 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_200ms_ease-out]' : ''}`}>
       <div className={`h-full overflow-hidden bg-surface transition-opacity duration-200 sm:rounded-[13px] sm:shadow-xs ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
-    </SidebarAnchor>
+    </div>
   )
 }
