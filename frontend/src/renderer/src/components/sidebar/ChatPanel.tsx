@@ -17,9 +17,9 @@ export function ChatPanel({ open, mobile, onOpenCommandPalette }: { open: boolea
           </Link>
         }
       >
-        <Link to="/new" className={`${NAV_LINK_CLASS} h-10! min-w-0 flex-1 bg-primary px-3 font-semibold text-on-primary hover:bg-primary-strong active:scale-[0.96] motion-reduce:transform-none`}>
+        <Link to="/new" className={`${NAV_LINK_CLASS} min-h-10 min-w-0 flex-1 motion-safe:active:scale-[0.96]`}>
           <span className="grid size-[18px] shrink-0 place-items-center">
-            <SquarePen size={15} className="max-sm:size-[18px]" />
+            <SquarePen size={15} className="text-ink-2 max-sm:size-[18px]" />
           </span>
           <span className="flex-1">New task</span>
         </Link>
@@ -27,7 +27,7 @@ export function ChatPanel({ open, mobile, onOpenCommandPalette }: { open: boolea
           type="button"
           onClick={onOpenCommandPalette}
           aria-label="Open search"
-          className={`${PANEL_ICON_BUTTON_CLASS} bg-bg/55 active:scale-[0.96] motion-reduce:transform-none`}
+          className={PANEL_ICON_BUTTON_CLASS}
         >
           <Search size={15} className="max-sm:size-[18px]" />
         </button>

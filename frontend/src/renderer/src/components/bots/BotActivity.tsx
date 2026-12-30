@@ -39,7 +39,7 @@ export function BotActivity({ bot }: { bot: Bot }) {
   const onlyHistory = !groups.Active.length && !groups.Blocked.length && !groups.Done.length
   const section = (name: string, rows: TaskRow[], tone = 'text-ink-3') => rows.length ? (
     <section aria-label={name}>
-      <h3 className={`flex items-center gap-2 border-b border-ink/8 pb-1.5 text-[12px] leading-6 font-semibold ${tone}`}>{name} <span className="text-ink-3 tabular-nums">{rows.length}</span></h3>
+      <h3 className={`mb-1 text-[12.75px] leading-[22px] font-medium ${tone}`}>{name}</h3>
       <ul>
         {rows.map(({ task, at }) => {
           const title = taskName(task)
@@ -49,10 +49,10 @@ export function BotActivity({ bot }: { bot: Bot }) {
                 type="button"
                 title={at ? fullTime(at) : title}
                 onClick={() => setShown(task.id)}
-                className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg py-2 pl-2.5 pr-1 text-left text-[13px] leading-5 text-ink transition-colors hover:bg-list-hover active:bg-list-active"
+                className="-mx-[11px] flex min-h-10 cursor-pointer items-center justify-between gap-[9px] rounded-lg px-[11px] py-2 text-left text-[14px] leading-5 tracking-[-0.012em] text-ink transition-colors hover:bg-list-hover active:bg-list-active"
               >
                 <span className={`line-clamp-2 wrap-anywhere ${at ? 'text-ink-2' : ''}`}>{title}</span>
-                {at ? <time dateTime={at} className="shrink-0 text-[12px] text-ink-3 tabular-nums">{relativeTime(at, now)}</time> : <ChevronRight size={14} aria-hidden className="shrink-0 text-ink-3" />}
+                {at ? <time dateTime={at} className="shrink-0 text-[12.5px] text-ink-3 tabular-nums">{relativeTime(at, now)}</time> : null}
               </button>
             </li>
           )

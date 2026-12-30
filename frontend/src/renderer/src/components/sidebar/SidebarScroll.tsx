@@ -21,7 +21,7 @@ export function ActiveRowHighlight({ layoutId }: { layoutId: string }) {
       layoutId={layoutId}
       transition={reducedMotion ? { duration: 0 } : ACTIVE_ROW_SPRING}
       style={{ borderRadius: 8 }}
-      className="absolute inset-0 -z-10 bg-primary-soft"
+      className="absolute inset-0 -z-10 bg-list-hover"
     />
   )
 }

@@ -44,7 +44,7 @@ export function SettingsNav({
           return (
             <Fragment key={item.id}>
               {item.group === 'app' && items[index - 1]?.group !== 'app' ? (
-                <p className="mt-2.5 border-t border-border px-2.5 pt-3.5 pb-1 text-[11.5px] font-medium text-ink-3 max-sm:px-3 max-sm:text-[13px]">
+                <p className="mt-2.5 px-2.5 pt-3.5 pb-1 text-[11.5px] font-medium text-ink-3 max-sm:px-3 max-sm:text-[13px]">
                   App
                 </p>
               ) : null}

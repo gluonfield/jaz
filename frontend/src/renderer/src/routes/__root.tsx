@@ -327,7 +327,7 @@ function RootLayout() {
       <ToastProvider>
         <div className="app-chrome flex h-full flex-col" data-sidebar-open={sidebarOpen || undefined}>
           {isMobile && (
-            <div className="titlebar-drag workspace-bar flex h-[54px] shrink-0 items-center pl-2 pr-3">
+            <div className="titlebar-drag flex h-[54px] bg-bg shrink-0 items-center pl-2 pr-3">
               {navigation}
               {titleRow}
             </div>
@@ -396,7 +396,7 @@ function RootLayout() {
                 {!isMobile && (
                   <div
                     // Settings sits below the row, so nothing should show through it there.
-                    className="titlebar-drag workspace-bar absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5"
+                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
                   >
                     {!expanded && navigation}
                     {titleRow}

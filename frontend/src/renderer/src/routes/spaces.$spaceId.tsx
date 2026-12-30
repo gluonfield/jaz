@@ -177,14 +177,14 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-8 px-8 pt-10 pb-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-6">
             <header className="flex items-start gap-4">
-              <span className="grid size-12 shrink-0 place-items-center rounded-card bg-primary-soft text-primary-strong" aria-hidden>
+              <span className="grid size-12 shrink-0 place-items-center rounded-card bg-surface text-ink-2" aria-hidden>
                 <Folder size={23} strokeWidth={1.65} />
               </span>
               <ProjectHeading project={shown} save={settings.save} onSources={() => setTab('settings')} />
               <Button
                 variant="ghost"
                 size="sm"
-                className="size-10! shrink-0 px-0! aria-expanded:bg-primary-soft aria-expanded:text-primary-strong"
+                className="size-10! shrink-0 px-0! aria-expanded:bg-list-hover aria-expanded:text-ink"
                 aria-label={panel.label}
                 aria-expanded={panel.overview}
                 title={panel.label}
@@ -218,23 +218,19 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
             </div>
 
             <div className="flex flex-col gap-4">
-              <div className="border-b border-ink/10">
-                <div role="tablist" aria-label="Project sections" className="-mb-px flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {tabs.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === item.id}
-                      onClick={() => setTab(item.id)}
-                      className={`min-h-10 shrink-0 cursor-pointer border-b-2 px-3 text-[13px] font-medium transition-colors ${
-                        tab === item.id ? 'border-primary text-ink' : 'border-transparent text-ink-3 hover:text-ink'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+              <div role="tablist" aria-label="Project sections" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                {tabs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === item.id}
+                    onClick={() => setTab(item.id)}
+                    className="min-h-10 shrink-0 cursor-pointer rounded-full px-3 text-[13px] font-medium text-ink-2 transition-colors hover:bg-list-hover hover:text-ink aria-selected:bg-list-hover aria-selected:text-ink"
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
 
               {tab === 'chats' ? (
@@ -243,10 +239,10 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                     No chats yet. Start one above or drag a chat here from the sidebar.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-ink/8">
+                  <ul>
                     {projectChats.map((chat) => {
                       return (
-                        <li key={chat.id} className="group flex min-h-12 items-center gap-2 px-2 transition-colors hover:bg-list-hover">
+                        <li key={chat.id} className="group flex min-h-12 items-center gap-2 rounded-control px-2 transition-colors hover:bg-list-hover">
                           <Link
                             to="/sessions/$sessionId"
                             params={{ sessionId: chat.id }}

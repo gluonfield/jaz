@@ -34,13 +34,13 @@ function FontSizeSwitcher({ value, onChange }: { value: number; onChange: (value
             aria-checked={active}
             onClick={() => onChange(scale)}
             className={`relative flex h-8 cursor-pointer items-center rounded-full px-2 text-[13px] transition-colors duration-150 @xs:px-3 ${
-              active ? 'text-primary' : 'text-ink-3 hover:text-ink'
+              active ? 'font-medium text-ink' : 'text-ink-3 hover:text-ink'
             }`}
           >
             {active ? (
               <motion.span
                 layoutId="fontsize-pill"
-                className="absolute inset-0 rounded-full bg-bg shadow-sm ring-1 ring-border/60 dark:bg-surface-2"
+                className="absolute inset-0 rounded-full bg-bg shadow-sm dark:bg-surface-2"
                 transition={
                   reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 38 }
                 }
@@ -120,7 +120,7 @@ export function AppearanceSettings() {
       <SettingsCard className="mt-4 overflow-hidden">
         <Row
           title="Animated effects"
-          description="The glow around the composer, shimmer dots and particle fields. Off swaps the glow for a calm border."
+          description="Animate the composer glow, shimmer dots and particle fields."
         >
           <Switch
             checked={settings.effects}
@@ -160,7 +160,7 @@ export function AppearanceSettings() {
             aria-label="Model icons"
           />
         </Row>
-        <div className="border-t border-border p-3">
+        <div className="px-4 pt-4 pb-3">
           <p className="mb-0.5 text-[13px] font-medium text-ink">Scenery</p>
           <p className="mb-3 text-[12px] text-ink-2">Background for new threads.</p>
           <SceneryPicker />

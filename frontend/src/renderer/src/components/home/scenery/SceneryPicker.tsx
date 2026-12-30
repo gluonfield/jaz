@@ -18,16 +18,16 @@ export function SceneryPicker({ thumbnailClassName = 'aspect-[20/7] min-h-10' }:
             onChange={() => setAppearance({ scenery })}
           />
           <div
-            className={`relative grid w-full ${thumbnailClassName} place-items-center overflow-hidden rounded-control bg-bg text-ink-3 outline-1 -outline-offset-1 outline-border transition-[scale,outline-color] duration-150 group-hover:outline-ink-3 motion-safe:group-active:scale-[0.97] peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-primary/40`}
+            className={`relative grid w-full ${thumbnailClassName} place-items-center overflow-hidden rounded-control bg-bg text-ink-3 outline-1 -outline-offset-1 outline-border transition-[scale,outline-color] duration-150 group-hover:outline-ink-3 motion-safe:group-active:scale-[0.97] peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-ink/55 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/40`}
           >
             {scenery === 'blank' ? <CircleSlash size={16} aria-hidden /> : <SceneCanvas scenery={scenery} preview />}
             {settings.scenery === scenery && (
-              <span className="absolute right-1 top-1 grid size-3.5 place-items-center rounded-full bg-primary text-on-primary">
+              <span className="absolute right-1 top-1 grid size-3.5 place-items-center rounded-full bg-ink text-bg">
                 <Check aria-hidden size={10} strokeWidth={3} />
               </span>
             )}
           </div>
-          <span className="mt-1 block text-center text-[12px] leading-4 text-ink-2 capitalize transition-colors group-hover:text-ink peer-checked:font-medium peer-checked:text-primary">
+          <span className="mt-1 block text-center text-[12px] leading-4 text-ink-2 capitalize transition-colors group-hover:text-ink peer-checked:font-medium peer-checked:text-ink">
             {scenery === 'rings' ? 'Space' : scenery}
           </span>
         </label>

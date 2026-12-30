@@ -18,7 +18,7 @@ const STATE_ORDER: ProjectOverviewState[] = ['working', 'needs_attention', 'read
 const DOT: Record<ProjectOverviewState, string> = {
   working: 'project-breathe bg-running',
   needs_attention: 'bg-danger',
-  ready_for_review: 'bg-primary',
+  ready_for_review: 'bg-ink-3',
   idle: 'bg-ink-3/40',
   resolved: 'bg-ok',
 }
@@ -92,7 +92,7 @@ function TaskTree({ nodes }: { nodes: ProjectOverviewThread[] }) {
           <li key={thread.id}>
             <ThreadRow thread={thread} trailing={done ? <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{done}</span> : null} />
             {thread.children?.length ? (
-              <div className="ml-[11px] border-l border-border pl-2">
+              <div className="ml-4">
                 <TaskTree nodes={thread.children} />
               </div>
             ) : null}
@@ -112,12 +112,12 @@ function OverviewPanel({ overview }: PanelProps) {
   const status = [
     { count: working_threads, label: 'Working', dot: 'bg-running' },
     { count: needs_attention, label: 'Needs you', dot: 'bg-danger' },
-    { count: ready_for_review, label: 'For review', dot: 'bg-primary' },
+    { count: ready_for_review, label: 'For review', dot: 'bg-ink-3' },
   ].filter(({ count }) => count > 0)
 
   return (
     <div className="flex flex-col gap-3">
-      {status.length ? <ul aria-label="Thread status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/8 px-2.5 pb-3">
+      {status.length ? <ul aria-label="Thread status" className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2.5">
         {status.map(({ count, label, dot }) => (
           <li key={label} className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
             <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
@@ -257,7 +257,7 @@ export function ProjectOverviewTabs(props: PanelProps) {
   const [tab, setTab] = useState(TABS[0])
   return (
     <div className="flex flex-col gap-3">
-      <div role="tablist" aria-label="Overview sections" className="flex flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-ink/8 pb-1">
+      <div role="tablist" aria-label="Overview sections" className="flex flex-wrap items-center gap-x-0.5 gap-y-1">
         {TABS.map((item) => (
           <button
             key={item.label}
@@ -265,8 +265,8 @@ export function ProjectOverviewTabs(props: PanelProps) {
             role="tab"
             aria-selected={tab === item}
             onClick={() => setTab(item)}
-            className={`relative min-h-10 shrink-0 cursor-pointer rounded-lg px-1.5 text-[12px] font-medium transition-colors ${
-              tab === item ? 'bg-primary-soft text-primary-strong' : 'text-ink-2 hover:bg-list-hover hover:text-ink'
+            className={`relative min-h-10 shrink-0 cursor-pointer rounded-full px-1.5 text-[12px] font-medium transition-colors ${
+              tab === item ? 'bg-list-hover text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'
             }`}
           >
             {item.label}

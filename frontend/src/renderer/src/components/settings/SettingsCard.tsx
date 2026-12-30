@@ -35,7 +35,7 @@ export function SettingsCard({
   return <div className={`rounded-card bg-surface ${className}`}>{children}</div>
 }
 
-// One label/control row inside a card. Rows stack with hairline dividers.
+// One label/control row inside a card. Padding separates the rows.
 export function SettingsRow({
   title,
   description,
@@ -46,7 +46,7 @@ export function SettingsRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-ink/8 px-4 py-3 first:border-t-0">
+    <div className="flex flex-wrap items-center gap-2 px-4 py-3">
       <div className="min-w-0 grow basis-48">
         <p className="text-[13px] font-medium text-ink">{title}</p>
         {description ? <p className="mt-0.5 text-pretty text-[12px] text-ink-2">{description}</p> : null}

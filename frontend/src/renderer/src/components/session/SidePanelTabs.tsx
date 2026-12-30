@@ -87,7 +87,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
-            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-9 min-w-0 max-w-full shrink-0 select-none items-center rounded-lg transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-bg font-semibold text-ink shadow-(--shadow-workspace)' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
+            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-9 min-w-0 max-w-full shrink-0 select-none items-center rounded-full transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-list-hover font-medium text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
               <motion.button
                 id={`panel-tab-${tab.id}`}
                 type="button"
@@ -124,7 +124,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                     onSelect(tab.id)
                   }
                 }}
-                className="flex h-9 min-w-0 max-w-44 touch-none cursor-grab items-center gap-2 rounded-lg pl-2.5 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
+                className="flex h-9 min-w-0 max-w-44 touch-none cursor-grab items-center gap-2 rounded-full pl-2.5 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
               >
                 {tab.kind === 'preview' ? <Favicon url={browser?.popup ? '' : target?.displayUrl || ''} iconUrl={target?.favicon} />
                   : tab.kind === 'app' ? <span className="text-ink-3"><AppIcon app={tab.app} size={14} /></span>

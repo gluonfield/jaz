@@ -70,7 +70,7 @@ export function ProjectCoordinator({ project, coordinator, canEdit }: { project:
   )
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5 rounded-card bg-bg px-3 py-2.5 shadow-(--shadow-workspace)">
+    <div className="flex flex-wrap items-center gap-2.5 px-1.5 py-2">
       {coordinator ? (
         <Link to="/bots/$botId" params={{ botId: coordinator.bot_id }} className="flex min-h-10 min-w-0 flex-[1_1_8rem] items-center gap-2.5 rounded-control">
           <BotAvatar avatar={coordinator.avatar ?? FALLBACK_AVATAR} size={28} />

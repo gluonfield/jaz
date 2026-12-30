@@ -35,9 +35,7 @@ export function SessionTitlebar({ session, isMobile, panel, header, overviewLabe
     [mode, open, toggleMode],
   )
   const slot = useMemo(() => header ? header({ open: open && mode === 'overview', onToggle: () => toggleMode('overview') }) : <>
-    {isMobile && open && mode === 'tabs' ? (
-      <h1 className="truncate text-[14px] font-semibold text-ink">Side panel</h1>
-    ) : (
+    {isMobile && open && mode === 'tabs' ? null : (
       <>
         <h1 title={sessionLabel(session)} className="min-w-0 truncate text-[14px] font-semibold tracking-[-0.018em] text-ink">{sessionLabel(session)}</h1>
         <RuntimeBadge session={session} truncate className="hidden! max-w-36 shrink-0 md:inline-flex!" />

@@ -65,7 +65,7 @@ function ModelList({
             tabIndex={on || (!selected && index === 0) ? 0 : -1}
             disabled={disabled}
             onClick={() => onPick(model)}
-            className={`flex h-8 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 ${on ? 'bg-primary-soft font-medium text-primary-strong' : 'text-ink-2'}`}
+            className={`flex h-8 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 ${on ? 'bg-ink/8 font-medium text-ink' : 'text-ink-2'}`}
           >
             <span className="min-w-0 flex-1 truncate">{model.label}</span>
             <Tick on={on} />
@@ -198,7 +198,7 @@ export function ModelSelect({
               </AnimatePresence>
             </div>
           ) : null}
-          <div className={`${listed ? 'mt-1.5 border-t border-border' : ''} ${tabs ? 'box-content h-16' : 'empty:hidden'}`}>
+          <div className={`${listed ? 'mt-2 pt-1' : ''} ${tabs ? 'box-content h-16' : 'empty:hidden'}`}>
             {modelError && !loading ? (
               <p role="status" className="max-h-full overflow-y-auto px-2.5 py-2 text-[12px] leading-relaxed wrap-anywhere text-ink-2">
                 {modelError}

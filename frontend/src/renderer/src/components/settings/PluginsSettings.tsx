@@ -245,7 +245,7 @@ export function PluginsSettings({
               >
                 <Settings2 size={14} />
               </IconButton>
-              <Button variant="primary" size="md" onClick={() => setAddMode('install')}>
+              <Button variant="soft" size="md" onClick={() => setAddMode('install')}>
                 <Plus size={14} />
                 Add
               </Button>

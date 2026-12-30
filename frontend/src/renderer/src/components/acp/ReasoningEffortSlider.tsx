@@ -40,7 +40,7 @@ export function ReasoningEffortSlider({
         <div className="absolute inset-x-0 h-(--effort-track) overflow-hidden rounded-[10px] bg-ink/10">
           <div
             data-effort-fill
-            className={`absolute inset-y-0 left-0 bg-primary ${transition}`}
+            className={`absolute inset-y-0 left-0 bg-ink/22 ${transition}`}
             style={{ width: position, opacity: index >= 0 && !ultra ? 1 : 0 }}
           />
           <UltracodeDither active={ultra} />
@@ -48,7 +48,7 @@ export function ReasoningEffortSlider({
         {options.map((option, i) => (
           <span
             key={option.value}
-            className={`pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${i < index && !ultra ? 'bg-on-primary/50' : 'bg-ink/30'}`}
+            className={`pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${i < index && !ultra ? 'bg-ink/50' : 'bg-ink/30'}`}
             style={{ left: stopPosition(i, options.length) }}
           />
         ))}

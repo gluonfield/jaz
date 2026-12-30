@@ -46,7 +46,7 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
   const label = video ? 'Video preview' : 'Project overview'
   const videoContent = video ? (
     <>
-      <header className="panel-bar flex min-h-12 shrink-0 items-center gap-2 px-3">
+      <header className="flex min-h-12 shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
         <IconButton aria-label="Close video" onClick={layout.toggle}><X size={15} /></IconButton>
       </header>
@@ -56,11 +56,8 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
     </>
   ) : null
   const overviewContent = overview ? (
-    <div hidden={Boolean(video)} className="flex min-h-0 flex-1 flex-col">
-      <header className="panel-bar flex min-h-12 shrink-0 items-center justify-between gap-2 px-5">
-        <h2 className="text-[13px] font-semibold">Project overview</h2>
-        {isMobile ? <IconButton aria-label="Close project overview" className="size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
-      </header>
+    <div hidden={Boolean(video)} className="relative flex min-h-0 flex-1 flex-col max-sm:pt-9">
+      {isMobile ? <IconButton aria-label="Close project overview" className="absolute top-1 right-1 size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
       <ProjectPanel project={project} onOpenVideo={setVideo} />
     </div>
   ) : null
@@ -72,7 +69,7 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
   const maxWidth = Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.55)))
   const width = Math.min(Math.max(layout.width, MIN_WIDTH), maxWidth)
   return (
-    <aside aria-label={label} style={{ width }} className="relative flex h-full shrink-0 flex-col border-l border-ink/8 bg-panel">
+    <aside aria-label={label} style={{ width }} className="relative mr-3 mb-3 flex shrink-0 flex-col rounded-[14px] bg-panel">
       <HorizontalResizeHandle
         label="Resize project panel"
         width={width}

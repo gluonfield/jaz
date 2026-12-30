@@ -118,7 +118,7 @@ export function SessionRow({
         <Link
           to="/sessions/$sessionId"
           params={{ sessionId: session.id }}
-          className="group relative flex h-[30px] select-none items-center gap-2 rounded-lg px-2.5 text-[13px] text-ink-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong transition-colors duration-150 [-webkit-touch-callout:none] max-sm:h-11 max-sm:gap-2.5 max-sm:px-3 max-sm:text-[15px]"
+          className="group relative flex h-[30px] select-none items-center gap-2 rounded-lg px-2.5 text-[13px] text-ink-2 aria-[current=page]:font-semibold aria-[current=page]:text-ink transition-colors duration-150 [-webkit-touch-callout:none] max-sm:h-11 max-sm:gap-2.5 max-sm:px-3 max-sm:text-[15px]"
           inactiveProps={{ className: 'hover:bg-list-hover' }}
           draggable={movable}
           onDragStart={movable ? (event) => startThreadDrag(event, { session, from: groupKey }) : undefined}

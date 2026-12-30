@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Archive, ChevronRight, Folder, FolderOpen, Lock, SquarePen, Users } from 'lucide-react'
+import { Archive, Folder, FolderOpen, Lock, SquarePen, Users } from 'lucide-react'
 import { motion, Reorder, type Transition, useDragControls } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatedList, AnimatedListItem } from '@/components/ui/AnimatedList'
@@ -41,7 +41,7 @@ const COLLAPSED_PROJECTS_KEY = 'jaz.sidebar.collapsedProjects'
 const MORE_ACTION_CLASS =
   'flex h-[30px] items-center rounded-lg pr-2.5 text-[13px] text-ink-2 transition-[background-color,color] duration-150 hover:bg-list-hover hover:text-ink max-sm:h-11 max-sm:pr-3 max-sm:text-[15px]'
 const SECTION_LABEL_CLASS = 'text-[11.5px] font-semibold tracking-[0.015em] text-ink-2 max-sm:text-[13px]'
-const GROUP_LABEL_CLASS = 'text-[13px] font-semibold text-ink max-sm:text-[15px]'
+const GROUP_LABEL_CLASS = 'text-[13px] font-medium text-ink max-sm:text-[15px]'
 const ROW_SPRING: Transition = { type: 'spring', stiffness: 420, damping: 34 }
 
 function storedCollapsedProjects(): Set<string> {
@@ -211,8 +211,7 @@ function ProjectGroup({
           </span>
         </motion.button>
         {project ? (
-          <div className="relative flex items-center gap-0.5">
-            {hasThreads ? <ChevronRight size={13} aria-hidden className={`pointer-events-none absolute right-1.5 text-ink-3 group-focus-within/project:invisible group-hover/project:invisible [@media(hover:none)]:hidden motion-safe:transition-transform ${collapsed ? '' : 'rotate-90'}`} /> : null}
+          <div className="flex items-center gap-0.5">
             <Link
               to="/spaces/$spaceId"
               params={{ spaceId: project.id }}
@@ -239,14 +238,12 @@ function ProjectGroup({
       {project ? <ProjectActions project={project} point={menu} onClose={() => setMenu(null)} /> : null}
       {hasThreads ? (
         <Collapse open={!collapsed}>
-          <div className={project ? 'ml-[18px] border-l border-ink/10 pl-2' : ''}>
-            <SessionRows
-              items={items}
-              groupKey={group.key}
-              shortcutByID={shortcutByID}
-              reserveIconSpace={false}
-            />
-          </div>
+          <SessionRows
+            items={items}
+            groupKey={group.key}
+            shortcutByID={shortcutByID}
+            reserveIconSpace={Boolean(project)}
+          />
           {items.length < group.items.length ? (
             <button
               type="button"
