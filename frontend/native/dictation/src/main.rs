@@ -392,10 +392,19 @@ fn run_pcm_stdin(models: &Models, lang: &str, score: f32) -> Result<(), String> 
 
 fn emit_session_events(committed: &mut Vec<Word>, events: Vec<Event>) {
     let mut partial: Option<String> = None;
+    let mut committed_changed = false;
     for event in events {
         match event {
-            Event::Commit(words) => committed.extend(words),
-            Event::Replace(words) => *committed = words,
+            Event::Commit(words) => {
+                if !words.is_empty() {
+                    committed.extend(words);
+                    committed_changed = true;
+                }
+            }
+            Event::Replace(words) => {
+                *committed = words;
+                committed_changed = true;
+            }
             Event::Partial { open, tail } => {
                 let mut combined = committed.clone();
                 combined.extend(open);
@@ -406,7 +415,14 @@ fn emit_session_events(committed: &mut Vec<Word>, events: Vec<Event>) {
         }
     }
     if let Some(text) = partial {
-        emit_result(&text);
+        if !text.is_empty() {
+            emit_result(&text);
+        }
+    } else if committed_changed {
+        let text = canonicalize_text(join_words(committed).trim());
+        if !text.is_empty() {
+            emit_result(&text);
+        }
     }
 }
 

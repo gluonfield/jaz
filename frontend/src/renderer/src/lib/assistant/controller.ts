@@ -340,6 +340,10 @@ export function createAssistantController(deps: AssistantControllerDeps) {
         stopTicks(current)
         active = null
         const finalText = event.text.trim() || current.text.trim()
+        if (!finalText) {
+          deps.publish(null)
+          return
+        }
         void sendToBot(current.bot, finalText, current.generation)
         return
       }

@@ -582,7 +582,7 @@ export function ComposerCard({
               keeps focus for Enter and Escape. Its taller controls reach into
               the card's padding. */}
           {dictation.phase ? (
-            <div className="absolute inset-x-0 -inset-y-1 flex flex-col justify-end bg-surface">
+            <div className={`absolute inset-x-0 -inset-y-1 flex flex-col justify-end bg-surface ${dictation.partialText.trim() ? 'min-h-[84px]' : ''}`}>
               <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
             </div>
           ) : null}

@@ -16,21 +16,29 @@ export function useDictation({
   const api = typeof window === 'undefined' ? undefined : window.jaz?.dictation
   const [availability, setAvailability] = useState<DictationAvailability>({ available: false, reason: '' })
   const [phase, setPhase] = useState<DictationPhase | null>(null)
+  const [partialText, setPartialText] = useState('')
   const [level, setLevel] = useState(0)
   const [error, setError] = useState('')
   const session = useRef<{ id: string; identity: string; submit?: DictationSubmit; mic?: DictationMicHandle } | null>(null)
+  const partialRef = useRef('')
   const current = useRef({ identity, disabled, onComplete })
   current.current = { identity, disabled, onComplete }
 
-  const stopMic = (active: { mic?: DictationMicHandle } | null) => {
-    active?.mic?.stop()
+  const stopMic = (active: { mic?: DictationMicHandle } | null, flush = false) => {
+    active?.mic?.stop(flush)
     if (active) active.mic = undefined
+  }
+
+  const clearPartial = () => {
+    partialRef.current = ''
+    setPartialText('')
   }
 
   const cancel = useCallback(() => {
     const active = session.current
     session.current = null
-    stopMic(active)
+    stopMic(active, false)
+    clearPartial()
     setPhase(null)
     if (active) {
       void api?.cancel(active.id).catch(() => {})
@@ -63,19 +71,25 @@ export function useDictation({
         case 'level':
           setLevel(event.level)
           break
-        case 'complete':
+        case 'result':
+          partialRef.current = event.text
+          setPartialText(event.text)
+          break
+        case 'complete': {
+          const finalText = event.text.trim() || partialRef.current.trim()
           session.current = null
-          stopMic(active)
+          stopMic(active, false)
+          clearPartial()
           setPhase(null)
-          if (event.text.trim()) {
-            current.current.onComplete(event.text, active.submit)
-          } else {
-            setError('No speech was detected. Try again.')
+          if (finalText) {
+            current.current.onComplete(finalText, active.submit)
           }
           break
+        }
         case 'error':
           session.current = null
-          stopMic(active)
+          stopMic(active, false)
+          clearPartial()
           setPhase(null)
           setError(event.message)
           break
@@ -86,7 +100,8 @@ export function useDictation({
       unsubscribe()
       const active = session.current
       session.current = null
-      stopMic(active)
+      stopMic(active, false)
+      clearPartial()
       if (active) {
         void api.cancel(active.id).catch(() => {})
       }
@@ -107,6 +122,7 @@ export function useDictation({
       identity,
     }
     session.current = active
+    clearPartial()
     setPhase('starting')
     setLevel(0)
     setError('')
@@ -129,7 +145,7 @@ export function useDictation({
         },
       })
       if (session.current !== active) {
-        mic.stop()
+        mic.stop(false)
         return
       }
       active.mic = mic
@@ -138,7 +154,8 @@ export function useDictation({
         return
       }
       session.current = null
-      stopMic(active)
+      stopMic(active, false)
+      clearPartial()
       setPhase(null)
       void api.cancel(active.id).catch(() => {})
       setError(error instanceof Error ? error.message : 'Dictation could not start.')
@@ -151,7 +168,7 @@ export function useDictation({
       return
     }
     active.submit = submit
-    stopMic(active)
+    stopMic(active, true)
     setPhase('transcribing')
     try {
       await api.stop(active.id)
@@ -164,5 +181,16 @@ export function useDictation({
     }
   }
 
-  return { showButton: Boolean(api), availability, phase, level, error, start, stop, cancel, dismissError: () => setError('') }
+  return {
+    showButton: Boolean(api),
+    availability,
+    phase,
+    partialText,
+    level,
+    error,
+    start,
+    stop,
+    cancel,
+    dismissError: () => setError(''),
+  }
 }

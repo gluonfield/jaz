@@ -155,3 +155,12 @@ test('Mode B direct text send posts straight to primary bot without focusing Jaz
   expect(h.focusCalls).toBe(1)
   expect(h.routes).toEqual(['/bots/bot-prime'])
 })
+
+test('empty dictation completion dismisses cleanly without an error state', async () => {
+  const h = makeHarness()
+  await h.controller.handleAction({ mode: 'dictate' })
+  h.controller.handleDictationEvent('dict-1', { type: 'status', phase: 'recording' })
+  h.controller.handleDictationEvent('dict-1', { type: 'complete', text: '   ' })
+  expect(h.sent).toEqual([])
+  expect(h.published.at(-1)).toBeNull()
+})

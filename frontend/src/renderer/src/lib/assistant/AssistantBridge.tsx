@@ -78,11 +78,19 @@ export function AssistantBridge() {
             }
           },
           stop: async (id) => {
-            if (startingMicIdRef.current === id || micRef.current?.id === id) stopMic()
+            if (startingMicIdRef.current === id || micRef.current?.id === id) {
+              startingMicIdRef.current = null
+              micRef.current?.handle.stop(true)
+              micRef.current = null
+            }
             await api.stop(id)
           },
           cancel: async (id) => {
-            if (startingMicIdRef.current === id || micRef.current?.id === id) stopMic()
+            if (startingMicIdRef.current === id || micRef.current?.id === id) {
+              startingMicIdRef.current = null
+              micRef.current?.handle.stop(false)
+              micRef.current = null
+            }
             await api.cancel(id)
           },
         }
