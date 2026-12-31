@@ -51,10 +51,16 @@ async function checkPlan(window, backend, theme) {
     assert.equal(hit.matches, true, JSON.stringify(hit))
     await click(hit)
   }
-  const pin = () => run(`(() => {
-    const scroller = ${scroller}
-    scroller.scrollTop = scroller.scrollHeight
-  })()`)
+  const pin = async () => {
+    await run(`(() => {
+      const scroller = ${scroller}
+      scroller.scrollTop = scroller.scrollHeight
+    })()`)
+    await wait(`(() => {
+      const rect = (${trigger}).getBoundingClientRect()
+      return rect.top < innerHeight - rect.bottom
+    })()`)
+  }
 
   await run(`openThread(${JSON.stringify(backend)}, ${JSON.stringify(theme)})`)
   await wait(`(${trigger})?.getBoundingClientRect().bottom < innerHeight - 90`)
@@ -95,16 +101,14 @@ async function checkPlan(window, backend, theme) {
   await wait(`!${panel}`)
   assert.equal(await run(`document.activeElement === (${trigger})`), true)
 
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 245, deviceScaleFactor: 1, mobile: false })
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 220, deviceScaleFactor: 1, mobile: false })
   await pin()
-  await wait(`(${trigger})?.getBoundingClientRect().top < 110`)
   await toggle()
   await wait(`${panel}?.closest('[data-side="below"]')?.style.opacity === '1'`)
   await screenshot('below')
   await click({ x: 407, y: 115 })
   await wait(`!${panel}`)
   await pin()
-  await wait(`(${trigger})?.getBoundingClientRect().top < 110`)
   await toggle()
   await wait(panel)
   await run('nextPlanStep()')
