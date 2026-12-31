@@ -33,10 +33,11 @@ test('live messages enter once while history stays still in threads and bot chat
     expect(fold.at(-1)[0]).toBeLessThan(fold[0][0])
     expect(fold.every(([scroll, top, pinned], i) => pinned && top === fold[0][1] && (!i || scroll <= fold[i - 1][0]))).toBe(true)
     if (mode === result.moving) expect(new Set(fold.map(([scroll]) => scroll)).size).toBeGreaterThan(4)
-    for (const { frames, kept, cached, expanded, revealAll } of mode.refreshed) {
-      expect(cached).toBe(1)
+    for (const { frames, replyFrame, replayed, kept, expanded, revealAll } of mode.refreshed) {
       expect(kept).toBe(true)
       expect(expanded).toBe(revealAll)
+      expect(replayed).toBe(0)
+      if (replyFrame) expect(frames.at(-1)).toEqual(frames[replyFrame])
       expectPinnedGrowth(frames)
     }
     for (const { still, live, send, file, connected } of mode.following) {

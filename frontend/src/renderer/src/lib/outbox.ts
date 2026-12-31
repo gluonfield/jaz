@@ -5,6 +5,13 @@ import type { SendMessageOptions } from '@/lib/sendMessage'
 
 export type TranscriptMessage = ChatMessage & { outbox?: { id: string; savedAt?: string } }
 
+// Request IDs are scoped to the sender and survive the optimistic row's
+// temporary sequence number being replaced by the server's.
+export function transcriptMessageKey(message: TranscriptMessage): string {
+  const id = message.outbox?.id ?? message.client_message_id
+  return id ? `send:${message.actor_user_id ?? ''}:${id}` : `message:${message.seq}`
+}
+
 export type OutboxChatMessage = Omit<ChatMessage, 'seq' | 'role' | 'delivery'> & { role: 'user' }
 
 export interface PendingUserMessage {

@@ -25,7 +25,7 @@ function store(id: string, messages: ChatMessage[], events: SessionEvent[] = [],
 }
 const reply = (seq: number, text: string): SessionEvent => ({ seq, session_id: bot.id, at: at(seq), type: 'room_message', room_message: { speaker: 'bot', bot_id: bot.id, name: bot.name, text } })
 const conversation = Array.from({ length: 16 }, (_, index) => said(index + 2, index % 2 ? 'assistant' : 'user', `Message ${index + 2} `.repeat(index % 2 ? 12 : 3).trim()))
-const pageOfMessages = (id: string, start: number) => Array.from({ length: 200 }, (_, i) => {
+const pageOfMessages = (id: string, start: number, length = 200) => Array.from({ length }, (_, i) => {
   const seq = start + i
   return said(seq, id === bot.id || seq % 2 ? 'user' : 'assistant', seq === 1 || seq === 399 ? 'Same message' : `History ${seq}`)
 })
@@ -53,9 +53,11 @@ window.fetch = async (input, init) => {
   if (thread && history && thread[2] === '/messages') {
     const revision = url.searchParams.get('history_revision')
     if (revision && Number(revision) !== history.history_revision) return Response.json({}, { status: 409 })
-    if (url.searchParams.get('before_seq') === '201') {
-      const messages = pageOfMessages(thread[1], 1)
-      return Response.json({ ...history, ...historyPage(200, 1), history_revision: history.history_revision, messages, events: [] })
+    if (Number(url.searchParams.get('after_seq')) === history.replay_cursor) return new Response(null, { status: 304 })
+    const before = Number(url.searchParams.get('before_seq'))
+    if (before) {
+      const messages = pageOfMessages(thread[1], 1, before - 1)
+      return Response.json({ ...history, oldest_seq: 1, has_earlier: false, messages, events: [] })
     }
     return Response.json(history)
   }
@@ -179,6 +181,20 @@ function compose(text: string) {
   return until('send button did not enable', () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
 }
 
+function track(anchor: HTMLElement) {
+  const viewport = rowsOf().closest<HTMLElement>('.overflow-y-auto')!
+  const position = () => [viewport.scrollTop, anchor.getBoundingClientRect().top, anchor.isConnected && pinned()] as const
+  const frames = [position()]
+  const capture = async (done: () => boolean) => {
+    const deadline = performance.now() + 4000
+    do {
+      frames.push(await inPaint(position))
+      if (performance.now() > deadline) throw new Error('Thread did not settle')
+    } while (!done())
+  }
+  return { viewport, frames, position, capture }
+}
+
 // A status change must not move a pinned log. A late image above the
 // last message must not move it a second time during an arrival either.
 async function follow(id: string, backend: Backend) {
@@ -196,17 +212,10 @@ async function follow(id: string, backend: Backend) {
   open(id)
   const anchor = await until('history did not open', () => stream && rowWith('Last message'))
   const rows = rowsOf()
-  const viewport = rows.closest<HTMLElement>('.overflow-y-auto')!
   const preview = rows.querySelector<HTMLImageElement>('img[alt="preview"]')!
   await preview.decode()
   await atRest(anchor, 3)
-  const positions = () => [viewport.scrollTop, anchor.getBoundingClientRect().top, pinned()] as const
-  const frames = [positions()]
-  const capture = async (done: () => boolean) => {
-    do {
-      frames.push(await inPaint(positions))
-    } while (!done())
-  }
+  const { frames, position, capture } = track(anchor)
   const working = () => !!rows.querySelector('[role="status"]')
   const update = (status: 'idle' | 'running', message?: ChatMessage) => {
     const seq = history.replay_cursor + 1
@@ -220,7 +229,7 @@ async function follow(id: string, backend: Backend) {
   update('idle')
   await capture(() => !working())
   const still = frames.splice(0)
-  frames.push(positions())
+  frames.push(position())
   update('running', said(history.replay_cursor + 1, 'user', 'Live update'))
   await capture(() => working() && !!rowWith('Live update'))
   preview.src = picture(160)
@@ -232,7 +241,7 @@ async function follow(id: string, backend: Backend) {
     const button = await compose(text)
     await atRest(anchor, 8)
     receipt = Promise.withResolvers<void>()
-    frames.push(positions())
+    frames.push(position())
     button.click()
     await capture(() => !!outbox(id).length && rows.textContent.includes(expected))
     receipt.resolve()
@@ -263,29 +272,32 @@ async function refresh(id: string, revealAll = false) {
   open(id, revealAll)
   const anchor = await until('history did not open', () => stream && rowWith('Same message'))
   const rows = rowsOf()
-  const viewport = rows.closest<HTMLElement>('.overflow-y-auto')!
   const widget = rows.querySelector('iframe')
   if (chat) await until('widget did not settle', () => widget && widget.offsetHeight >= 320)
   await atRest(anchor, 4)
   const first = rows.firstElementChild
-  const position = () => [viewport.scrollTop, anchor.getBoundingClientRect().top, pinned()] as const
-  const frames = [position()]
+  const { viewport, frames, capture } = track(anchor)
+  const response = reply(400, 'Delayed reply')
+  // The reply can stream first or arrive in the snapshot itself.
+  if (chat && !revealAll) {
+    emit(`data: ${JSON.stringify(response)}`)
+    await capture(() => !!rowWith('Delayed reply') && !rows.getAnimations().length)
+  }
+  const replyFrame = frames.length - 1
   history.messages.shift()
   Object.assign(history, historyPage(400, 201, true), { history_revision: 2 })
-  if (chat) history.events.push(reply(400, 'Delayed reply'))
+  if (chat) history.events.push(response)
   else history.messages.push(said(400, 'assistant', 'Delayed reply'))
   emit(`data: ${JSON.stringify({ session_id: id, type: 'assistant', seq: 0 })}`)
-  const deadline = performance.now() + 4000
-  do {
-    frames.push(await inPaint(position))
-    if (performance.now() > deadline) throw new Error(`Delayed reply did not settle in ${id}`)
-  } while (!rowWith('Delayed reply') || rows.getAnimations().length)
-  const kept = anchor.isConnected && (!chat || widget?.isConnected)
-  const cached = client.getQueryData<SessionMessages>(keys.sessionMessages(id))!.oldest_seq
+  await capture(() => client.getQueryData<SessionMessages>(keys.sessionMessages(id))?.oldest_seq === 1 && !!rowWith('Delayed reply'))
+  const replayed = revealAll ? rowWith('History 2')!.getAnimations().length : 0
+  await capture(() => !rows.getAnimations().length)
   const expanded = rows.firstElementChild !== first
-  viewport.scrollTop = 0
-  await until('older rows did not appear on scroll', () => rows.firstElementChild !== first)
-  return { frames, kept, cached, expanded, revealAll }
+  if (!revealAll) {
+    viewport.scrollTop = 0
+    await until('older rows did not appear on scroll', () => rows.firstElementChild !== first)
+  }
+  return { frames, replyFrame, replayed, kept: !chat || widget?.isConnected, expanded, revealAll }
 }
 
 async function finishTurn() {
@@ -301,14 +313,12 @@ async function finishTurn() {
   history.session.status = 'running'
   open(id)
   const answer = await until('answer did not open', () => [...element.querySelectorAll('p')].find((p) => p.textContent === 'Complete'))
-  const viewport = rowsOf().closest<HTMLElement>('.overflow-y-auto')!
   await atRest(answer, 5)
-  const positions = () => [viewport.scrollTop, answer.getBoundingClientRect().top, pinned() && answer.isConnected] as const
-  const frames = [positions()]
+  const { frames, capture } = track(answer)
   history.session.status = 'idle'
   emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 21, at: at(21), acp: { id, state: 'idle' } })}`)
-  const untilTime = performance.now() + 600
-  while (performance.now() < untilTime) frames.push(await inPaint(positions))
+  await capture(() => rowsOf().textContent.includes('Worked for') && frames.at(-1)![0] < frames[0][0])
+  await capture(() => frames.length >= 6 && frames.slice(-5).every(([scroll]) => scroll === frames.at(-1)![0]))
   return frames
 }
 

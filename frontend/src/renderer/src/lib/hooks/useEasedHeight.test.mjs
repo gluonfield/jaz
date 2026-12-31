@@ -30,6 +30,15 @@ test('a line arriving mid-glide keeps the speed it has', () => {
   expect(retargeted.height - first.height).toBeGreaterThan(springStep(first.height, 0, 144.8, 1000 / 60).height - first.height)
 })
 
+test('folding work mid-growth immediately changes direction, even if the answer grows again', () => {
+  const growing = springStep(100, 0, 400, 50)
+  const folding = springStep(growing.height, growing.velocity, 90, 16)
+  expect(folding.height).toBeLessThan(growing.height)
+  expect(folding.height).toBeGreaterThan(90)
+  const resumed = springStep(folding.height, folding.velocity, 300, 16)
+  expect(resumed.height).toBeGreaterThan(folding.height)
+})
+
 test('a stalled frame lands on the target instead of past it', () => {
   expect(glide(100, 400, 500)).toEqual([400])
   expect(Math.max(...glide(100, 400, 120))).toBe(400)

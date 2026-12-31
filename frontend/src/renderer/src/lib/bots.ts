@@ -4,7 +4,7 @@ import { completedAppResults, type AppToolResult } from '@/lib/appTool'
 import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { isPresentedApp } from '@/lib/mcpApps'
-import type { TranscriptMessage } from '@/lib/outbox'
+import { transcriptMessageKey, type TranscriptMessage } from '@/lib/outbox'
 import type { Reaction } from '@/lib/reactions'
 import { eventAnchor, messageAnchor, messageReply } from '@/lib/reply'
 import { sessionEventCoalesceKey } from '@/lib/sessionEvents'
@@ -330,7 +330,7 @@ export function botChat(
       const text = messageText(message)
       if (message.blocks?.some((block) => block.type === 'voice_context' && spoken.has(JSON.stringify([block.id, text])))) continue
       entries.push({
-        kind: 'user', key: `message:${message.client_message_id ?? message.seq}`, at, text,
+        kind: 'user', key: transcriptMessageKey(message), at, text,
         contexts: messageContexts(message),
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,

@@ -4,7 +4,7 @@ import { messageContexts } from '@/lib/messageBlocks'
 import type { ComposerContext } from '@/lib/messageContext'
 import { messageText } from '@/lib/messageText'
 import { CopyMessageButton, MessageActions } from '@/components/session/MessageActions'
-import { AssistantMarkdown } from './AssistantMarkdown'
+import { AssistantMarkdown, type AssistantActions } from './AssistantMarkdown'
 import { DeliveryStatus } from './DeliveryStatus'
 import { UserMessageMarkdown } from './MessageMarkdown'
 import { MessageAttachments, type MessageAttachment } from '@/components/session/MessageAttachments'
@@ -71,20 +71,20 @@ export function AssistantBubble({
   createdAt,
   reasoning = '',
   tools = [],
-  showCopy = true,
+  assistantActions,
   onArtifactPrompt,
 }: {
   text: string
   createdAt?: string
   reasoning?: string
   tools?: ToolBlock[]
-  showCopy?: boolean
+  assistantActions?: AssistantActions
   onArtifactPrompt?: (text: string) => void
 }) {
   return (
     <div className="flex min-w-0 max-w-[var(--prose-max)] flex-col gap-2">
       <ThinkingBlock text={reasoning} />
-      {text ? <AssistantMarkdown text={text} createdAt={createdAt} showCopy={showCopy} /> : null}
+      {text ? <AssistantMarkdown text={text} createdAt={createdAt} assistantActions={assistantActions} /> : null}
       <ToolCalls
         calls={tools.map((block) => ({
           key: block.id,
@@ -102,13 +102,13 @@ export function AssistantBubble({
 export const Bubble = memo(function Bubble({
   message,
   stacked,
-  showAssistantCopy = true,
+  assistantActions,
   onArtifactPrompt,
   attachmentSessionId,
 }: {
   message: ChatMessage
   stacked?: boolean
-  showAssistantCopy?: boolean
+  assistantActions?: AssistantActions
   onArtifactPrompt?: (text: string) => void
   attachmentSessionId?: string
 }) {
@@ -133,7 +133,7 @@ export const Bubble = memo(function Bubble({
           createdAt={message.created_at}
           reasoning={messageReasoning(message)}
           tools={message.blocks?.filter(isVisibleToolBlock) ?? []}
-          showCopy={showAssistantCopy}
+          assistantActions={assistantActions}
           onArtifactPrompt={onArtifactPrompt}
         />
       )

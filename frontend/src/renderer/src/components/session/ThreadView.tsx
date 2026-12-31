@@ -653,7 +653,7 @@ export function ThreadView({
                         isACP ? (
                           <>
                             {queue?.pendingSteers.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
-                            <div className="min-h-5">
+                            <div data-thread-status className="min-h-5">
                               <SessionLivenessIndicator
                                 agent={session.runtime_ref?.agent}
                                 running={sessionRunning}

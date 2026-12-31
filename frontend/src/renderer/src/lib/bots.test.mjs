@@ -192,11 +192,14 @@ test('a sent message keeps its place from send to save even if the device clock 
   const keys = (messages, state) => botChat(state ? outboxTranscript(messages, [{ ...typed, state }]).messages : messages, [], self, []).entries.map((entry) => entry.key)
   const sending = keys([earlier], 'sending')
   expect(keys([earlier], 'sent')).toEqual(sending)
+  expect(keys([earlier, { ...saved, client_message_id: undefined }], 'sent')).toEqual(sending)
   expect(keys([earlier, saved], 'sent')).toEqual(sending)
   expect(keys([earlier, saved], 'delivered')).toEqual(sending)
   expect(keys([earlier, saved])).toEqual(sending)
-  const repeated = { ...saved, seq: 6, client_message_id: 'other', created_at: '2026-10-18T18:00:00Z' }
-  expect(keys([repeated, earlier, saved]).slice(1)).toEqual(sending)
+  const repeated = { ...saved, seq: 6, actor_user_id: 'other', created_at: '2026-10-18T18:00:00Z' }
+  const paged = keys([repeated, earlier, saved])
+  expect(paged.slice(1)).toEqual(sending)
+  expect(new Set(paged).size).toBe(3)
 })
 
 test('a question the bot asks shows in its chat, carries its answer and stands in for a written reply', () => {

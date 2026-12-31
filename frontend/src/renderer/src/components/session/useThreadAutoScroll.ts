@@ -73,8 +73,9 @@ function createArrivalGlide() {
       }
       const resting = rows.offsetTop - (viewport.scrollHeight - viewport.clientHeight)
       const moved = anchor && !anchor.isConnected ? 0 : top - resting - (anchor?.offsetTop ?? 0)
-      const last = rows.lastElementChild?.previousElementSibling
-      anchor = last instanceof HTMLElement ? last : null
+      const last = rows.lastElementChild
+      const row = last?.hasAttribute('data-thread-status') ? last.previousElementSibling : last
+      anchor = row instanceof HTMLElement ? row : null
       top = resting + (anchor?.offsetTop ?? 0)
       if (!arrival) return
       const duration = arrival.end - performance.now()

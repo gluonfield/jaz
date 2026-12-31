@@ -101,7 +101,6 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  const registerRow = useChatArrivals(entries, onArrival, paging.through)
   // Only the preceding row affects grouping at the top of the visible window.
   // Bot activity can reorder the directory without changing names or faces.
   const projection = useMemo(() => ({
@@ -114,6 +113,7 @@ export function ChatLog({
   const current = replaceEqualDeep(last, projection)
   if (current !== last) setLast(current)
   const { before, visible, names, faces } = current
+  const registerRow = useChatArrivals(visible, onArrival, paging.through)
   const mentions = useMemo(() => {
     const targets = new Map<string, string>()
     for (const [target, name] of Object.entries(names)) {
@@ -178,7 +178,7 @@ export function ChatLog({
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {rows}
-      <div className="mt-2 flex min-h-[2lh] flex-col gap-4 text-sm first:mt-0">
+      <div data-thread-status className="mt-2 flex min-h-[2lh] flex-col gap-4 text-sm first:mt-0">
         {working.map(({ bot, doing = 'working', more }) => (
           <div key={bot.id} role="status" className="flex items-start gap-2 text-ink-3">
             <BotAvatar avatar={bot.avatar} size={22} mood="working" live />

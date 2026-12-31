@@ -1,23 +1,23 @@
-import { CopyMessageButton, MESSAGE_ACTION_ROW, MessageActions } from '@/components/session/MessageActions'
+import { CopyMessageButton, MessageActions } from '@/components/session/MessageActions'
 import { MessageMarkdown } from '@/components/session/MessageMarkdown'
 import { PreviewSuggestions } from '@/components/session/PreviewSuggestion'
+
+export type AssistantActions = 'hidden' | 'pending' | 'ready'
 
 export function AssistantMarkdown({
   text,
   createdAt,
-  showCopy = true,
+  assistantActions = 'ready',
 }: {
   text: string
   createdAt?: string
-  showCopy?: boolean
+  assistantActions?: AssistantActions
 }) {
   return (
-    <div className="group/message flex min-w-0 flex-col items-start gap-1">
+    <div className={`group/message flex min-w-0 flex-col items-start gap-1 ${assistantActions === 'pending' ? 'after:mt-0.5 after:min-h-7' : ''}`}>
       <MessageMarkdown text={text} />
       <PreviewSuggestions text={text} />
-      {showCopy && text
-        ? <MessageActions button={<CopyMessageButton text={text} />} createdAt={createdAt} />
-        : <div className={MESSAGE_ACTION_ROW} />}
+      {assistantActions === 'ready' && text ? <MessageActions button={<CopyMessageButton text={text} />} createdAt={createdAt} /> : null}
     </div>
   )
 }

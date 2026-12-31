@@ -6,7 +6,7 @@ import { ThinkingBlock } from '@/components/session/ThinkingBlock'
 import { Bubble } from '@/components/session/Bubble'
 import { ACPEventHeader } from './ACPEventHeader'
 import { PresentedContent } from './PresentedContent'
-import { AssistantMarkdown } from './AssistantMarkdown'
+import { AssistantMarkdown, type AssistantActions } from './AssistantMarkdown'
 import { MarkdownImage } from './MarkdownImage'
 import { markdownImageSource } from '@/lib/markdownImages'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
@@ -21,7 +21,7 @@ export const LiveEvent = memo(function LiveEvent({
   showHeader,
   working = false,
   findActive = false,
-  showCopy = true,
+  assistantActions,
   permissionResolution,
   showTaskSurface,
   onApprovePlan,
@@ -32,7 +32,7 @@ export const LiveEvent = memo(function LiveEvent({
   showHeader: boolean
   working?: boolean
   findActive?: boolean
-  showCopy?: boolean
+  assistantActions?: AssistantActions
   permissionResolution?: ACPPermission
   showTaskSurface?: boolean
   onApprovePlan?: () => void
@@ -43,7 +43,7 @@ export const LiveEvent = memo(function LiveEvent({
     return <SystemEventRow event={event} />
   }
   if (event.voice) {
-    return <Bubble message={{ seq: event.seq ?? 0, role: event.voice.role, content: event.voice.text, blocks: [], created_at: event.voice.at }} showAssistantCopy={showCopy} />
+    return <Bubble message={{ seq: event.seq ?? 0, role: event.voice.role, content: event.voice.text, blocks: [], created_at: event.voice.at }} assistantActions={assistantActions} />
   }
   const eventTaskSurface = taskSurfaceFromEvent(event)
   const taskSurface = showTaskSurface ? eventTaskSurface : undefined
@@ -60,7 +60,7 @@ export const LiveEvent = memo(function LiveEvent({
       {artifact ? <PresentedContent presentation={artifact} onSendPrompt={onArtifactPrompt} /> : null}
       {mcpApp ? <MCPAppResult app={mcpApp} /> : null}
       {event.content && !artifact ? (
-        <AssistantMarkdown text={event.content} createdAt={event.at} showCopy={showCopy} />
+        <AssistantMarkdown text={event.content} createdAt={event.at} assistantActions={assistantActions} />
       ) : null}
       {event.acp?.images?.map((image, index) => {
         const source = image.base64 ? `data:${image.media_type || 'image/png'};base64,${image.base64}` : image.url ?? ''

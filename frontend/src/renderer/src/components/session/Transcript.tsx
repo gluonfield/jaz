@@ -1,7 +1,7 @@
 import { memo, use, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { MCPEntrypoint, SessionEvent } from '@/lib/api/types'
-import type { TranscriptMessage } from '@/lib/outbox'
+import { transcriptMessageKey, type TranscriptMessage } from '@/lib/outbox'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
@@ -9,6 +9,7 @@ import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import {
   buildTimeline,
   classifyTurnItems,
+  isCollapsibleWork,
   stableEventKey,
   type TimelineItem,
 } from './timeline'
@@ -19,6 +20,7 @@ import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import { SpokenReply } from '@/components/session/SpokenReply'
 import { ActivityBlock } from './ActivityBlock'
 import { AppDeliverableCard } from './AppDeliverableCard'
+import type { AssistantActions } from './AssistantMarkdown'
 import { Bubble } from './Bubble'
 import { LiveEvent } from './LiveEvent'
 import type { SessionErrorAction } from './SessionErrorNotice'
@@ -31,7 +33,7 @@ const NO_ENTRYPOINTS: MCPEntrypoint[] = []
 
 type RenderOptions = {
   stacked?: boolean
-  showAssistantCopy?: boolean
+  assistantActions?: AssistantActions
   activityActive?: boolean
   revealTools?: ReadonlySet<string>
 }
@@ -96,12 +98,10 @@ function Turn({ live, openers, children, onResize }: {
   )
 }
 
-// A sent message keeps its request ID from the optimistic bubble to the saved
-// row, so settling never remounts it.
 function itemKey(item: TimelineItem): string {
   switch (item.kind) {
     case 'message':
-      return `message-${item.message.client_message_id ?? item.message.seq}`
+      return transcriptMessageKey(item.message)
     case 'activity':
     case 'app':
       return item.key
@@ -223,7 +223,7 @@ export const Transcript = memo(function Transcript({
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
 
   const renderItem = (item: TimelineItem, options: RenderOptions = {}): ReactNode => {
-    const showAssistantCopy = options.showAssistantCopy ?? true
+    const { assistantActions } = options
     switch (item.kind) {
       case 'message':
         return (
@@ -236,7 +236,7 @@ export const Transcript = memo(function Transcript({
             <Bubble
               message={item.message}
               stacked={options.stacked}
-              showAssistantCopy={showAssistantCopy}
+              assistantActions={assistantActions}
               onArtifactPrompt={onArtifactPrompt}
               attachmentSessionId={attachmentSessionId}
             />
@@ -257,7 +257,7 @@ export const Transcript = memo(function Transcript({
         return <AppDeliverableCard key={itemKey(item)} result={item.result} />
       case 'event': {
         if (item.collapseVoice && item.event.voice) {
-          return <SpokenReply key={itemKey(item)} voice={item.event.voice} findActive={findActive} showCopy={showAssistantCopy} />
+          return <SpokenReply key={itemKey(item)} voice={item.event.voice} findActive={findActive} assistantActions={assistantActions} />
         }
         const taskSurface = taskSurfaceFromEvent(item.event)
         return (
@@ -277,7 +277,7 @@ export const Transcript = memo(function Transcript({
             onApprovePlan={onApprovePlan}
             onArtifactPrompt={onArtifactPrompt}
             errorAction={item.eventIndex === errorActionEventIndex ? errorAction : undefined}
-            showCopy={showAssistantCopy}
+            assistantActions={assistantActions}
             permissionResolution={
               item.event.permission ? permissionResolutions.get(item.event.permission.id) : undefined
             }
@@ -315,7 +315,8 @@ export const Transcript = memo(function Transcript({
         if (active) {
           flow.forEach((item, index) => {
             const trailing = index === flow.length - 1
-            sections.push(renderItem(item, { activityActive: trailing, showAssistantCopy: false, revealTools }))
+            const work = isCollapsibleWork(item, pendingPermissionIds, latestTaskSurfaceEvent)
+            sections.push(renderItem(item, { activityActive: trailing, assistantActions: work ? 'hidden' : 'pending', revealTools }))
           })
         } else {
           // One "Worked for" disclosure per turn holds all folded work, so a shown
@@ -335,7 +336,7 @@ export const Transcript = memo(function Transcript({
                 durationMs={durationMs}
                 defaultOpen={false}
                 findActive={findActive}
-                render={(item) => renderItem(item, { showAssistantCopy: false })}
+                render={(item) => renderItem(item, { assistantActions: 'hidden' })}
               />,
             )
           }
