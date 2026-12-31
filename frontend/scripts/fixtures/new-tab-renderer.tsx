@@ -1,13 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { createRoot } from 'react-dom/client'
-import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { NewTabPage } from '@/components/session/NewTabPage'
 import { SidePanel } from '@/components/session/SidePanel'
-import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
+import { useSidePanelState } from '@/components/session/SidePanelState'
 import { appsQuery, type JazApp } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import type { ChatMessage, MCPEntrypoint, Session } from '@/lib/api/types'
+import { mountSidePanel } from './mountSidePanel'
 
 // The real side panel of a thread, open on no tabs, whose conversation links a
 // document, with one thread app and eight saved artifacts.
@@ -46,15 +45,7 @@ function Panel() {
   )
 }
 
-createRoot(document.getElementById('root') ?? document.body.appendChild(document.createElement('div'))).render(
-  <QueryClientProvider client={client}>
-    <SidePanelStateProvider>
-      <BrowserWorkspace>
-        <Panel />
-      </BrowserWorkspace>
-    </SidePanelStateProvider>
-  </QueryClientProvider>,
-)
+mountSidePanel(client, Panel)
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 const search = () => document.querySelector<HTMLInputElement>('[role=combobox]')

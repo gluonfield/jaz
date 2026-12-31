@@ -1,12 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router'
+import { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
-import { createRoot } from 'react-dom/client'
-import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanel } from '@/components/session/SidePanel'
 import { SidePanelCard } from '@/components/session/SidePanelDrawer'
-import { SidePanelStateProvider, useSidePanelState } from '@/components/session/SidePanelState'
+import { useSidePanelState } from '@/components/session/SidePanelState'
 import { appDetailQuery, appsQuery, type JazApp } from '@/lib/api/apps'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { sessionFileKey, sessionFileQuery } from '@/lib/api/sessions'
@@ -15,6 +12,7 @@ import { clientRuntime } from '@/lib/clientRuntime'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
 import { setModelViewerConnected } from '@/lib/modelViewer'
 import type { SidePanelTab } from '@/lib/sidePanelTabs'
+import { mountSidePanel } from './mountSidePanel'
 
 // The real side panel of a local thread on its desktop card, on a desktop that
 // can show files in their folder, with a source file, an editable document, a
@@ -101,21 +99,7 @@ function Panel() {
   )
 }
 
-const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
-// The app, on the thread or on a page without one.
-const app = (thread: boolean) => (
-  <QueryClientProvider client={client}>
-    <RouterContextProvider router={router}>
-      <SidePanelStateProvider>
-        <BrowserWorkspace>
-          {thread ? <Panel /> : null}
-        </BrowserWorkspace>
-      </SidePanelStateProvider>
-    </RouterContextProvider>
-  </QueryClientProvider>
-)
-const root = createRoot(document.getElementById('root') ?? document.body.appendChild(document.createElement('div')))
-root.render(app(true))
+const leaveThread = mountSidePanel(client, Panel)
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 const until = async (ready: () => unknown) => {
@@ -221,7 +205,7 @@ const closing = {
   leave: async () => {
     panel!.selectTab(`file:${notes}`)
     await until(() => panel!.open && panel!.mode === 'tabs')
-    root.render(app(false))
+    leaveThread()
     await until(() => !document.querySelector('[role=tabpanel]'))
   },
 }

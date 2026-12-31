@@ -23,14 +23,25 @@ test('stop finishes the same native session and retains the final result', async
   const events = []
   const closed = Promise.withResolvers()
   const source = [
-    'process.stdin.on("data", data => {',
-    '  process.stdout.write(JSON.stringify({ type: "complete", text: data.toString().trim() }) + "\\n")',
+    'import assert from "node:assert/strict"',
+    'const audio = Buffer.from([0, 0, 0, 0, 4, 0, 0, 0])',
+    'const sample = Buffer.alloc(4)',
+    'sample.writeFloatLE(0.5)',
+    'const stop = Buffer.from([1, 0, 0, 0, 0, 0, 0, 0])',
+    'const expected = Buffer.concat([audio, sample, stop])',
+    'let input = Buffer.alloc(0)',
+    'process.stdin.on("data", chunk => {',
+    '  input = Buffer.concat([input, chunk])',
+    '  if (input.length < expected.length) return',
+    '  assert.deepEqual(input, expected)',
+    '  process.stdout.write(JSON.stringify({ type: "complete", text: "Final transcript" }) + "\\n")',
     '})',
     'process.stdout.write(JSON.stringify({ type: "status", phase: "recording" }) + "\\n")',
   ].join('\n')
   const native = startDictationProcess(process.execPath, ['-e', source], (event) => {
     events.push(event)
     if (event.type === 'status') {
+      native.pushAudio(new Float32Array([0.5]))
       native.stop()
       native.stop()
     }
@@ -38,7 +49,7 @@ test('stop finishes the same native session and retains the final result', async
   await closed.promise
   expect(events).toEqual([
     { type: 'status', phase: 'recording' },
-    { type: 'complete', text: 'stop' },
+    { type: 'complete', text: 'Final transcript' },
   ])
 })
 
