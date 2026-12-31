@@ -88,6 +88,7 @@ test('bot metadata updates skip unchanged bubbles, keep mentions current and rel
   const { result, seen } = await offscreen('chat-updates', null, {}, 45_000)
   expect(seen).toBe(false)
   expect(result.linked).toBe(true)
+  expect(result.grouped).toBe(true)
   expect(result.repeated).toBe(0)
   expect(result.recorded).toBeGreaterThan(0)
   expect(result.retained).toEqual(['unrelated'])

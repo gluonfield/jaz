@@ -5,8 +5,8 @@ export function observeReactTimings() {
   new PerformanceObserver((list) => {
     const names = new Set<string>()
     for (const entry of list.getEntries()) {
-      if (names.has(entry.name)) continue
-      const tracks = (entry as PerformanceMeasure).detail?.devtools
+      if (names.has(entry.name) || !(entry instanceof PerformanceMeasure)) continue
+      const tracks = entry.detail?.devtools
       if (tracks?.track === 'Components ⚛' || tracks?.trackGroup === 'Scheduler ⚛') names.add(entry.name)
     }
     for (const name of names) performance.clearMeasures(name)

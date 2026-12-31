@@ -1,5 +1,5 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { AppDeliverableCard } from '@/components/session/AppDeliverableCard'
 import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStatus'
@@ -60,25 +60,11 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
   }, [live, reduced])
 }
 
-// A status update can replace both the bot list and the projected log
-// without changing a single mention or message.
-function useChatData(entries: ChatEntry[], bots: Bot[]) {
-  const previous = useRef<{ entries: ChatEntry[]; names: { id: string; name: string }[] }>(null)
-  const data = useMemo(() => {
-    const names = bots.map(({ id, name }) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id))
-    return replaceEqualDeep(previous.current, { entries, names })
-  }, [entries, bots])
-  useLayoutEffect(() => {
-    previous.current = data
-  }, [data])
-  return data
-}
-
 // A messenger-style log shared by a bot's chat and a group: bubbles, the time
 // after a quiet gap, activity rows, and who is working now and on what. `named` labels each speaker with a name and face, which only a
 // group needs.
 export function ChatLog({
-  entries: incoming,
+  entries,
   bots,
   mentionBots = bots,
   named,
@@ -101,14 +87,6 @@ export function ChatLog({
   paging: HistoryPaging
   revealAll?: boolean
 }) {
-  const { entries, names } = useChatData(incoming, mentionBots)
-  const mentions = useMemo(() => {
-    const targets = new Map<string, string>()
-    for (const bot of names) {
-      targets.set(bot.name, targets.has(bot.name) ? '' : botTarget(bot.id))
-    }
-    return targets
-  }, [names])
   const { start, historyRef } = useHistoryWindow({
     scrollRef,
     count: entries.length,
@@ -119,13 +97,30 @@ export function ChatLog({
     showAll: revealAll,
   })
   const arrive = useChatArrivals(entries, paging.through)
-  const speakers = named ? bots : undefined
+  // Only the preceding row affects grouping at the top of the visible window.
+  // Bot activity can reorder the directory without changing names or faces.
+  const projection = useMemo(() => ({
+    before: entries[start - 1],
+    visible: start ? entries.slice(start) : entries,
+    names: Object.fromEntries(mentionBots.map(({ id, name }) => [botTarget(id), name])),
+    faces: named ? Object.fromEntries(bots.map(({ id, avatar }) => [botTarget(id), avatar])) : undefined,
+  }), [entries, start, mentionBots, named, bots])
+  const [last, setLast] = useState(projection)
+  const current = replaceEqualDeep(last, projection)
+  if (current !== last) setLast(current)
+  const { before, visible, names, faces } = current
+  const mentions = useMemo(() => {
+    const targets = new Map<string, string>()
+    for (const [target, name] of Object.entries(names)) {
+      targets.set(name, targets.has(name) ? '' : target)
+    }
+    return targets
+  }, [names])
   const rows = useMemo(() => {
-    const avatar = (id?: string) => speakers?.find((bot) => bot.id === id)?.avatar ?? GONE
-    return entries.slice(start).map((entry, offset) => {
-      const index = start + offset
-      const previous = entries[index - 1]
-      const next = entries[index + 1]
+    return visible.map((entry, index) => {
+      const avatar = (entry.kind === 'bot' && entry.botId && faces?.[botTarget(entry.botId)]) || GONE
+      const previous = visible[index - 1] ?? before
+      const next = visible[index + 1]
       const stamped = !previous || Date.parse(entry.at) - Date.parse(previous.at) > QUIET_GAP_MS
       const nextStamped = !next || Date.parse(next.at) - Date.parse(entry.at) > QUIET_GAP_MS
       const sameSpeaker = (other?: ChatEntry) =>
@@ -155,14 +150,14 @@ export function ChatLog({
             <PermissionCard event={entry.event} resolution={entry.answer} />
           ) : (
             <div className="flex items-end gap-2.5">
-              {speakers ? (
-                <span className="w-7 shrink-0">{closesRun ? <BotAvatar avatar={avatar(entry.botId)} size={28} /> : null}</span>
+              {faces ? (
+                <span className="w-7 shrink-0">{closesRun ? <BotAvatar avatar={avatar} size={28} /> : null}</span>
               ) : null}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                {speakers && opensRun ? (
+                {faces && opensRun ? (
                   <span
                     className="px-1 text-[12px] font-medium"
-                    style={{ color: botInk(avatar(entry.botId).color) }}
+                    style={{ color: botInk(avatar.color) }}
                   >
                     {entry.name}
                   </span>
@@ -174,7 +169,7 @@ export function ChatLog({
         </div>
       )
     })
-  }, [entries, start, speakers, arrive, mentions, onOpenRoutines, onSendPrompt])
+  }, [visible, before, faces, arrive, mentions, onOpenRoutines, onSendPrompt])
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {rows}

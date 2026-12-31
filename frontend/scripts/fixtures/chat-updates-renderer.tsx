@@ -19,18 +19,21 @@ async function scenario() {
   const peer = { ...bot, name: 'Peer', id: 'b' }
   client.setQueryData(botsQuery.queryKey, [bot, peer])
   const scrollRef = createRef<HTMLDivElement>()
+  const messages = Array.from({ length: 20 }, (_, seq) => ({
+    seq: seq + 1, role: 'user' as const, from_user: true, created_at: at, content: seq === 19 ? 'Ask [@Peer]' : `Earlier ${seq}`, blocks: [],
+  }))
   const render = (update: number, name = 'Peer', text = 'Done') => {
     const bots = [{ ...bot, updated_at: new Date(update).toISOString() }, { ...peer, name }]
     if (update % 2) bots.reverse()
     const { entries } = botChat(
-      [{ seq: 1, role: 'user', from_user: true, created_at: at, content: 'Ask [@Peer]', blocks: [] }],
-      [{ seq: 2, session_id: bot.id, type: 'room_message', at, room_message: { speaker: 'bot', name: bot.name, text } }],
+      messages,
+      [{ seq: 21, session_id: bot.id, type: 'room_message', at, room_message: { speaker: 'bot', bot_id: bot.id, name: bot.name, text } }],
       bot, [],
     )
     flushSync(() => root.render(
       <QueryClientProvider client={client}>
         <RouterContextProvider router={router}>
-          <ChatLog entries={entries} bots={bots} named={false} working={[]} scrollRef={scrollRef}
+          <ChatLog entries={entries} bots={bots} named working={[]} scrollRef={scrollRef}
             paging={{ hasEarlier: false, loading: false, loadEarlier: async () => false }} />
         </RouterContextProvider>
       </QueryClientProvider>,
@@ -41,19 +44,20 @@ async function scenario() {
   performance.measure('unrelated')
   render(0)
   const linked = Boolean(document.querySelector('a[href="/bots/b"]'))
+  const grouped = !document.querySelector('[aria-busy] > div:first-child > p') && !document.body.textContent?.includes('Earlier 0')
   const changes = new PerformanceObserver(() => {})
   changes.observe({ type: 'measure' })
-  const bubbleRenders = () => changes.takeRecords().filter((entry) => entry.name.endsWith('ChatBubble')).length
+  const rowRenders = () => changes.takeRecords().filter((entry) => /(?:ChatBubble|BotAvatar)$/.test(entry.name)).length
   for (let i = 1; i <= 10; i++) render(i)
-  const repeated = bubbleRenders()
+  const repeated = rowRenders()
   for (let i = 1; i <= 5; i++) render(i, 'Renamed', `**Revision ${i}**`)
-  const recorded = bubbleRenders()
+  const recorded = rowRenders()
   changes.disconnect()
   await until('React timings released', () => performance.getEntriesByType('measure').length <= 1)
   const retained = performance.getEntriesByType('measure').map((entry) => entry.name)
   const plain = document.body.textContent?.includes('[@Peer]')
   const edited = document.querySelector('strong')?.textContent
-  return { linked, repeated, recorded, retained, plain, edited }
+  return { linked, grouped, repeated, recorded, retained, plain, edited }
 }
 
 Object.assign(window, { scenario })

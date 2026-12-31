@@ -65,7 +65,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
     () => coalesceSessionEvents([...(history.data?.events ?? []), ...stream.data]),
     [history.data?.events, stream.data],
   )
-  const room = useMemo(() => botChat([], events, group, []).entries, [events, group])
+  const room = useMemo(() => botChat([], events, { id: group.id, name: group.name }, []).entries, [events, group.id, group.name])
   const log = useMemo(() => groupLog(room, posts), [room, posts])
   if (log.posts !== posts) setPosts(log.posts)
   const entries = log.entries
