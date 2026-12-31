@@ -30,8 +30,13 @@ window.fetch = async (input) => {
 }
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+let threadRenders = 0
+const details = () => {
+  threadRenders++
+  return null
+}
 const router = createRouter({
-  routeTree: Route.addChildren([createRoute({ getParentRoute: () => Route, path: '/sessions/$sessionId', component: () => <ThreadView sessionId={id} /> })]),
+  routeTree: Route.addChildren([createRoute({ getParentRoute: () => Route, path: '/sessions/$sessionId', component: () => <ThreadView sessionId={id} details={details} /> })]),
   history: createMemoryHistory({ initialEntries: ['/sessions/thread'] }),
 })
 document.body.style.height = '100vh'
@@ -84,6 +89,7 @@ Object.assign(window, {
     await settleLayout()
     const resized = frame.offsetWidth
     chat.scrollTop = 100
+    await until(() => button('Scroll to latest message'))
     const widths = new Set([resized])
     const chatWidths = new Set([chat.offsetWidth])
     const observer = new ResizeObserver(() => {
@@ -92,10 +98,13 @@ Object.assign(window, {
     })
     observer.observe(frame)
     observer.observe(chat)
+    await new Promise(requestAnimationFrame)
+    const beforeExpand = threadRenders
     await expand()
     const expanded = frame.getBoundingClientRect()
-    const card = chat.closest('[inert]')
-    const hidden = card && getComputedStyle(card).opacity === '0' && !resize()
+    const fileLink = link()!
+    fileLink.focus({ preventScroll: true })
+    const hidden = !fileLink.checkVisibility() && document.activeElement !== fileLink && !resize()
     const exit = button('Exit full view')!
     const exitText = exit.innerText
     const bounds = exit.getBoundingClientRect()
@@ -105,9 +114,11 @@ Object.assign(window, {
     await until(() => button('Expand side panel'))
     await settleLayout()
     observer.disconnect()
+    const rerenders = threadRenders - beforeExpand
     const splitText = button('Expand side panel')!.innerText
     const split = frame.getBoundingClientRect()
-    const restored = frame.offsetWidth === resized && !!resize() && !chat.closest('[inert]') && chat.scrollTop === 100
+    fileLink.focus({ preventScroll: true })
+    const restored = frame.offsetWidth === resized && !!resize() && document.activeElement === fileLink && chat.scrollTop === 100
     const fillsRow = expanded.left === main.getBoundingClientRect().left && expanded.right === split.right
 
     await expand()
@@ -122,9 +133,9 @@ Object.assign(window, {
     toggle.click()
     await until(() => button('Show sidebar') && frame.offsetWidth > expanded.width)
     button('Side Panel')!.click()
-    await until(() => !main.closest('[inert]') && frame.offsetWidth === 0)
+    await until(() => main.checkVisibility() && frame.offsetWidth === 0)
     button('Side Panel')!.click()
     await until(() => button('Expand side panel') && frame.offsetWidth === resized)
-    return { hidden, fillsRow, exitText, exitFits, splitText, restored, reachable, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
+    return { hidden, fillsRow, exitText, exitFits, splitText, restored, reachable, rerenders, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
   },
 })

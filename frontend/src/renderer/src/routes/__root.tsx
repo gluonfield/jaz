@@ -28,7 +28,7 @@ import { SidebarWorkspaceSwitcher } from '@/components/sidebar/SidebarWorkspaceS
 import { TitlebarNavigation } from '@/components/sidebar/TitlebarNavigation'
 import { ToastProvider } from '@/components/ui/toast'
 import { clientRuntime, isMacDesktop } from '@/lib/clientRuntime'
-import { SidePanelNavigation, SidePanelSlot } from '@/lib/sidePanelSlot'
+import { SidePanelExpansion, SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
 import { GlobalVoice } from '@/components/session/FloatingVoice'
 import { VoiceDesktopBridge } from '@/lib/voice/VoiceDesktopBridge'
@@ -121,9 +121,15 @@ function RootLayout() {
   }, [router])
   // Phones start with the full-screen drawer closed so the thread shows first;
   // the stored preference only governs the desktop column.
-  const [sidebarOpen, setSidebarOpen] = useState(
-    () => !isMobileViewport() && localStorage.getItem(SIDEBAR_PREF_KEY) !== 'closed',
-  )
+  const [{ sidebarOpen, panelExpanded }, setLayout] = useState(() => ({
+    sidebarOpen: !isMobileViewport() && localStorage.getItem(SIDEBAR_PREF_KEY) !== 'closed',
+    panelExpanded: false,
+  }))
+  const setSidebarOpen = useCallback((sidebarOpen: boolean) => setLayout((layout) => ({ ...layout, sidebarOpen })), [])
+  const toggleSidebar = () => setLayout((layout) => ({ ...layout, sidebarOpen: !layout.sidebarOpen }))
+  const setExpanded = useCallback((panelExpanded: boolean) => {
+    setLayout((layout) => layout.panelExpanded === panelExpanded ? layout : { ...layout, panelExpanded })
+  }, [])
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
     return stored > 0 ? clampSidebarWidth(stored) : SIDEBAR_DEFAULT_WIDTH
@@ -131,7 +137,6 @@ function RootLayout() {
   const [resizing, setResizing] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
-  const [panelExpanded, setPanelExpanded] = useState(false)
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
 
@@ -190,7 +195,7 @@ function RootLayout() {
   const listVisible = panelOpen || settingsMenu
   useEffect(() => {
     if (isMobile) setSidebarOpen(false)
-  }, [isMobile, pathname])
+  }, [isMobile, pathname, setSidebarOpen])
 
   useEffect(() => {
     // The phone drawer's open/closed state is transient; only persist the
@@ -268,7 +273,7 @@ function RootLayout() {
     }
     if (!e.shiftKey && key === 's' && hasPanel) {
       e.preventDefault()
-      setSidebarOpen((open) => !open)
+      toggleSidebar()
     }
     if (key === 'n') {
       e.preventDefault()
@@ -296,7 +301,7 @@ function RootLayout() {
       // Bots start bots from their own panel, not threads.
       newChat={hasPanel && tab !== '/bots'}
       isMobile={isMobile}
-      onToggleSidebar={() => setSidebarOpen((open) => !open)}
+      onToggleSidebar={toggleSidebar}
       onNavigate={handleBrowserNavigation}
     />
   )
@@ -305,9 +310,9 @@ function RootLayout() {
   const sidePanelSlot = useMemo(() => ({
     slot: panelSlot,
     row: panelRow,
-    expansion: canExpand ? { expanded, setExpanded: setPanelExpanded } : undefined,
-    collapseSidebar: expanded ? undefined : () => setSidebarOpen(false),
-  }), [panelSlot, panelRow, expanded, canExpand])
+    collapseSidebar: () => setLayout((layout) =>
+      layout.panelExpanded || !layout.sidebarOpen ? layout : { ...layout, sidebarOpen: false }),
+  }), [panelSlot, panelRow])
   // Settings covers the page, so the page's own title and actions go too.
   const titleRow = settingsOpen ? (
     <span className="ml-3 text-[13px] font-medium text-ink-2">Settings</span>
@@ -390,8 +395,8 @@ function RootLayout() {
               {/* --titlebar-height is the floating title row's height; content
                   starts below it and may scroll beneath it. */}
               <div
-                inert={expanded}
-                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-200 ease-out inert:opacity-0 motion-reduce:transition-none sm:mr-3 sm:mb-3 sm:rounded-[14px] sm:shadow-(--shadow-workspace) sm:[--titlebar-height:52px]"
+                aria-hidden={expanded}
+                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-150 ease-out aria-hidden:opacity-0 aria-hidden:transition-none aria-hidden:[content-visibility:hidden] motion-reduce:transition-none sm:mr-3 sm:mb-3 sm:rounded-[14px] sm:shadow-(--shadow-workspace) sm:[--titlebar-height:52px]"
               >
                 {!isMobile && (
                   <div
@@ -404,9 +409,9 @@ function RootLayout() {
                 )}
                 <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
                   <SidePanelSlot value={sidePanelSlot}>
-                    <SidePanelNavigation value={expanded ? navigation : null}>
+                    <SidePanelExpansion value={{ expanded, setExpanded: canExpand ? setExpanded : undefined, navigation: expanded ? navigation : null }}>
                       <Outlet />
-                    </SidePanelNavigation>
+                    </SidePanelExpansion>
                   </SidePanelSlot>
                 </main>
 

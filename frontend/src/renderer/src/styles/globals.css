@@ -938,10 +938,7 @@ h3 {
 
 @keyframes expand-panel {
   from {
-    clip-path: inset(0 0 0 calc(100% - var(--split-width)) round 13px);
-  }
-  to {
-    clip-path: inset(0 round 13px);
+    opacity: 0.75;
   }
 }
 

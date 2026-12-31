@@ -65,8 +65,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const saved = panels.saved.get(sessionId)
   const initialPanel = useRef(saved)
   const restoredViews = useRef(false)
-  const { expansion, collapseSidebar } = useContext(SidePanelSlot)
-  const { expanded = false, setExpanded } = expansion ?? {}
+  const { collapseSidebar } = useContext(SidePanelSlot)
   const browsers = useBrowserSessions()
   const entrypoints = useQuery(mcpEntrypointsQuery).data
   const [state, dispatch] = useReducer(sidePanelTabs, undefined, () => {
@@ -126,11 +125,6 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   useLayoutEffect(() => {
     panels.saved.set(sessionId, { state, open, mode, widthOverride })
   }, [panels, sessionId, state, open, mode, widthOverride])
-
-  // Expansion belongs to this visit, never to a saved split.
-  useLayoutEffect(() => {
-    if (open && setExpanded) return () => setExpanded(false)
-  }, [open, setExpanded])
 
   const showTabs = useCallback((tab?: SidePanelTab) => {
     if (!isFileReader(tab) || (container.current?.clientWidth ?? 0) < FILE_MIN_THREAD_WIDTH + FILE_MIN_WIDTH) {
@@ -301,9 +295,8 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   })
 
   return {
-    containerRef, open, mode, tabs, activeTab, expanded, setExpanded,
+    containerRef, open, mode, tabs, activeTab,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
-    resizable: mode === 'tabs' && !expanded,
     toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, tabBody, tabMenu, openFile, openPreview, showPreview, openApp, openView, openPublishedApp,
   }
 }

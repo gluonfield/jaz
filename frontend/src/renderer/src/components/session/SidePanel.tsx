@@ -2,7 +2,7 @@ import { Maximize2, Minimize2 } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
-import { SidePanelNavigation } from '@/lib/sidePanelSlot'
+import { SidePanelExpansion } from '@/lib/sidePanelSlot'
 import type { Attachment, Session, SessionEvent } from '@/lib/api/types'
 import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import type { BrowserAnnotation } from '@/lib/messageContext'
@@ -139,8 +139,7 @@ export function SidePanel({
 }
 
 function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSidePanelState>; overviewLabel?: string }) {
-  const { expanded, setExpanded } = panel
-  const navigation = useContext(SidePanelNavigation)
+  const { expanded, setExpanded, navigation } = useContext(SidePanelExpansion)
   const label = expanded ? 'Exit full view' : 'Expand side panel'
   return (
     <div className="titlebar-drag flex h-[52px] shrink-0 items-center justify-end gap-1 px-2">

@@ -1,7 +1,8 @@
 import { spring } from 'motion'
 import { motion, useReducedMotion } from 'motion/react'
-import type { CSSProperties, ReactNode } from 'react'
+import { useContext, useLayoutEffect, type ReactNode } from 'react'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
+import { SidePanelExpansion } from '@/lib/sidePanelSlot'
 import type { useSidePanelState } from '@/components/session/SidePanelState'
 
 export const panelSpring = { stiffness: 400, damping: 36 }
@@ -13,23 +14,26 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
   children: ReactNode
 }) {
   const reducedMotion = useReducedMotion()
+  const { expanded, setExpanded } = useContext(SidePanelExpansion)
+  useLayoutEffect(() => {
+    if (panel.open && setExpanded) return () => setExpanded(false)
+  }, [panel.open, setExpanded])
 
   // Keep the split column in flow. Only its card stretches to the workspace
   // row, so the thread never rewraps or loses its scroll position.
   return <motion.div
     style={{
-      '--split-width': panel.widthStyle,
-      width: isMobile ? undefined : panel.open ? 'var(--split-width)' : 0,
+      width: isMobile ? undefined : panel.open ? panel.widthStyle : 0,
       transition: isMobile || panel.resizing || reducedMotion ? 'none' : widthTransition,
-    } as CSSProperties}
-    className={`${panel.expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
+    }}
+    className={`${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
     inert={!panel.open}
     aria-hidden={!panel.open}
     initial={false}
     animate={{ x: isMobile && !panel.open ? '100%' : 0 }}
     transition={panel.resizing || reducedMotion ? { duration: 0 } : { type: 'spring', ...panelSpring }}
   >
-    {panel.resizable ? <HorizontalResizeHandle
+    {panel.mode === 'tabs' && !expanded ? <HorizontalResizeHandle
       label="Resize side panel"
       width={panel.width}
       minWidth={panel.minWidth}
@@ -39,7 +43,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
       onResize={panel.resize}
       onResizeEnd={() => panel.setResizing(false)}
     /> : null}
-    <SidePanelCard open={panel.open} expanded={panel.expanded}>{children}</SidePanelCard>
+    <SidePanelCard open={panel.open} expanded={expanded}>{children}</SidePanelCard>
   </motion.div>
 }
 
@@ -47,7 +51,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
 // card clips its contents while the panel's width animates.
 export function SidePanelCard({ open, expanded, children }: { open: boolean; expanded?: boolean; children: ReactNode }) {
   return (
-    <div className={`h-full sm:pr-3 sm:pb-3 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_200ms_ease-out]' : ''}`}>
+    <div className={`h-full sm:pr-3 sm:pb-3 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_150ms_ease-out]' : ''}`}>
       <div className={`h-full overflow-hidden bg-bg transition-opacity duration-200 sm:rounded-[14px] sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
