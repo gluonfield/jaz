@@ -9,6 +9,12 @@ function expectGlide(path) {
   expect(new Set(path).size).toBeGreaterThan(4)
 }
 
+function expectPinnedGrowth(frames) {
+  expect(frames.at(-1)[1]).toBeLessThan(frames[0][1])
+  expect(frames.every(([, , pinned]) => pinned)).toBe(true)
+  expect(frames.filter(([scroll, top], i) => i && (scroll < frames[i - 1][0] || top > frames[i - 1][1]))).toEqual([])
+}
+
 test('live messages enter once while history stays still in threads and bot chats', async () => {
   const { seen, result } = await offscreen('send-arrival', undefined, {}, 59_000)
   expect(seen).toBe(false)
@@ -23,14 +29,20 @@ test('live messages enter once while history stays still in threads and bot chat
   }
   const reading = { unchanged: true, glides: 0, repeated: 0 }
   for (const mode of [result.moving, result.reduced]) {
+    const { fold } = mode
+    expect(fold.at(-1)[0]).toBeLessThan(fold[0][0])
+    expect(fold.every(([scroll, top, pinned], i) => pinned && top === fold[0][1] && (!i || scroll <= fold[i - 1][0]))).toBe(true)
+    if (mode === result.moving) expect(new Set(fold.map(([scroll]) => scroll)).size).toBeGreaterThan(4)
+    for (const { frames, kept, cached, expanded, revealAll } of mode.refreshed) {
+      expect(cached).toBe(1)
+      expect(kept).toBe(true)
+      expect(expanded).toBe(revealAll)
+      expectPinnedGrowth(frames)
+    }
     for (const { still, live, send, file, connected } of mode.following) {
       expect(connected).toBe(true)
       expect(still.every(([scroll, top, pinned]) => pinned && scroll === still[0][0] && top === still[0][1])).toBe(true)
-      for (const frames of [live, send, file]) {
-        expect(frames.at(-1)[1]).toBeLessThan(frames[0][1])
-        expect(frames.every(([, , pinned]) => pinned)).toBe(true)
-        expect(frames.filter(([scroll, top], i) => i && (scroll < frames[i - 1][0] || top > frames[i - 1][1]))).toEqual([])
-      }
+      for (const frames of [live, send, file]) expectPinnedGrowth(frames)
     }
     for (const log of [mode.local, mode.cloud]) {
       expect(log.reading).toEqual(reading)

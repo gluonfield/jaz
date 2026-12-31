@@ -3,15 +3,16 @@ import { motionReduced } from '@/lib/motionReduced'
 
 const PULL_PER_SECOND = 26
 
-// A critically damped spring pulling `height` up to `target`, `ms` later: it
+// A critically damped spring pulling `height` to `target`, `ms` later: it
 // starts and stops without a jolt and never overshoots, however long the frame.
 export function springStep(height: number, velocity: number, target: number, ms: number) {
   const seconds = ms / 1000
   const offset = height - target
+  if (velocity * offset > 0) velocity = 0
   const pull = velocity + PULL_PER_SECOND * offset
   const decay = Math.exp(-PULL_PER_SECOND * seconds)
   const next = target + (offset + pull * seconds) * decay
-  return target - next < 0.5
+  return Math.sign(offset) * (next - target) < 0.5
     ? { height: target, velocity: 0 }
     : { height: next, velocity: (velocity - pull * PULL_PER_SECOND * seconds) * decay }
 }
@@ -33,17 +34,9 @@ function lastDrawn(root: Element) {
   return path
 }
 
-// While `active`, the box grows after its only child on a spring, so content
-// arriving inside moves what sits below it in a glide instead of a step a line
-// tall. The spring drives a cap on the box's height: the box shrinks with its
-// child at once and stays capped between glides, and its owner clips what the
-// cap has not reached yet. The cap moves in whole pixels, as a scroller pinned
-// to its end does. Growth nobody sees lands without a glide: below the window,
-// or with motion reduced.
-//
-// With `standing`, only what is added below the last of the content glides.
-// Growth above it, such as an image that loads, would push what already stands
-// there under the cap, to slide back out, so the cap moves down with it.
+// The composer must shrink as soon as it clears. A live turn also eases
+// closed when its work folds, keeping the answer against the bottom. Growth
+// above the answer (e.g. a late image) is already absorbed by bottom pinning.
 //
 // A box observed from further out is heard of there a frame after it lands:
 // `onResize` runs in the same one.
@@ -53,7 +46,8 @@ export function useEasedHeight(active: boolean, { standing = false, onResize }: 
     const outer = box.current
     const inner = outer?.firstElementChild
     if (!active || !outer || !inner || motionReduced()) return
-    let spring = { height: Infinity, velocity: 0 }
+    const size = standing ? 'height' : 'maxHeight'
+    let spring = { height: outer.offsetHeight, velocity: 0 }
     let target = 0
     let last = 0
     let frame = 0
@@ -64,7 +58,7 @@ export function useEasedHeight(active: boolean, { standing = false, onResize }: 
       return before ? Math.max(0, place(before.node, inner) - before.at) : 0
     }
     const cap = () => {
-      outer.style.maxHeight = `${spring.height === target ? target : Math.round(spring.height)}px`
+      outer.style[size] = `${spring.height === target ? target : Math.round(spring.height)}px`
     }
     const follow = (now: number) => {
       spring = springStep(spring.height, spring.velocity, target, now - last)
@@ -75,11 +69,11 @@ export function useEasedHeight(active: boolean, { standing = false, onResize }: 
     const observer = new ResizeObserver(([entry]) => {
       target = entry.borderBoxSize[0].blockSize
       if (standing) spring.height += pushed()
-      if (target <= spring.height || outer.getBoundingClientRect().bottom > window.innerHeight) {
+      if ((!standing && target <= spring.height) || outer.getBoundingClientRect().bottom > window.innerHeight) {
         cancelAnimationFrame(frame)
         frame = 0
         spring = { height: target, velocity: 0 }
-      } else if (!frame) {
+      } else if (!frame && target !== spring.height) {
         last = performance.now()
         frame = requestAnimationFrame(follow)
       }
@@ -90,7 +84,7 @@ export function useEasedHeight(active: boolean, { standing = false, onResize }: 
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
-      outer.style.maxHeight = ''
+      outer.style[size] = ''
     }
   }, [active, standing, onResize])
   return box

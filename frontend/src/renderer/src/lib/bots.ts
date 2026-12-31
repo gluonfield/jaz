@@ -324,19 +324,13 @@ export function botChat(
   const questions = new Map<string, Extract<ChatEntry, { kind: 'question' }>>()
   const answers = new Map<string, ACPPermission>()
   let turn: ChatTurn | undefined
-  // A sent message shows as typed, then saved under a number of its own, then
-  // reloaded with the server's time; its text and how often the person sent
-  // that text before stay the same throughout, so they name it.
-  const sent = new Map<string, number>()
   for (const { at, message, event } of items) {
     if (message) {
       turn = { at, user: true }
       const text = messageText(message)
       if (message.blocks?.some((block) => block.type === 'voice_context' && spoken.has(JSON.stringify([block.id, text])))) continue
-      const repeat = sent.get(text) ?? 0
-      sent.set(text, repeat + 1)
       entries.push({
-        kind: 'user', key: `message:${repeat}:${text}`, at, text,
+        kind: 'user', key: `message:${message.client_message_id ?? message.seq}`, at, text,
         contexts: messageContexts(message),
         attachments: message.blocks?.filter((block) => block.type === 'attachment'),
         attachmentSessionId: self.id,

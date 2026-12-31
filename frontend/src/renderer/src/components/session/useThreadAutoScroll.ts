@@ -48,12 +48,14 @@ export function createThreadScrollState() {
   }
 }
 
-// Keep the previous pinned position so any arrival can glide from it.
-// A short chat grows upwards even when its scroll height stays the same.
+// Follow an existing row just above the status line. Its pinned position
+// discounts a history prepend or a widget resize even in the first frame
+// of an arrival, and still moves in a short, bottom-aligned chat.
 function createArrivalGlide() {
   let rows: HTMLElement | undefined
+  let anchor: HTMLElement | null = null
   let top = 0
-  let arrival: { node: HTMLElement; top?: number; end: number } | undefined
+  let arrival: { node: HTMLElement; end: number } | undefined
   let slide: Animation | undefined
   return {
     arrive(node: HTMLElement) {
@@ -70,18 +72,16 @@ function createArrivalGlide() {
         arrival = undefined
       }
       const resting = rows.offsetTop - (viewport.scrollHeight - viewport.clientHeight)
-      const shift = top - resting
-      top = resting
+      const moved = anchor && !anchor.isConnected ? 0 : top - resting - (anchor?.offsetTop ?? 0)
+      const last = rows.lastElementChild?.previousElementSibling
+      anchor = last instanceof HTMLElement ? last : null
+      top = resting + (anchor?.offsetTop ?? 0)
       if (!arrival) return
       const duration = arrival.end - performance.now()
-      if (paused || duration <= 0 || !arrival.node.isConnected || (!slide && shift <= 0)) {
+      if (paused || duration <= 0 || !arrival.node.isConnected || (!slide && moved <= 0)) {
         arrival = undefined
         return
       }
-      // Bottom pinning already absorbs reflow above the arriving message.
-      const entryTop = arrival.node.offsetTop
-      const moved = shift - (entryTop - (arrival.top ?? entryTop))
-      arrival.top = entryTop
       if (!moved) return
       const offset = slide ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : 0
       slide?.cancel()

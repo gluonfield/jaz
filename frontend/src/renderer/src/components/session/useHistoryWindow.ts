@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import { isNearBottom, type ScrollViewport } from './useThreadAutoScroll'
 
@@ -80,25 +80,27 @@ export function useHistoryWindow({
   paging?: HistoryPaging
   showAll?: boolean
 }) {
-  const [range, setRange] = useState({ count, visible: initial })
-  if (range.count !== count) {
-    setRange({
-      count,
-      visible: Math.min(count, Math.max(initial, range.visible + (range.count ? count - range.count : 0))),
-    })
+  // A revised snapshot can prepend a whole page while appending a single
+  // reply. Keep the same first row until the reader asks for older history.
+  const windowAt = (start: number) => ({ start, key: keyAt(start) })
+  const latest = Math.max(0, count - initial)
+  const [range, setRange] = useState(() => windowAt(latest))
+  if (range.key !== keyAt(range.start)) {
+    let index = count - 1
+    while (index >= 0 && range.key !== keyAt(index)) index--
+    setRange(windowAt(index < 0 ? latest : index))
   }
 
-  const start = showAll ? 0 : Math.max(0, count - range.visible)
+  const start = showAll ? 0 : range.start
   const firstKey = keyAt(start)
   const cursor = paging?.cursor
   const hasMore = start > 0 || Boolean(paging?.hasEarlier)
   const historyRef = useRef<HTMLDivElement>(null)
   const anchor = useRef<ReadingAnchor | null>(null)
-  const loadEarlier = useRef(paging?.loadEarlier)
-
-  useLayoutEffect(() => {
-    loadEarlier.current = paging?.loadEarlier
-  }, [paging?.loadEarlier])
+  const revealEarlier = useEffectEvent(() => {
+    if (start > 0) setRange(windowAt(Math.max(0, start - batch)))
+    else void paging?.loadEarlier()
+  })
 
   useLayoutEffect(() => {
     const viewport = scrollRef.current
@@ -124,12 +126,7 @@ export function useHistoryWindow({
       const wasAtTop = atTop
       atTop = hasMore && shouldTriggerHistoryLoad(viewport)
       anchor.current = atTop || !pinned ? captureReadingAnchor(viewport, history) : null
-      if (!atTop || wasAtTop) return
-      if (start > 0) {
-        setRange(({ count, visible }) => ({ count, visible: Math.min(count, visible + batch) }))
-      } else {
-        void loadEarlier.current?.()
-      }
+      if (atTop && !wasAtTop) revealEarlier()
     }
 
     const observer = new ResizeObserver(update)
@@ -140,7 +137,7 @@ export function useHistoryWindow({
       viewport.removeEventListener('scroll', update)
       observer.disconnect()
     }
-  }, [start, batch, firstKey, hasMore, cursor, scrollRef])
+  }, [start, firstKey, hasMore, cursor, scrollRef])
 
   return { start, historyRef }
 }

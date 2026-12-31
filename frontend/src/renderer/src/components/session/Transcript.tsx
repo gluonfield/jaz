@@ -89,7 +89,7 @@ function Turn({ live, openers, children, onResize }: {
   return (
     <div className="-mb-1">
       {openers.length ? <div className="flex flex-col gap-2">{openers}</div> : null}
-      <div ref={box} className={live ? 'overflow-y-clip' : undefined}>
+      <div ref={box} className={live ? 'overflow-y-clip [align-content:safe_end]' : undefined}>
         <div className={`flex flex-col gap-4 pb-1 max-sm:gap-2 ${openers.length && children.length ? 'pt-4 max-sm:pt-2' : ''}`}>{children}</div>
       </div>
     </div>

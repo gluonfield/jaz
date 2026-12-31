@@ -37,7 +37,9 @@ function useChatArrivals(entries: ChatEntry[], onArrival?: (node: HTMLElement) =
     const last = previous.current
     const keys = new Set<string>()
     let through = Math.max(last?.through ?? 0, cursor)
-    for (const entry of entries) {
+    // A cursor advance can bring older user messages along with the new tail.
+    const tail = last ? entries.findLastIndex((entry) => last.keys.has(entry.key)) : -1
+    for (const [index, entry] of entries.entries()) {
       keys.add(entry.key)
       through = Math.max(through, entry.eventSeq ?? 0)
       if (!last || last.keys.has(entry.key)) continue
@@ -48,7 +50,7 @@ function useChatArrivals(entries: ChatEntry[], onArrival?: (node: HTMLElement) =
       } else if (live) {
         const incoming = entry.eventSeq !== undefined
           ? entry.eventSeq > last.through
-          : entry.localId || (entry.kind === 'user' && !entry.delivery && cursor > last.cursor)
+          : entry.localId || (entry.kind === 'user' && !entry.delivery && index > tail && cursor > last.cursor)
         if (incoming) messageArrival(node, 'received', onArrival)
       }
     }
@@ -124,7 +126,7 @@ export function ChatLog({
       const avatar = (entry.kind === 'bot' && entry.botId && faces?.[botTarget(entry.botId)]) || GONE
       const previous = visible[index - 1] ?? before
       const next = visible[index + 1]
-      const stamped = !previous || Date.parse(entry.at) - Date.parse(previous.at) > QUIET_GAP_MS
+      const stamped = previous ? Date.parse(entry.at) - Date.parse(previous.at) > QUIET_GAP_MS : !paging.hasEarlier
       const nextStamped = !next || Date.parse(next.at) - Date.parse(entry.at) > QUIET_GAP_MS
       const sameSpeaker = (other?: ChatEntry) =>
         other?.kind === entry.kind && (entry.kind !== 'bot' || (other.kind === 'bot' && other.botId === entry.botId))
@@ -172,7 +174,7 @@ export function ChatLog({
         </div>
       )
     })
-  }, [visible, before, faces, registerRow, mentions, onOpenRoutines, onSendPrompt])
+  }, [visible, before, faces, registerRow, mentions, onOpenRoutines, onSendPrompt, paging.hasEarlier])
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {rows}

@@ -6,9 +6,8 @@ import { keys } from '@/lib/query/keys'
 import { historyPage } from '../historyPage'
 import { atRest, client, element, inPaint, mount, pinned, rowsOf, rowWith, unmount, until } from './threadStage'
 
-// The real thread view, as a regular thread with a long history and as a bot's
-// short chat, over a backend that lives in the page: it records a send only
-// when the scenario lets the send's request through.
+// The real thread view over a backend that records a send only when the
+// scenario lets the send's request through.
 const bot: Bot = { id: 'bot', kind: 'bot', name: 'Paint Bot', avatar: { shape: 'circle', color: 'blue' }, unread: false, status: 'idle', created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z' }
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute)).toISOString()
 const said = (seq: number, role: 'user' | 'assistant', content: string): ChatMessage => ({
@@ -26,6 +25,10 @@ function store(id: string, messages: ChatMessage[], events: SessionEvent[] = [],
 }
 const reply = (seq: number, text: string): SessionEvent => ({ seq, session_id: bot.id, at: at(seq), type: 'room_message', room_message: { speaker: 'bot', bot_id: bot.id, name: bot.name, text } })
 const conversation = Array.from({ length: 16 }, (_, index) => said(index + 2, index % 2 ? 'assistant' : 'user', `Message ${index + 2} `.repeat(index % 2 ? 12 : 3).trim()))
+const pageOfMessages = (id: string, start: number) => Array.from({ length: 200 }, (_, i) => {
+  const seq = start + i
+  return said(seq, id === bot.id || seq % 2 ? 'user' : 'assistant', seq === 1 || seq === 399 ? 'Same message' : `History ${seq}`)
+})
 
 let stream: ReadableStreamDefaultController<Uint8Array> | undefined
 const emit = (frame: string) => stream!.enqueue(new TextEncoder().encode(frame + '\n\n'))
@@ -47,7 +50,15 @@ window.fetch = async (input, init) => {
       },
     }), { headers: { 'X-Jaz-Swarm': 'false' } })
   }
-  if (thread && history && thread[2] === '/messages') return Response.json(history)
+  if (thread && history && thread[2] === '/messages') {
+    const revision = url.searchParams.get('history_revision')
+    if (revision && Number(revision) !== history.history_revision) return Response.json({}, { status: 409 })
+    if (url.searchParams.get('before_seq') === '201') {
+      const messages = pageOfMessages(thread[1], 1)
+      return Response.json({ ...history, ...historyPage(200, 1), history_revision: history.history_revision, messages, events: [] })
+    }
+    return Response.json(history)
+  }
   if (thread && history && thread[2] === '/attachments') {
     const file = (init?.body as FormData).get('file') as File
     return Response.json({ id: 'attachment-1', name: file.name, mime_type: 'text/plain', size: file.size })
@@ -65,7 +76,7 @@ window.fetch = async (input, init) => {
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
-const open = (id: string) => mount(id, <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />)
+const open = (id: string, revealAll = false) => mount(id, <ThreadView sessionId={id} chat={id === bot.id ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} revealAll={revealAll || view.revealAll} /> : undefined} />)
 
 const moving = () => rowsOf().getAnimations({ subtree: true }).length
 const motionOf = (animation: Animation) => [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap((keyframe) => Object.keys(keyframe).filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))))].sort()
@@ -235,6 +246,72 @@ async function follow(id: string, backend: Backend) {
   return { still, live, send, file, connected: anchor.isConnected }
 }
 
+// A revision during a live turn invalidates the delta. Completing the new
+// snapshot back to the old cursor also fetches a page of earlier messages.
+async function refresh(id: string, revealAll = false) {
+  const chat = id === bot.id
+  const messages = pageOfMessages(id, 200)
+  const events: SessionEvent[] = chat ? [
+    { seq: 395, session_id: id, at: at(395), type: 'artifact',
+      artifact: { kind: 'artifact', presented: true, artifact: { title: 'Chart', widget_code: '<div style="height:320px"></div>' } } },
+    reply(398, '**Recent** reply'),
+  ] : []
+  store(id, messages, events)
+  const history = histories.get(id)!
+  Object.assign(history, historyPage(399, 200, true))
+  stream = undefined
+  open(id, revealAll)
+  const anchor = await until('history did not open', () => stream && rowWith('Same message'))
+  const rows = rowsOf()
+  const viewport = rows.closest<HTMLElement>('.overflow-y-auto')!
+  const widget = rows.querySelector('iframe')
+  if (chat) await until('widget did not settle', () => widget && widget.offsetHeight >= 320)
+  await atRest(anchor, 4)
+  const first = rows.firstElementChild
+  const position = () => [viewport.scrollTop, anchor.getBoundingClientRect().top, pinned()] as const
+  const frames = [position()]
+  history.messages.shift()
+  Object.assign(history, historyPage(400, 201, true), { history_revision: 2 })
+  if (chat) history.events.push(reply(400, 'Delayed reply'))
+  else history.messages.push(said(400, 'assistant', 'Delayed reply'))
+  emit(`data: ${JSON.stringify({ session_id: id, type: 'assistant', seq: 0 })}`)
+  const deadline = performance.now() + 4000
+  do {
+    frames.push(await inPaint(position))
+    if (performance.now() > deadline) throw new Error(`Delayed reply did not settle in ${id}`)
+  } while (!rowWith('Delayed reply') || rows.getAnimations().length)
+  const kept = anchor.isConnected && (!chat || widget?.isConnected)
+  const cached = client.getQueryData<SessionMessages>(keys.sessionMessages(id))!.oldest_seq
+  const expanded = rows.firstElementChild !== first
+  viewport.scrollTop = 0
+  await until('older rows did not appear on scroll', () => rows.firstElementChild !== first)
+  return { frames, kept, cached, expanded, revealAll }
+}
+
+async function finishTurn() {
+  const id = 'thread'
+  const part = (seq: number, assistant_phase: 'commentary' | 'final_answer', content: string): SessionEvent => ({
+    session_id: id, seq, at: at(seq), type: 'acp_message', content, acp: { id, assistant_phase },
+  })
+  store(id, [...conversation, said(18, 'user', 'Check')], [
+    part(19, 'commentary', 'Checking the results. '.repeat(24)),
+    part(20, 'final_answer', 'Complete'),
+  ])
+  const history = histories.get(id)!
+  history.session.status = 'running'
+  open(id)
+  const answer = await until('answer did not open', () => [...element.querySelectorAll('p')].find((p) => p.textContent === 'Complete'))
+  const viewport = rowsOf().closest<HTMLElement>('.overflow-y-auto')!
+  await atRest(answer, 5)
+  const positions = () => [viewport.scrollTop, answer.getBoundingClientRect().top, pinned() && answer.isConnected] as const
+  const frames = [positions()]
+  history.session.status = 'idle'
+  emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 21, at: at(21), acp: { id, state: 'idle' } })}`)
+  const untilTime = performance.now() + 600
+  while (performance.now() < untilTime) frames.push(await inPaint(positions))
+  return frames
+}
+
 async function exercise(id: string, earlier: string, previous: string) {
   open(id)
   await until('history did not open', () => rowWith(previous))
@@ -243,9 +320,13 @@ async function exercise(id: string, earlier: string, previous: string) {
   const history = client.getQueryData<SessionMessages>(keys.sessionMessages(id))!
   // Page in yesterday's chat so the first visible message keeps its group and spacing.
   const older = { ...said(1, 'user', earlier), created_at: '2026-11-30T10:00:00Z' }
+  const viewport = rowsOf().closest<HTMLElement>('.overflow-y-auto')!
+  viewport.scrollTop = 0
   client.setQueryData(keys.sessionMessages(id), { ...history, messages: [older, ...history.messages] })
   await until('older history did not page in', () => rowWith(earlier))
   const paged = await inPaint(moving)
+  viewport.scrollTop = viewport.scrollHeight
+  await until('history did not return to the bottom', pinned)
 
   pasteFile()
   const text = `Sent to ${id}`
@@ -294,6 +375,8 @@ window.scenario = async () => {
   for (const backend of [undefined, 'cloud'] as const) {
     following.push(await follow('thread', backend), await follow(bot.id, backend))
   }
+  const refreshed = [await refresh(bot.id), await refresh(bot.id, true), await refresh('thread')]
+  const fold = await finishTurn()
   unmount()
-  return { thread, bot: chat, room, local, cloud, following }
+  return { thread, bot: chat, room, local, cloud, following, refreshed, fold }
 }
