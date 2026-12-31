@@ -56,7 +56,7 @@ export function NewSessionHome({
         <ComposerCard
           streaming={creating}
           autoFocus={!disabled}
-          placeholder={placeholder ?? 'Ask anything…'}
+          placeholder={placeholder}
           planAvailable
           goalControlVisible
           goalAvailable={goalAvailable}

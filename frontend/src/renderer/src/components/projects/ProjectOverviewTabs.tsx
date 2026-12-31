@@ -16,7 +16,7 @@ import { progressLabel, workerNarration } from '@/lib/projectOverview'
 const STATE_ORDER: ProjectOverviewState[] = ['working', 'needs_attention', 'ready_for_review', 'idle', 'resolved']
 
 const DOT: Record<ProjectOverviewState, string> = {
-  working: 'project-breathe bg-running',
+  working: 'bg-running',
   needs_attention: 'bg-danger',
   ready_for_review: 'bg-ink-3',
   idle: 'bg-ink-3/40',
@@ -29,7 +29,7 @@ const EMPTY = 'px-2 py-6 text-center text-[12.5px] text-ink-3'
 function threadLine(thread: ProjectOverviewThread): string {
   switch (thread.overview_state) {
     case 'working':
-      return workerNarration(thread.worker) || 'Working'
+      return workerNarration(thread.worker)
     case 'needs_attention':
       return 'Needs you'
     case 'ready_for_review': {
@@ -73,7 +73,7 @@ function ThreadRow({ thread, trailing }: { thread: ProjectOverviewThread; traili
   const line = threadLine(thread)
   return (
     <Link to="/sessions/$sessionId" params={{ sessionId: thread.id }} className={ROW} data-thread-id={thread.id}>
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[thread.overview_state]}`} />
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[thread.overview_state]} ${thread.overview_state === 'working' ? 'project-breathe' : ''}`} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium text-ink">{thread.title || 'Untitled chat'}</span>
         {line ? <span className="block truncate text-[12px] text-ink-3">{line}</span> : null}
@@ -110,9 +110,9 @@ function OverviewPanel({ overview }: PanelProps) {
   if (tree.length === 0) return <p className={EMPTY}>Nothing is running in this project yet.</p>
   const { working_threads, needs_attention, ready_for_review } = overview.counts
   const status = [
-    { count: working_threads, label: 'Working', dot: 'bg-running' },
-    { count: needs_attention, label: 'Needs you', dot: 'bg-danger' },
-    { count: ready_for_review, label: 'For review', dot: 'bg-ink-3' },
+    { count: working_threads, label: 'Working', dot: DOT.working },
+    { count: needs_attention, label: 'Needs you', dot: DOT.needs_attention },
+    { count: ready_for_review, label: 'For review', dot: DOT.ready_for_review },
   ].filter(({ count }) => count > 0)
 
   return (

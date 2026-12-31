@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ProjectCoordinator } from '@/components/projects/ProjectCoordinator'
 import { ProjectOverviewTabs } from '@/components/projects/ProjectOverviewTabs'
 import { StatusCanvasFrame } from '@/components/projects/StatusCanvasFrame'
@@ -17,32 +17,45 @@ const OPEN_KEY = 'jaz.project.panel.open'
 const WIDTH_KEY = 'jaz.project.panel.width'
 const DEFAULT_WIDTH = 400
 const MIN_WIDTH = 320
+const MIN_PROJECT_WIDTH = 400
+const PANEL_GAP = 12
 
 // useProjectPanelLayout keeps whether the panel shows and how wide it is
 // across projects and restarts.
-export function useProjectPanelLayout(isMobile: boolean) {
-  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
+export function useProjectPanelLayout() {
+  const [workspaceWidth, setWorkspaceWidth] = useState(0)
+  const measureWorkspace = useCallback((workspace: HTMLDivElement | null) => {
+    if (!workspace) return
+    setWorkspaceWidth(workspace.clientWidth)
+    const resize = new ResizeObserver(([entry]) => setWorkspaceWidth(entry.contentRect.width))
+    resize.observe(workspace)
+    return () => resize.disconnect()
+  }, [])
+  const [splitOpen, setSplitOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [preferredWidth, setPreferredWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
   const [video, setVideo] = useState<string>()
   const [resizing, setResizing] = useState(false)
-  useEffect(() => localStorage.setItem(OPEN_KEY, String(open)), [open])
+  useEffect(() => localStorage.setItem(OPEN_KEY, String(splitOpen)), [splitOpen])
   useEffect(() => {
-    if (!resizing) localStorage.setItem(WIDTH_KEY, String(width))
-  }, [resizing, width])
+    if (!resizing) localStorage.setItem(WIDTH_KEY, String(preferredWidth))
+  }, [resizing, preferredWidth])
+  const maxWidth = Math.min(720, Math.floor(workspaceWidth) - MIN_PROJECT_WIDTH - PANEL_GAP)
+  const overlay = maxWidth < MIN_WIDTH
+  const overview = overlay ? dialogOpen : splitOpen
+  const width = Math.max(MIN_WIDTH, Math.min(preferredWidth, maxWidth))
   const toggle = () => {
     if (video) setVideo(undefined)
-    else if (isMobile) setMobileOpen((value) => !value)
-    else setOpen((value) => !value)
+    else if (overlay) setDialogOpen((value) => !value)
+    else setSplitOpen((value) => !value)
   }
-  const overview = isMobile ? mobileOpen : open
   const label = video ? 'Close video' : overview ? 'Hide overview' : 'Show overview'
-  return { overview, label, toggle, width, setWidth, setResizing, video, setVideo, isMobile }
+  return { overview, visible: Boolean(video) || overview, label, toggle, width, maxWidth, setPreferredWidth, setResizing, video, setVideo, overlay, measureWorkspace }
 }
 
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
-  const { video, setVideo, overview, isMobile } = layout
-  if (!video && !overview) return null
+  const { video, setVideo, overview, overlay, width, maxWidth } = layout
+  if (!layout.visible) return null
   const label = video ? 'Video preview' : 'Project overview'
   const videoContent = video ? (
     <>
@@ -56,18 +69,21 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
     </>
   ) : null
   const overviewContent = overview ? (
-    <div hidden={Boolean(video)} className="relative flex min-h-0 flex-1 flex-col max-sm:pt-9">
-      {isMobile ? <IconButton aria-label="Close project overview" className="absolute top-1 right-1 size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
+    <div hidden={Boolean(video)} className={`relative flex min-h-0 flex-1 flex-col ${overlay ? 'pt-9' : ''}`}>
+      {overlay ? <IconButton aria-label="Close project overview" className="absolute top-1 right-1 size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
       <ProjectPanel project={project} onOpenVideo={setVideo} />
     </div>
   ) : null
 
-  if (isMobile) {
-    return <Dialog open onClose={layout.toggle} title={label} className="flex h-[calc(100dvh-32px)] w-full flex-col overflow-hidden rounded-card bg-panel shadow-(--shadow-dialog)">{videoContent}{overviewContent}</Dialog>
+  if (overlay) {
+    return (
+      <Dialog open onClose={layout.toggle} title={label} className="flex h-[calc(100dvh-3rem)] w-full max-w-lg flex-col overflow-hidden rounded-card bg-panel shadow-(--shadow-dialog) max-sm:h-[calc(100dvh-2rem)]">
+        {videoContent}
+        {overviewContent}
+      </Dialog>
+    )
   }
 
-  const maxWidth = Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.55)))
-  const width = Math.min(Math.max(layout.width, MIN_WIDTH), maxWidth)
   return (
     <aside aria-label={label} style={{ width }} className="relative mr-3 mb-3 flex shrink-0 flex-col rounded-[14px] bg-panel">
       <HorizontalResizeHandle
@@ -76,9 +92,9 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         minWidth={MIN_WIDTH}
         maxWidth={maxWidth}
         onResizeStart={() => layout.setResizing(true)}
-        onResize={layout.setWidth}
+        onResize={layout.setPreferredWidth}
         onResizeEnd={() => layout.setResizing(false)}
-        onReset={() => layout.setWidth(DEFAULT_WIDTH)}
+        onReset={() => layout.setPreferredWidth(DEFAULT_WIDTH)}
       />
       {videoContent}{overviewContent}
     </aside>

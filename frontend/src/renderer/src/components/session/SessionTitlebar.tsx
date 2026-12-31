@@ -8,7 +8,7 @@ import { SidePanelTabs } from '@/components/session/SidePanelTabs'
 import { TokenStats } from '@/components/session/TokenStats'
 import { CloudThreadControls } from '@/components/session/CloudThreadControls'
 import { ThreadShareButton } from '@/components/share/ThreadShareButton'
-import { sessionLabel } from '@/components/sidebar/SessionRow'
+import { sessionLabel } from '@/lib/sessionLabel'
 import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
 import type { PluginView, Session } from '@/lib/api/types'
 import { useTitlebarActions, useTitlebarSlot } from '@/lib/titlebar'
@@ -34,16 +34,20 @@ export function SessionTitlebar({ session, isMobile, panel, header, overviewLabe
     },
     [mode, open, toggleMode],
   )
-  const slot = useMemo(() => header ? header({ open: open && mode === 'overview', onToggle: () => toggleMode('overview') }) : <>
-    {isMobile && open && mode === 'tabs' ? null : (
-      <>
-        <h1 title={sessionLabel(session)} className="min-w-0 truncate text-[14px] font-semibold tracking-[-0.018em] text-ink">{sessionLabel(session)}</h1>
-        <RuntimeBadge session={session} truncate className="hidden! max-w-36 shrink-0 md:inline-flex!" />
-        <TokenStats session={session} />
-      </>
-    )}
-    <CloudThreadControls session={session} onOpenDiff={openDiff} onOpenOverview={openOverview} />
-  </>, [header, isMobile, open, mode, toggleMode, openDiff, openOverview, session])
+  const slot = useMemo(() => {
+    if (header) return header({ open: open && mode === 'overview', onToggle: () => toggleMode('overview') })
+    const title = sessionLabel(session)
+    return <>
+      {isMobile && open && mode === 'tabs' ? null : (
+        <>
+          <h1 title={title} className="min-w-0 truncate text-[14px] font-semibold tracking-[-0.018em] text-ink">{title}</h1>
+          <RuntimeBadge session={session} truncate className="hidden! max-w-36 shrink-0 md:inline-flex!" />
+          <TokenStats session={session} />
+        </>
+      )}
+      <CloudThreadControls session={session} onOpenDiff={openDiff} onOpenOverview={openOverview} />
+    </>
+  }, [header, isMobile, open, mode, toggleMode, openDiff, openOverview, session])
   useTitlebarSlot(slot)
   // On desktop the open panel's own header carries its tabs and controls.
   const actions = useMemo(() => {

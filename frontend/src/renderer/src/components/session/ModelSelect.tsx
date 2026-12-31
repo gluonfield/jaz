@@ -1,5 +1,5 @@
 import { ChevronDown, Zap } from 'lucide-react'
-import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { AgentLogo, hasAgentLogo } from '@/components/acp/AgentLogo'
 import { ReasoningEffortSlider } from '@/components/acp/ReasoningEffortSlider'
@@ -15,43 +15,35 @@ import type { ModelPickerOption, ModelSelection } from '@/lib/modelPicker'
 import { modelSuggestionFor, modelSuggestionLabel } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
 
-const list = {
-  exit: (direction: number) => ({ x: direction * -16, opacity: 0, transition: { duration: 0.14 } }),
-}
 function ModelList({
-  direction,
   models,
   selected,
   loading,
   disabled,
   onPick,
 }: {
-  direction: number
   models: ModelPickerOption[]
   selected?: ModelPickerOption
   loading?: boolean
   disabled?: boolean
   onPick: (model: ModelPickerOption) => void
 }) {
-  const present = useIsPresent()
   return (
-    <motion.div
-      inert={!present}
+    <div
       role="menu"
       aria-label="Models"
-      custom={direction}
-      variants={list}
-      initial={false}
-      exit="exit"
-      className="absolute inset-0 overflow-x-hidden overflow-y-auto px-1"
+      className="h-40 overflow-x-hidden overflow-y-auto px-1"
       onKeyDown={(event) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
           return
         }
         event.preventDefault()
-        const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+        const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
+        if (!rows.length) return
         const current = rows.findIndex((row) => row === document.activeElement)
-        rows[(current + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus()
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        const start = current === -1 && step < 0 ? 0 : current
+        rows[(start + step + rows.length) % rows.length]?.focus()
       }}
     >
       {models.map((model, index) => {
@@ -73,7 +65,7 @@ function ModelList({
         )
       })}
       {models.length ? null : <div className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">{loading ? 'Loading models…' : 'No models'}</div>}
-    </motion.div>
+    </div>
   )
 }
 
@@ -133,7 +125,7 @@ export function ModelSelect({
   const adjustable = effortOptions.length > 1
   const listed = Boolean(tabs || suggestions.length || loading)
   const focusSelection = useCallback((dialog: HTMLElement | null) => {
-    const model = dialog?.querySelector<HTMLElement>('[role="menu"]:not([inert]) [role="menuitemradio"][tabindex="0"]')
+    const model = dialog?.querySelector<HTMLElement>('[role="menuitemradio"][tabindex="0"]:enabled')
     const target = model ?? dialog?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')
     target?.focus()
   }, [])
@@ -181,22 +173,17 @@ export function ModelSelect({
         >
           {tabs ? <AgentTabs {...tabs} disabled={disabled} /> : null}
           {listed ? (
-            <div className="relative h-40 overflow-hidden">
-              <AnimatePresence custom={agentDirection}>
-                <ModelList
-                  key={agent?.value}
-                  direction={agentDirection}
-                  models={suggestions}
-                  selected={selected}
-                  loading={loading}
-                  disabled={disabled}
-                  onPick={(model) => onChange({
-                    model: model.value,
-                    effort: model.reasoning && !model.reasoning.efforts?.includes(effortValue) ? model.reasoning.default_effort ?? '' : effortValue,
-                  })}
-                />
-              </AnimatePresence>
-            </div>
+            <ModelList
+              key={agent?.value}
+              models={suggestions}
+              selected={selected}
+              loading={loading}
+              disabled={disabled}
+              onPick={(model) => onChange({
+                model: model.value,
+                effort: model.reasoning && !model.reasoning.efforts?.includes(effortValue) ? model.reasoning.default_effort ?? '' : effortValue,
+              })}
+            />
           ) : null}
           <div className={`${listed ? 'mt-2 pt-1' : ''} ${tabs ? 'box-content h-16' : 'empty:hidden'}`}>
             {modelError && !loading ? (

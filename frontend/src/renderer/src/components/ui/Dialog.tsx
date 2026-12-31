@@ -70,7 +70,11 @@ export function Dialog({
     const layerID = createEscapeLayerID('modal')
     const unregisterLayer = pushEscapeLayer(layerID)
     const previouslyFocused = document.activeElement
-    const target = panel.querySelector<HTMLElement>('input, textarea, select') ?? panel
+    const visibleControls = (selector: string) =>
+      [...panel.querySelectorAll<HTMLElement>(selector)].filter((element) =>
+        !element.closest('[inert]') && element.getClientRects().length > 0,
+      )
+    const target = visibleControls('input:enabled, textarea:enabled, select:enabled')[0] ?? panel
     target.focus()
 
     const onKey = (event: KeyboardEvent) => {
@@ -85,17 +89,17 @@ export function Dialog({
         return
       }
       if (event.key !== 'Tab') return
-      const focusable = panel.querySelectorAll<HTMLElement>(
-        'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])',
-      )
+      const focusable = visibleControls(
+        'a[href],button:enabled,input:enabled,textarea:enabled,select:enabled,[tabindex]',
+      ).filter((element) => element.tabIndex >= 0)
       if (focusable.length === 0) return
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
       const active = document.activeElement
-      if (event.shiftKey && (active === first || active === panel)) {
+      if (event.shiftKey && (active === first || active === panel || !panel.contains(active))) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
         event.preventDefault()
         first.focus()
       }

@@ -13,7 +13,7 @@ import { ComposerCard } from '@/components/session/Composer'
 import { FastModeOption } from '@/components/session/NativeModelOptions'
 import { AgentModelControls, useNewThreadControls } from '@/components/session/useNewThreadControls'
 import { RuntimeBadge } from '@/components/sidebar/RuntimeBadge'
-import { sessionLabel, StateMark } from '@/components/sidebar/SessionRow'
+import { StateMark } from '@/components/sidebar/SessionRow'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FileDropScope } from '@/components/ui/FileDrop'
@@ -27,6 +27,7 @@ import { deleteSession, moveSessionToSpace, sidebarSessionsQuery } from '@/lib/a
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
+import { sessionLabel } from '@/lib/sessionLabel'
 import type { SendMessageOptions } from '@/lib/sendMessage'
 import { submitNewSession } from './-newSessionSubmission'
 
@@ -63,7 +64,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
   const [tab, setTab] = useState<ProjectTab>('chats')
   const [creating, setCreating] = useState(false)
   const [spendCapError, setSpendCapError] = useState<string | null>(null)
-  const panel = useProjectPanelLayout(isMobile)
+  const panel = useProjectPanelLayout()
 
   const detail = useQuery(projectQuery(spaceId))
   const listed = useQuery(projectsQuery)
@@ -172,7 +173,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
   ]
 
   return (
-    <div className="flex h-full min-w-0">
+    <div ref={panel.measureWorkspace} className="flex h-full min-w-0">
       <FileDropScope className="flex h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-8 px-8 pt-10 pb-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-6">
@@ -186,7 +187,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                 size="sm"
                 className="size-10! shrink-0 px-0! aria-expanded:bg-list-hover aria-expanded:text-ink"
                 aria-label={panel.label}
-                aria-expanded={panel.overview}
+                aria-expanded={panel.visible}
                 title={panel.label}
                 onClick={panel.toggle}
               >
