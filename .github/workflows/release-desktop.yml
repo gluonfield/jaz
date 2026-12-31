@@ -148,6 +148,8 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: Verify native toolchains
         shell: bash
         run: |

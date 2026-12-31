@@ -183,12 +183,22 @@ if (process.argv.includes(CLAUDE_VOICE_ARGUMENT)) {
     dictation: {
       availability: () => ipcRenderer.invoke('jaz:dictation:availability'),
       start: (id) => ipcRenderer.invoke('jaz:dictation:start', id),
+      audio: (id, samples) => ipcRenderer.send('jaz:dictation:audio', id, samples),
       stop: (id) => ipcRenderer.invoke('jaz:dictation:stop', id),
       cancel: (id) => ipcRenderer.invoke('jaz:dictation:cancel', id),
       onEvent: (handler) => {
         const listener = (_event: unknown, id: string, event: DictationEvent) => handler(id, event)
         ipcRenderer.on('jaz:dictation:event', listener)
         return () => ipcRenderer.removeListener('jaz:dictation:event', listener)
+      },
+      modelsState: () => ipcRenderer.invoke('jaz:dictation:models-state'),
+      downloadPack: (packId) => ipcRenderer.invoke('jaz:dictation:models-download', packId),
+      removePack: (packId) => ipcRenderer.invoke('jaz:dictation:models-remove', packId),
+      selectPack: (packId, lang) => ipcRenderer.invoke('jaz:dictation:models-select', packId, lang),
+      onModelsState: (handler) => {
+        const listener = (_event: unknown, state: Parameters<typeof handler>[0]) => handler(state)
+        ipcRenderer.on('jaz:dictation:models-state', listener)
+        return () => ipcRenderer.removeListener('jaz:dictation:models-state', listener)
       },
     } satisfies DictationAPI,
     browserProfiles: {

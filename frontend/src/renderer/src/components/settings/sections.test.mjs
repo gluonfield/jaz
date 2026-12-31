@@ -95,6 +95,7 @@ test('SETTINGS_SECTIONS places Workspace group first and App group second with e
     'notifications',
     'keyboard',
     'voice',
+    'transcription',
     'providers',
     'browser',
     'computer',

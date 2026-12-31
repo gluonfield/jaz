@@ -59,32 +59,36 @@ font, layout and composer options.
 
 ## Dictation
 
-The composer microphone uses Apple's on-device `SpeechAnalyzer` on macOS 26+
-and supported hardware/languages. The first use requests microphone access and
-may download a system-managed speech model. Audio stays on the client Mac,
-including when the Jaz backend runs remotely.
+The composer microphone uses Telegram's on-device **TinyASR** engine (Apache-2.0)
+with **Silero VAD** (MIT) across macOS, Windows, and Linux. Audio stays on the
+client machine, and the helper process exits after each utterance so idle RAM
+usage is 0 MB. The default English pack (`en-es-it-pt`, 30.7 MiB gzipped) and
+Silero VAD (1.8 MiB gzipped) download on demand with SHA-256 verification.
+Manage, download, select, and remove additional language packs in
+**Settings > Transcription**.
 
 Stop (or Enter in the editor) inserts the final transcript at the selection;
 the arrow finishes and sends or queues it. Cancel or Escape discards it.
 Interim text remains a preview, so cancellation and errors preserve the draft.
 
 `src/shared/dictation.ts` defines the OS-independent desktop contract;
-`src/main/dictation.ts` owns IPC and session ownership, and
-`native/dictation/main.swift` implements the macOS adapter. Windows/Linux
-adapters are not implemented. Web clients omit the button; unsupported desktop
-clients disable it with an explanation. The existing voice-conversation mode
-remains separate.
+`src/shared/tinyasrCatalog.ts` pins all 38 Hugging Face packs with SHA-256
+checksums; `src/main/dictation.ts` and `src/main/dictationModels.ts` own IPC,
+model downloads, and session lifecycle; and `native/dictation/` builds the
+cross-platform Rust helper (`jaz-dictation` / `jaz-dictation.exe`) with curated
+technical-vocabulary biasing (32 phrases), short-word canonicalization (`Jaz`),
+and short-clip silence padding + VAD-free fallback. Web clients omit the button.
+The existing voice-conversation mode remains separate.
 
-To check native recognition without opening the microphone:
+To build and test the dictation helper locally:
 
 ```bash
 bun run build:native
-resources/bin/jaz-dictation --check --locale en-GB
-resources/bin/jaz-dictation --file /path/to/audio.aiff --locale en-GB
+bun run test:dictation
 ```
 
-The macOS release job builds on macOS 26, bundles the helper, and includes it
-in code signing with the microphone entitlement.
+Third-party attribution: `native/dictation/third_party/tinyasr/LICENSE` and
+`NOTICE` (Apache License 2.0).
 
 ## Release
 

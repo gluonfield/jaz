@@ -2,6 +2,16 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { parseDictationEvent, type DictationEvent } from '../shared/dictation'
 
+function writeFrame(stdin: NodeJS.WritableStream, tag: number, payload?: Buffer) {
+  const header = Buffer.allocUnsafe(8)
+  header.writeUInt32LE(tag, 0)
+  header.writeUInt32LE(payload ? payload.byteLength : 0, 4)
+  stdin.write(header)
+  if (payload && payload.byteLength > 0) {
+    stdin.write(payload)
+  }
+}
+
 export function startDictationProcess(
   command: string,
   args: string[],
@@ -35,7 +45,7 @@ export function startDictationProcess(
     clearTimeout(timeout)
     timeout = setTimeout(() => fail(message), ms)
   }
-  deadline(120_000, 'Dictation could not start. Check microphone access and try again.')
+  deadline(30_000, 'Dictation could not start. Please try again.')
   child.on('error', () => fail('Dictation could not start. Rebuild or update Jaz.'))
   child.stdin.on('error', () => fail('Dictation disconnected. Please try again.'))
   child.on('close', () => {
@@ -51,9 +61,6 @@ export function startDictationProcess(
       const event = parseDictationEvent(JSON.parse(line))
       if (event.type === 'status' && !stopping) {
         clearTimeout(timeout)
-        if (event.phase === 'downloading') {
-          deadline(600_000, 'The speech model download timed out. Check your connection and try again.')
-        }
       }
       emit(event)
       if (event.type === 'complete' || event.type === 'error') {
@@ -64,13 +71,29 @@ export function startDictationProcess(
     }
   })
   return {
-    cancel: dispose,
+    cancel: () => {
+      if (!finished && !child.stdin.destroyed) {
+        try {
+          writeFrame(child.stdin, 2)
+        } catch {
+          // Process already closing.
+        }
+      }
+      dispose()
+    },
+    pushAudio: (samples: Float32Array) => {
+      if (finished || stopping || child.stdin.destroyed || samples.length === 0) {
+        return
+      }
+      const copy = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)
+      writeFrame(child.stdin, 0, copy)
+    },
     stop: () => {
       if (finished || stopping) {
         return
       }
       stopping = true
-      child.stdin.write('stop\n')
+      writeFrame(child.stdin, 1)
       deadline(30_000, 'Transcription timed out. Please try again.')
     },
   }

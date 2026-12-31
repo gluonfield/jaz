@@ -9,12 +9,28 @@ export type DictationEvent =
 
 export type DictationAvailability = { available: true } | { available: false; reason: string }
 
+export interface DictationModelsState {
+  selectedPackId: string
+  selectedLang: string
+  installedPackIds: string[]
+  vadInstalled: boolean
+  downloadingPackId: string | null
+  downloadProgress: number
+  error: string | null
+}
+
 export interface DictationAPI {
   availability: () => Promise<DictationAvailability>
   start: (id: string) => Promise<void>
+  audio: (id: string, samples: Float32Array) => void
   stop: (id: string) => Promise<void>
   cancel: (id: string) => Promise<void>
   onEvent: (handler: (id: string, event: DictationEvent) => void) => () => void
+  modelsState: () => Promise<DictationModelsState>
+  downloadPack: (packId: string) => Promise<DictationModelsState>
+  removePack: (packId: string) => Promise<DictationModelsState>
+  selectPack: (packId: string, lang?: string) => Promise<DictationModelsState>
+  onModelsState: (handler: (state: DictationModelsState) => void) => () => void
 }
 
 export function parseDictationEvent(value: unknown): DictationEvent {

@@ -30,6 +30,7 @@ import { PersonalizationSettings } from './PersonalizationSettings'
 import { SettingsNav } from './SettingsNav'
 import { type SettingsSection, visibleSettingsSections } from './sections'
 import { StorageSettings } from '@/components/settings/StorageSettings'
+import { TranscriptionSettings } from '@/components/settings/TranscriptionSettings'
 import { UsageSettings } from './UsageSettings'
 import { VaultSettings } from './VaultSettings'
 import { VoiceSettings } from '@/components/settings/VoiceSettings'
@@ -192,6 +193,8 @@ function SectionContent({
   switch (section) {
     case 'voice':
       return <VoiceSettings />
+    case 'transcription':
+      return <TranscriptionSettings />
     case 'storage':
       return <StorageSettings />
     case 'general':

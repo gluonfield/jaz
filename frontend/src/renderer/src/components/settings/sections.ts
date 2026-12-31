@@ -13,6 +13,7 @@ import {
   Layers,
   Lock,
   type LucideIcon,
+  Mic,
   MonitorSmartphone,
   Palette,
   Plug,
@@ -42,6 +43,7 @@ export type SettingsSection =
   | 'providers'
   | 'agents'
   | 'voice'
+  | 'transcription'
   | 'archived'
 
 export type SettingsGroup = 'workspace' | 'app'
@@ -77,6 +79,7 @@ export const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'app' },
   { id: 'keyboard', label: 'Keyboard shortcuts', icon: Keyboard, group: 'app' },
   { id: 'voice', label: 'Voice', icon: AudioLines, group: 'app', requiresLocalOrCloud: true },
+  { id: 'transcription', label: 'Transcription', icon: Mic, group: 'app' },
   { id: 'providers', label: 'Model Providers', icon: Boxes, group: 'app', requiresLocal: true },
   { id: 'browser', label: 'Browser', icon: Globe, group: 'app', requiresLocal: true },
   { id: 'computer', label: 'Computer Use', icon: MonitorSmartphone, group: 'app', requiresLocal: true },

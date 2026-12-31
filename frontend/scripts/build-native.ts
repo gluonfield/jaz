@@ -1,17 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-function compile(output: string, ...args: string[]) {
-  mkdirSync(resolve(root, dirname(output)), { recursive: true })
-  const result = spawnSync('xcrun', [
-    'swiftc', '-parse-as-library', '-O', '-target', `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos13.0`,
-    ...args,
-    '-o', output,
-  ], { cwd: root, stdio: 'inherit' })
+function run(command: string, args: string[], cwd = root) {
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit' })
   if (result.error) {
     throw result.error
   }
@@ -20,14 +15,28 @@ function compile(output: string, ...args: string[]) {
   }
 }
 
+function buildDictation() {
+  const crateDir = resolve(root, 'native/dictation')
+  run('cargo', ['build', '--release'], crateDir)
+  const binaryName = process.platform === 'win32' ? 'jaz-dictation.exe' : 'jaz-dictation'
+  const built = resolve(crateDir, 'target/release', binaryName)
+  const dest = resolve(root, 'resources/bin', binaryName)
+  mkdirSync(dirname(dest), { recursive: true })
+  copyFileSync(built, dest)
+}
+
+function compileSwift(output: string, ...args: string[]) {
+  mkdirSync(resolve(root, dirname(output)), { recursive: true })
+  run('xcrun', [
+    'swiftc', '-parse-as-library', '-O', '-target', `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos13.0`,
+    ...args,
+    '-o', output,
+  ])
+}
+
+buildDictation()
+
 if (process.platform === 'darwin') {
-  compile(
-    'resources/bin/jaz-dictation',
-    'native/dictation/main.swift',
-    'native/dictation/audio.swift',
-    '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist',
-    '-Xlinker', 'native/dictation/Info.plist',
-  )
-  compile('resources/macos/jaz-notch', 'native/notch/main.swift')
-  compile('resources/macos/jaz-keychain', 'native/keychain/main.swift')
+  compileSwift('resources/macos/jaz-notch', 'native/notch/main.swift')
+  compileSwift('resources/macos/jaz-keychain', 'native/keychain/main.swift')
 }

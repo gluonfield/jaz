@@ -16,7 +16,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
   let screenChecks = 0
 
   mock.module('electron', () => ({
-    app: { isPackaged: false, getAppPath: () => import.meta.dir, on() {} },
+    app: { isPackaged: false, getAppPath: () => import.meta.dir, getPath: () => import.meta.dir, on() {} },
     ipcMain: {
       handle: (name, fn) => handlers.set(name, fn),
       on: (name, fn) => listeners.set(name, fn),
@@ -31,6 +31,7 @@ if (process.env.JAZ_PRIVILEGED_IPC_TEST_CHILD === '1') {
       hide() { glassShown = false }
     },
     BrowserWindow: class {
+      static getAllWindows = () => []
       webContents = sender
       isVisible = () => visible
       isDestroyed = () => false

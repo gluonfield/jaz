@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DictationAvailability, DictationPhase } from '@shared/dictation'
+import { startDictationMic, type DictationMicHandle } from '@/lib/dictationAudio'
 
 type DictationSubmit = 'send' | 'queue'
 
@@ -17,13 +18,19 @@ export function useDictation({
   const [phase, setPhase] = useState<DictationPhase | null>(null)
   const [level, setLevel] = useState(0)
   const [error, setError] = useState('')
-  const session = useRef<{ id: string; identity: string; submit?: DictationSubmit } | null>(null)
+  const session = useRef<{ id: string; identity: string; submit?: DictationSubmit; mic?: DictationMicHandle } | null>(null)
   const current = useRef({ identity, disabled, onComplete })
   current.current = { identity, disabled, onComplete }
+
+  const stopMic = (active: { mic?: DictationMicHandle } | null) => {
+    active?.mic?.stop()
+    if (active) active.mic = undefined
+  }
 
   const cancel = useCallback(() => {
     const active = session.current
     session.current = null
+    stopMic(active)
     setPhase(null)
     if (active) {
       void api?.cancel(active.id).catch(() => {})
@@ -41,7 +48,7 @@ export function useDictation({
       }
     }).catch(() => {
       if (mounted) {
-        setAvailability({ available: false, reason: 'Native dictation is unavailable.' })
+        setAvailability({ available: false, reason: 'On-device dictation is unavailable.' })
       }
     })
     const unsubscribe = api.onEvent((id, event) => {
@@ -58,6 +65,7 @@ export function useDictation({
           break
         case 'complete':
           session.current = null
+          stopMic(active)
           setPhase(null)
           if (event.text.trim()) {
             current.current.onComplete(event.text, active.submit)
@@ -67,6 +75,7 @@ export function useDictation({
           break
         case 'error':
           session.current = null
+          stopMic(active)
           setPhase(null)
           setError(event.message)
           break
@@ -77,6 +86,7 @@ export function useDictation({
       unsubscribe()
       const active = session.current
       session.current = null
+      stopMic(active)
       if (active) {
         void api.cancel(active.id).catch(() => {})
       }
@@ -92,19 +102,45 @@ export function useDictation({
     if (!api || !availability.available || disabled || session.current) {
       return
     }
-    const active = { id: crypto.randomUUID(), identity }
+    const active: { id: string; identity: string; submit?: DictationSubmit; mic?: DictationMicHandle } = {
+      id: crypto.randomUUID(),
+      identity,
+    }
     session.current = active
     setPhase('starting')
     setLevel(0)
     setError('')
     try {
       await api.start(active.id)
+      if (session.current !== active) {
+        void api.cancel(active.id).catch(() => {})
+        return
+      }
+      const mic = await startDictationMic({
+        onSamples: (samples) => {
+          if (session.current === active) {
+            api.audio(active.id, samples)
+          }
+        },
+        onLevel: (nextLevel) => {
+          if (session.current === active) {
+            setLevel(nextLevel)
+          }
+        },
+      })
+      if (session.current !== active) {
+        mic.stop()
+        return
+      }
+      active.mic = mic
     } catch (error) {
       if (session.current !== active) {
         return
       }
       session.current = null
+      stopMic(active)
       setPhase(null)
+      void api.cancel(active.id).catch(() => {})
       setError(error instanceof Error ? error.message : 'Dictation could not start.')
     }
   }
@@ -115,6 +151,7 @@ export function useDictation({
       return
     }
     active.submit = submit
+    stopMic(active)
     setPhase('transcribing')
     try {
       await api.stop(active.id)
