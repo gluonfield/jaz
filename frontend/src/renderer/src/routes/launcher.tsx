@@ -290,55 +290,57 @@ function LauncherPage() {
           }}
           onKeyDown={onKeyDown}
           placeholder="Ask anything, or drag to capture the screen"
-          className="max-h-32 resize-none bg-transparent px-1.5 pt-1.5 pb-0.5 text-[15.5px] leading-[23px] tracking-[-0.008em] text-ink placeholder:text-ink-3 focus:outline-none"
+          className={`resize-none bg-transparent text-[15.5px] leading-[23px] tracking-[-0.008em] text-ink placeholder:text-ink-3 focus:outline-none ${
+            dictation.phase
+              ? 'pointer-events-none max-h-0 min-h-0 overflow-hidden p-0 opacity-0'
+              : 'max-h-32 px-1.5 pt-1.5 pb-0.5'
+          }`}
         />
         {shownError ? (
           <p className="px-1.5 pt-1 text-[13px] text-danger" role="alert">
             {shownError}
           </p>
         ) : null}
-        <div className="mt-1.5 flex h-10 items-center justify-between gap-2">
-          {dictation.phase ? (
-            <div className="min-w-0 flex-1">
-              <DictationControls dictation={dictation} canSend={!sending} queue={false} />
-            </div>
-          ) : (
-            <>
-              <DestinationRow controls={controls} target={target} onTarget={setTarget} onDone={focusInput} disabled={sending} />
-              <div className="flex shrink-0 items-center gap-1.5">
-                {dictation.showButton ? (
-                  <IconButton
-                    className="relative after:absolute after:-inset-1"
-                    aria-label="Dictate"
-                    title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
-                    disabled={sending || !dictation.availability.available}
-                    onClick={() => {
-                      focusInput()
-                      void dictation.start()
-                    }}
-                  >
-                    <Mic size={16} />
-                  </IconButton>
-                ) : null}
+        {dictation.phase ? (
+          <div className={`min-w-0 ${shownError ? 'mt-1.5' : ''}`}>
+            <DictationControls dictation={dictation} canSend={!sending} queue={false} />
+          </div>
+        ) : (
+          <div className="mt-1.5 flex h-10 items-center justify-between gap-2">
+            <DestinationRow controls={controls} target={target} onTarget={setTarget} onDone={focusInput} disabled={sending} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              {dictation.showButton ? (
                 <IconButton
-                  variant="primary"
                   className="relative after:absolute after:-inset-1"
-                  aria-label={voice ? 'Voice mode' : 'Send message'}
-                  aria-keyshortcuts={voice ? undefined : 'Enter'}
-                  title={voice ? 'Voice mode' : 'Send message'}
-                  disabled={sending || (!voice && !typed)}
-                  onClick={voice ? startVoice : () => submit()}
+                  aria-label="Dictate"
+                  title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
+                  disabled={sending || !dictation.availability.available}
+                  onClick={() => {
+                    focusInput()
+                    void dictation.start()
+                  }}
                 >
-                  {sending ? (
-                    <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <IconSwap id={voice ? 'voice' : 'send'}>{voice ? <AudioLines size={16} /> : <ArrowUp size={16} />}</IconSwap>
-                  )}
+                  <Mic size={16} />
                 </IconButton>
-              </div>
-            </>
-          )}
-        </div>
+              ) : null}
+              <IconButton
+                variant="primary"
+                className="relative after:absolute after:-inset-1"
+                aria-label={voice ? 'Voice mode' : 'Send message'}
+                aria-keyshortcuts={voice ? undefined : 'Enter'}
+                title={voice ? 'Voice mode' : 'Send message'}
+                disabled={sending || (!voice && !typed)}
+                onClick={voice ? startVoice : () => submit()}
+              >
+                {sending ? (
+                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <IconSwap id={voice ? 'voice' : 'send'}>{voice ? <AudioLines size={16} /> : <ArrowUp size={16} />}</IconSwap>
+                )}
+              </IconButton>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

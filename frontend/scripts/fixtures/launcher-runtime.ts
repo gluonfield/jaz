@@ -1,4 +1,5 @@
 import type { Bot } from '@/lib/api/types'
+import type { DictationEvent } from '@shared/dictation'
 
 // The launcher window's Electron bridge and a backend in the page, installed
 // before any app module reads them. Records what the launcher asked for.
@@ -9,7 +10,21 @@ canvas.getContext('2d')!.fillRect(0, 0, 20, 15)
 const capture = canvas.toDataURL('image/png').split(',')[1]
 
 type Rect = { x: number; y: number; width: number; height: number }
-export const launcher = { hidden: 0, opened: [] as string[], carried: false, glass: [] as (Rect | null)[], cancels: 0, posts: [] as string[], turn: null as { text: string; attachment_ids?: string[] } | null }
+type DictationListener = (id: string, event: DictationEvent) => void
+const dictationListeners = new Set<DictationListener>()
+let activeDictationId = ''
+export const launcher = {
+  hidden: 0,
+  opened: [] as string[],
+  carried: false,
+  glass: [] as (Rect | null)[],
+  cancels: 0,
+  posts: [] as string[],
+  turn: null as { text: string; attachment_ids?: string[] } | null,
+  emitDictation: (event: DictationEvent) => {
+    for (const listener of dictationListeners) listener(activeDictationId, event)
+  },
+}
 
 window.jaz = {
   apiBaseUrl: 'https://launcher.invalid',
@@ -22,10 +37,20 @@ window.jaz = {
   captureScreenRect: async () => ({ ok: true, data: capture }),
   dictation: {
     availability: async () => ({ available: true }),
-    start: async () => {},
+    start: async (id: string) => {
+      activeDictationId = id
+    },
     stop: async () => {},
-    cancel: async () => void launcher.cancels++,
-    onEvent: () => () => {},
+    cancel: async () => {
+      activeDictationId = ''
+      launcher.cancels++
+    },
+    onEvent: (listener: DictationListener) => {
+      dictationListeners.add(listener)
+      return () => {
+        dictationListeners.delete(listener)
+      }
+    },
   },
 } as unknown as Window['jaz']
 

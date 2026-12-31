@@ -32,6 +32,25 @@ Object.assign(window, {
     return true
   },
   center,
+  emitDictation: (event: Parameters<typeof launcher.emitDictation>[0]) => {
+    launcher.emitDictation(event)
+    return true
+  },
+  dictationBounds: () => {
+    const card = document.querySelector('textarea')?.parentElement?.getBoundingClientRect()
+    const cancel = document.querySelector('[aria-label="Cancel dictation"]')?.getBoundingClientRect()
+    const stop = document.querySelector('[aria-label="Finish dictation"]')?.getBoundingClientRect()
+    const send = document.querySelector('[aria-label="Finish and send"]')?.getBoundingClientRect()
+    const preview = document.querySelector('[data-escape-surface] [aria-live="polite"]')
+    const previewRect = preview?.getBoundingClientRect()
+    const inside = (rect?: DOMRect) =>
+      Boolean(card && rect && rect.top >= card.top - 1 && rect.bottom <= card.bottom + 1 && rect.left >= card.left - 1 && rect.right <= card.right + 1)
+    return {
+      controlsInsideCard: inside(cancel) && inside(stop) && inside(send),
+      previewAboveControls: Boolean(previewRect && cancel && previewRect.bottom <= cancel.top + 1),
+      scrollable: Boolean(preview && preview.scrollHeight > preview.clientHeight && preview.scrollTop > 0),
+    }
+  },
   state: () => ({
     hidden: launcher.hidden,
     opened: launcher.opened,

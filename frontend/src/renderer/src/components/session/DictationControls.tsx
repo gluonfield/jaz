@@ -37,17 +37,17 @@ export function DictationControls({
   }
   const recording = phase === 'recording'
   return (
-    <div className="flex flex-col justify-end gap-1" data-escape-surface>
+    <div className="flex min-h-0 flex-col gap-1.5" data-escape-surface>
       {preview ? (
         <div
           ref={previewRef}
-          className="max-h-14 overflow-y-auto px-2 text-sm leading-[20px] text-ink"
+          className="max-h-24 min-h-0 overflow-y-auto break-words px-2 pt-0.5 text-sm leading-[20px] text-ink"
           aria-live="polite"
         >
           {preview}
         </div>
       ) : null}
-      <div className="flex h-10 items-center gap-2 [&>button]:relative [&>button]:after:absolute [&>button]:after:-inset-0.5">
+      <div className="flex h-10 shrink-0 items-center gap-2 [&>button]:relative [&>button]:after:absolute [&>button]:after:-inset-0.5">
         <IconButton size="lg" aria-label="Cancel dictation" aria-keyshortcuts="Escape" title="Cancel dictation" onClick={dictation.cancel}>
           <X size={16} />
         </IconButton>

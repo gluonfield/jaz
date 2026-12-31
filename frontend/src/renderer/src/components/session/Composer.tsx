@@ -452,139 +452,141 @@ export function ComposerCard({
         {/* One capsule row: + and chips, the draft, then the trailing controls
             and send, all on the draft's line until it wraps; then the draft
             takes the full width and the buttons drop to a row beneath it.
-            isolate keeps the textarea's z-index under the dictation overlay. */}
-        <div
-          ref={rowRef}
-          data-wrapped={oneRow ? undefined : ''}
-          className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 [grid-template-areas:'lead_draft_trail'] data-wrapped:[grid-template-areas:'draft_draft_draft'_'lead_._trail']"
-        >
-          <div className="flex items-center gap-1 [grid-area:lead]" inert={dictation.phase !== null}>
-            {chat ? (
-              attachable ? (
-                <IconButton
-                  variant="ghost"
-                  size={size}
-                  aria-label="Attach files"
-                  title="Attach files"
-                  disabled={disabled}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Plus size={16} />
-                </IconButton>
-              ) : null
-            ) : (
-              <Popover
-                open={optionsOpen}
-                onClose={() => setOptionsOpen(false)}
-                trigger={
+            While dictating, the row collapses vertically in place so the
+            textarea keeps focus for Enter and Escape without shrinking the
+            column width measured by useFitsOneRow, and DictationControls grows
+            the card cleanly in normal flow. */}
+        <div>
+          <div
+            ref={rowRef}
+            data-wrapped={oneRow ? undefined : ''}
+            className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 [grid-template-areas:'lead_draft_trail'] data-wrapped:[grid-template-areas:'draft_draft_draft'_'lead_._trail'] ${
+              dictation.phase ? 'pointer-events-none h-0 overflow-hidden opacity-0' : ''
+            }`}
+          >
+            <div className="flex items-center gap-1 [grid-area:lead]" inert={dictation.phase !== null}>
+              {chat ? (
+                attachable ? (
                   <IconButton
                     variant="ghost"
                     size={size}
-                    aria-haspopup="menu"
-                    aria-expanded={optionsOpen}
-                    aria-label="Composer options"
+                    aria-label="Attach files"
+                    title="Attach files"
                     disabled={disabled}
-                    onClick={() => setOptionsOpen((value) => !value)}
+                    onClick={() => fileInputRef.current?.click()}
                   >
-                    <Plus
-                      size={16}
-                      className={`transition-transform duration-200 ease-out ${
-                        optionsOpen ? 'rotate-45' : ''
-                      }`}
-                    />
+                    <Plus size={16} />
                   </IconButton>
-                }
-              >
-                {attachable ? (
-                  <ComposerAttachmentMenuRow
-                    disabled={disabled}
-                    onChoose={() => {
-                      setOptionsOpen(false)
-                      fileInputRef.current?.click()
-                    }}
-                  />
-                ) : null}
-                {planAvailable ? (
-                  <SwitchRow
-                    icon={<ListChecks size={13} className="shrink-0" />}
-                    label="Plan"
-                    checked={planModeOn}
-                    disabled={disabled}
-                    onChange={togglePlanMode}
-                  />
-                ) : null}
-                {goalControlVisible ? (
-                  goalAvailable ? (
-                    <SwitchRow
-                      icon={<Target size={13} className="shrink-0" />}
-                      label="Goal"
-                      checked={goalEngaged || goalRequested}
-                      disabled={goalToggleDisabled}
-                      onChange={toggleGoalRequested}
+                ) : null
+              ) : (
+                <Popover
+                  open={optionsOpen}
+                  onClose={() => setOptionsOpen(false)}
+                  trigger={
+                    <IconButton
+                      variant="ghost"
+                      size={size}
+                      aria-haspopup="menu"
+                      aria-expanded={optionsOpen}
+                      aria-label="Composer options"
+                      disabled={disabled}
+                      onClick={() => setOptionsOpen((value) => !value)}
+                    >
+                      <Plus
+                        size={16}
+                        className={`transition-transform duration-200 ease-out ${
+                          optionsOpen ? 'rotate-45' : ''
+                        }`}
+                      />
+                    </IconButton>
+                  }
+                >
+                  {attachable ? (
+                    <ComposerAttachmentMenuRow
+                      disabled={disabled}
+                      onChoose={() => {
+                        setOptionsOpen(false)
+                        fileInputRef.current?.click()
+                      }}
                     />
-                  ) : (
-                    <GoalUnsupportedRow />
-                  )
-                ) : null}
-                {optionsSlot}
-              </Popover>
-            )}
-            {chips}
-          </div>
-          <div className="isolate min-w-0 [grid-area:draft]">{textarea}</div>
-          <div className="flex items-center gap-1 [grid-area:trail]" inert={dictation.phase !== null}>
-            {trailingSlot}
-            {dictation.showButton && !voiceActive ? (
-              <IconButton
-                variant="ghost"
-                size={size}
-                className="relative after:absolute after:-inset-1"
-                aria-label="Dictate"
-                title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
-                disabled={disabled || voiceActive || !dictation.availability.available}
-                onClick={() => {
-                  setOptionsOpen(false)
-                  mention.textareaRef.current?.focus()
-                  void dictation.start()
-                }}
-              >
-                <Mic size={16} />
-              </IconButton>
-            ) : null}
-            {showStopButton ? (
-              <IconButton
-                variant="primary"
-                size={size}
-                className="relative after:absolute after:-inset-1"
-                aria-label="Stop response"
-                title="Stop response"
-                onClick={onStop}
-              >
-                <Square size={12} fill="currentColor" strokeWidth={0} />
-              </IconButton>
-            ) : voiceActive && !hasDraftContent ? null : showVoiceButton ? (
-              <IconButton
-                variant="primary"
-                size={size}
-                className="relative after:absolute after:-inset-1"
-                aria-label="Voice mode"
-                title="Voice mode"
-                disabled={disabled || Boolean(dictation.phase)}
-                onClick={onVoice}
-              >
-                <AudioLines size={16} />
-              </IconButton>
-            ) : (
-              <SendButton size={size} disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
-            )}
-          </div>
-          {/* Opaque, so it hides the controls and the draft while the textarea
-              keeps focus for Enter and Escape. Its taller controls reach into
-              the card's padding. */}
-          {dictation.phase ? (
-            <div className={`absolute inset-x-0 -inset-y-1 flex flex-col justify-end bg-surface ${dictation.partialText.trim() ? 'min-h-[84px]' : ''}`}>
-              <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
+                  ) : null}
+                  {planAvailable ? (
+                    <SwitchRow
+                      icon={<ListChecks size={13} className="shrink-0" />}
+                      label="Plan"
+                      checked={planModeOn}
+                      disabled={disabled}
+                      onChange={togglePlanMode}
+                    />
+                  ) : null}
+                  {goalControlVisible ? (
+                    goalAvailable ? (
+                      <SwitchRow
+                        icon={<Target size={13} className="shrink-0" />}
+                        label="Goal"
+                        checked={goalEngaged || goalRequested}
+                        disabled={goalToggleDisabled}
+                        onChange={toggleGoalRequested}
+                      />
+                    ) : (
+                      <GoalUnsupportedRow />
+                    )
+                  ) : null}
+                  {optionsSlot}
+                </Popover>
+              )}
+              {chips}
             </div>
+            <div className="isolate min-w-0 [grid-area:draft]">{textarea}</div>
+            <div className="flex items-center gap-1 [grid-area:trail]" inert={dictation.phase !== null}>
+              {trailingSlot}
+              {dictation.showButton && !voiceActive ? (
+                <IconButton
+                  variant="ghost"
+                  size={size}
+                  className="relative after:absolute after:-inset-1"
+                  aria-label="Dictate"
+                  title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
+                  disabled={disabled || voiceActive || !dictation.availability.available}
+                  onClick={() => {
+                    setOptionsOpen(false)
+                    mention.textareaRef.current?.focus()
+                    void dictation.start()
+                  }}
+                >
+                  <Mic size={16} />
+                </IconButton>
+              ) : null}
+              {showStopButton ? (
+                <IconButton
+                  variant="primary"
+                  size={size}
+                  className="relative after:absolute after:-inset-1"
+                  aria-label="Stop response"
+                  title="Stop response"
+                  onClick={onStop}
+                >
+                  <Square size={12} fill="currentColor" strokeWidth={0} />
+                </IconButton>
+              ) : voiceActive && !hasDraftContent ? null : showVoiceButton ? (
+                <IconButton
+                  variant="primary"
+                  size={size}
+                  className="relative after:absolute after:-inset-1"
+                  aria-label="Voice mode"
+                  title="Voice mode"
+                  disabled={disabled || Boolean(dictation.phase)}
+                  onClick={onVoice}
+                >
+                  <AudioLines size={16} />
+                </IconButton>
+              ) : (
+                <SendButton size={size} disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
+              )}
+            </div>
+          </div>
+          {dictation.phase ? (
+            <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
           ) : null}
         </div>
       </ComposerFrame>

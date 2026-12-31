@@ -62,6 +62,14 @@ export default async function drive(window) {
 
   await click('Dictate')
   await until((now) => now.dictating)
+  await contents.executeJavaScript(`emitDictation({ type: 'status', phase: 'recording' })`)
+  await contents.executeJavaScript(
+    `emitDictation({ type: 'result', text: ${JSON.stringify(
+      'Please check the Cloudflare Tunnel configuration for the staging Kubernetes cluster, then inspect the Rust worker logs in OpenCode and verify that TinyASR streams partial dictation cleanly inside the Jaz composer without hiding the Cancel, Stop, or Send buttons even across multiple sentences. After confirming the logs look healthy, run the offscreen Electron layout suite and summarize any remaining work.',
+    )} })`,
+  )
+  await sleep(100)
+  const dictationBounds = await contents.executeJavaScript('window.dictationBounds()')
   key('Escape')
   const dictation = await until((now) => !now.dictating)
 
@@ -75,6 +83,6 @@ export default async function drive(window) {
     fromPicker: fromPicker.hidden,
     slider: { focused: slider.focused, menu: slider.menu },
     fromMenu: { menu: fromMenu.menu, hidden: fromMenu.hidden },
-    dictation: { cancels: dictation.cancels, hidden: dictation.hidden },
+    dictation: { cancels: dictation.cancels, hidden: dictation.hidden, ...dictationBounds },
   }
 }
