@@ -303,7 +303,7 @@ function LauncherPage() {
         ) : null}
         {dictation.phase ? (
           <div className={`min-w-0 ${shownError ? 'mt-1.5' : ''}`}>
-            <DictationControls dictation={dictation} canSend={!sending} queue={false} />
+            <DictationControls dictation={dictation} canSend={!sending} queue={false} surface="launcher" />
           </div>
         ) : (
           <div className="mt-1.5 flex h-10 items-center justify-between gap-2">

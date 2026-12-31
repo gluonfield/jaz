@@ -14,7 +14,7 @@ test('the launcher keeps its frosted glass under the card, captures a dragged re
       fromPicker: 3,
       slider: { focused: 'Reasoning effort', menu: 'true' },
       fromMenu: { menu: 'false', hidden: 3 },
-      dictation: { cancels: 1, hidden: 3, controlsInsideCard: true, previewAboveControls: true, scrollable: true },
+      dictation: { cancels: 1, hidden: 3, emptyHeightMatchesResting: true, controlsInsideCard: true, previewAboveControls: true, scrollable: true, buttonSize: 32 },
     },
   })
 }, 30_000)

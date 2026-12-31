@@ -49,6 +49,7 @@ Object.assign(window, {
       controlsInsideCard: inside(cancel) && inside(stop) && inside(send),
       previewAboveControls: Boolean(previewRect && cancel && previewRect.bottom <= cancel.top + 1),
       scrollable: Boolean(preview && preview.scrollHeight > preview.clientHeight && preview.scrollTop > 0),
+      buttonSize: send ? Math.round(send.height) : null,
     }
   },
   state: () => ({

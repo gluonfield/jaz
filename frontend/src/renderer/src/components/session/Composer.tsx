@@ -586,7 +586,7 @@ export function ComposerCard({
             </div>
           </div>
           {dictation.phase ? (
-            <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
+            <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} size={size} />
           ) : null}
         </div>
       </ComposerFrame>

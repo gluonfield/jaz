@@ -60,8 +60,9 @@ export default async function drive(window) {
   key('Escape')
   const fromMenu = await until((now) => now.menu === 'false')
 
+  const beforeDictation = await state()
   await click('Dictate')
-  await until((now) => now.dictating)
+  const emptyDictation = await until((now) => now.dictating)
   await contents.executeJavaScript(`emitDictation({ type: 'status', phase: 'recording' })`)
   await contents.executeJavaScript(
     `emitDictation({ type: 'result', text: ${JSON.stringify(
@@ -83,6 +84,11 @@ export default async function drive(window) {
     fromPicker: fromPicker.hidden,
     slider: { focused: slider.focused, menu: slider.menu },
     fromMenu: { menu: fromMenu.menu, hidden: fromMenu.hidden },
-    dictation: { cancels: dictation.cancels, hidden: dictation.hidden, ...dictationBounds },
+    dictation: {
+      cancels: dictation.cancels,
+      hidden: dictation.hidden,
+      emptyHeightMatchesResting: emptyDictation.box.height === beforeDictation.box.height,
+      ...dictationBounds,
+    },
   }
 }
