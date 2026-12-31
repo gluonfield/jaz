@@ -145,7 +145,7 @@ function ThisMachineCard({
     nameDraft !== null ? { ...config, display_name: trimmedName } : config
 
   const saveConfig = (next: MachineBridgeShareConfig, successMessage: string) => {
-    mutation.mutate(next, {
+    mutation.mutate({ ...next, expected_revision: status.revision }, {
       onSuccess: () => {
         setNameDraft(null)
         toast(successMessage)

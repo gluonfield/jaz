@@ -26,6 +26,7 @@ import { rehypeStreamReveal, tableColumnWeights } from '@/lib/streamingMarkdown'
 import { useStreamReveal } from '@/lib/hooks/useStreamReveal'
 import { useSessionFileRawUrl } from '@/lib/hooks/useSessionFileRawUrl'
 import { MarkdownDocumentCard } from '@/components/session/MarkdownDocumentCard'
+import { FolderAccessCard } from '@/components/session/FolderAccessCard'
 import { MarkdownTable } from '@/components/session/MarkdownTable'
 import { MarkdownArtifactContext } from '@/components/session/MarkdownArtifact'
 import { findFileReferences, isFileURL, parseFileReference, resolveFileLink } from '@shared/fileReader'
@@ -96,6 +97,18 @@ type MarkdownNode = {
 }
 
 const PLUGIN_LINK = /^jaz:\/\/(?:connect\/([\w.-]+)|plugin\/([\w.-]+)(?:\/connect)?)$/
+
+function remarkFolderAccess() {
+  return (root: MarkdownNode) => {
+    for (const paragraph of root.children ?? []) {
+      if (paragraph.type !== 'paragraph' || paragraph.children?.length !== 1) continue
+      const [item] = paragraph.children
+      if (item.type !== 'text' || item.value?.trim() !== 'jaz://machine/folders') continue
+      paragraph.data = { hName: 'folder-access-card', hProperties: {} }
+      paragraph.children = []
+    }
+  }
+}
 
 function remarkPluginCards() {
   return function replace(node: MarkdownNode): void {
@@ -231,8 +244,8 @@ const ReplyTable: TableComponent = ({ node, children, ...props }) => {
 }
 
 const REMARK_PLUGINS = [remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkMathDelimiters, remarkFileReferences, remarkHeadingAnchors] satisfies Options['remarkPlugins']
-const CHAT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkPluginCards]
-const USER_REMARK_PLUGINS = [...CHAT_REMARK_PLUGINS, remarkLineBreaks]
+const CHAT_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkPluginCards, remarkFolderAccess]
+const USER_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkPluginCards, remarkLineBreaks]
 const REHYPE_PLUGINS = [[rehypeKatex, { trust: false }]] satisfies Options['rehypePlugins']
 const STREAMING_REHYPE_PLUGINS = [rehypeStreamReveal, ...REHYPE_PLUGINS]
 
@@ -285,7 +298,10 @@ const BaseMarkdown = memo(function BaseMarkdown({
     if (mentions?.size) plugins.push([remarkMentions, mentions])
     return plugins
   }, [documentCards, files, mentions, remarkPlugins])
-  const components = useMemo<Components>(() => ({ a: Link, img: MarkdownFileImage, pre: CodeBlock, table: Table, 'plugin-card': PluginSuggestions, 'markdown-document': MarkdownDocument }), [Link, Table])
+  const components = useMemo<Components>(() => ({
+    a: Link, img: MarkdownFileImage, pre: CodeBlock, table: Table,
+    'plugin-card': PluginSuggestions, 'folder-access-card': FolderAccessCard, 'markdown-document': MarkdownDocument,
+  }), [Link, Table])
   return (
     <div ref={rootRef} className={className} data-markdown-root>
       <Markdown

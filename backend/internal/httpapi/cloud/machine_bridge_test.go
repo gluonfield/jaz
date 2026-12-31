@@ -232,6 +232,14 @@ func TestCloudMachineBridgeEndpoints(t *testing.T) {
 		t.Fatalf("unexpected saved PUT status: %+v", saved)
 	}
 
+	// A dialog opened before the change cannot silently restore the old settings.
+	stale := fmt.Sprintf(`{"expected_revision":%q,"enabled":false}`, initial.Config.Hash())
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, request(http.MethodPut, strings.NewReader(stale)))
+	if rec.Code != http.StatusConflict || sharingStatus(t, bridge, cloudSvc.ActiveWorkspaceID()).Config.Hash() != saved.Config.Hash() {
+		t.Fatalf("stale access review should leave sharing unchanged: %d %s", rec.Code, rec.Body)
+	}
+
 	// Invalid payloads return 400.
 	badBodies := []string{
 		`null`,

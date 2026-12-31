@@ -14,6 +14,7 @@ export interface MachineBridgeShareConfig {
 }
 
 export interface MachineBridgeStatus {
+  revision?: string
   device_id: string
   connected: boolean
   cloud_url?: string
@@ -32,6 +33,7 @@ export function isMachineBridgeUnavailable(error: unknown): boolean {
 function normalizeBridgeStatus(raw: Partial<MachineBridgeStatus> | null | undefined): MachineBridgeStatus {
   const cfg = raw?.config
   return {
+    ...(raw?.revision && { revision: raw.revision }),
     device_id: typeof raw?.device_id === 'string' ? raw.device_id : '',
     connected: raw?.connected === true,
     cloud_url: typeof raw?.cloud_url === 'string' ? raw.cloud_url : '',
@@ -67,7 +69,7 @@ export function machineBridgeMutation(scope: MachineBridgeScope) {
   const { queryKey } = machineBridgeQuery(scope)
   return mutationOptions({
     scope: { id: JSON.stringify(queryKey) },
-    mutationFn: async (change: MachineBridgeShareConfig | MachinePermission, { client }) => {
+    mutationFn: async (change: (MachineBridgeShareConfig & { expected_revision?: string }) | MachinePermission, { client }) => {
       const status = normalizeBridgeStatus(await request<MachineBridgeStatus>(bridgePath, {
         method: 'grants' in change ? 'PUT' : 'PATCH',
         headers: { ...cloudWorkspaceHeaders(scope.workspaceID), 'Content-Type': 'application/json' },

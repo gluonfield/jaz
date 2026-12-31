@@ -2,6 +2,7 @@ import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-quer
 import { FolderOpen } from 'lucide-react'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { FolderBrowserDialog } from '@/components/projects/FolderBrowserDialog'
+import { AccessReview } from '@/components/session/FolderAccessCard'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/toast'
 import {
@@ -75,7 +76,9 @@ function folderAccess(scope: MachineBridgeScope, machine: MachineBridgeStatus, f
       <PermissionButton scope={scope} permission={{ directory: folder.path }} label="Allow folder" />,
     )
   }
-  if (folder.mode !== 'rw' && folder.mode !== 'rwd') return notice(<>{path} is read-only. Change its access in Connected machines.</>)
+  if (folder.mode !== 'rw' && folder.mode !== 'rwd') {
+    return notice(<>{path} is read-only. Commands need a writable folder.</>, <AccessReview key={scope.account} scope={scope} />)
+  }
   if (!machine.config.allow_exec) {
     return notice(
       'Let Cloud run commands in all writable shared folders on this machine?',

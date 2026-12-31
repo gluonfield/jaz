@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 mock.module('@/lib/clientRuntime', () => ({
   DEFAULT_API_BASE_URL: 'http://127.0.0.1:5299',
-  clientRuntime: { platform: 'browser', defaultApiBaseUrl: () => 'https://jaz.example' },
+  clientRuntime: { platform: 'browser', capabilities: { localBackend: false }, defaultApiBaseUrl: () => 'https://jaz.example' },
   backendFetch: (url, init) => globalThis.fetch(url, init),
   backendTransportUrl: (url) => url,
   openExternal: () => {},
@@ -27,6 +27,21 @@ mock.module('./CodeBlock', () => ({
 mock.module('./MessageAttachments', () => ({ MessageAttachments: () => null }))
 mock.module('./MessageContexts', () => ({ MessageContexts: () => null }))
 mock.module('./ToolCalls', () => ({ ToolCalls: () => null }))
+
+test('only a standalone assistant folder request offers access, never a path or mode from the message', async () => {
+  const { MessageMarkdown, UserMessageMarkdown, RenderedMarkdown } = await import('./MessageMarkdown')
+  const client = new QueryClient()
+  const marker = 'jaz://machine/folders'
+  const text = [marker, `\`${marker}\``, `> ${marker}`, `Try ${marker}`, `${marker}?mode=rwd`, `${marker}/tmp`].join('\n\n')
+  const render = (view) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(view, { text })))
+  const html = render(MessageMarkdown)
+  expect(html.match(/aria-label="Folder access"/g)).toHaveLength(1)
+  expect(html).toContain('Open this chat in Jaz Desktop')
+  expect(html).not.toContain('Save access')
+  expect(render(UserMessageMarkdown)).not.toContain('aria-label="Folder access"')
+  expect(render(RenderedMarkdown)).not.toContain('aria-label="Folder access"')
+  client.clear()
+})
 
 test('user bubbles render Markdown, LaTeX, and mentions', async () => {
   const { UserBubble } = await import('./Bubble')

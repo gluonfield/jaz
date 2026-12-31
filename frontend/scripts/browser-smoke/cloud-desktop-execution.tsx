@@ -28,6 +28,7 @@ export async function exerciseCloudDesktopExecution() {
   let allowExec = false
   let connected = true
   const updates: string[] = []
+  const reviews: MachineFolderGrant[][] = []
   let submission: { model_profile_id: string; device_grant_id: string; device_cwd: string; executor_target: string } | undefined
   const account = {
     active_workspace_id: 'workspace', connected: true, status: 'connected', url: 'https://workspace.example',
@@ -61,6 +62,13 @@ export async function exerciseCloudDesktopExecution() {
           local_folders: [{ id: 'fld_example', device_id: 'fixture-device', path: alias, label: 'example', is_default: true, worktree_mode: 'lazy' }],
         }] })
       case '/v1/cloud/machine-bridge':
+        if (init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body))
+          if (body.expected_revision !== 'reviewed') throw new Error('Missing reviewed sharing revision')
+          reviews.push(body.grants)
+          grant = body.grants[0]
+          allowExec = body.allow_exec
+        }
         if (init?.method === 'PATCH') {
           const body = JSON.parse(String(init.body))
           updates.push(JSON.stringify(body))
@@ -68,7 +76,7 @@ export async function exerciseCloudDesktopExecution() {
           if (body.directory === folder) grant = { id: 'example', root_path: folder, mode: 'rw' }
           connected = false
         }
-        return Response.json({ connected, device_id: 'fixture-device', config: { enabled: true, allow_exec: allowExec, grants: grant ? [grant, other] : [other] } })
+        return Response.json({ revision: 'reviewed', connected, device_id: 'fixture-device', config: { enabled: true, allow_exec: allowExec, grants: grant ? [grant, other] : [other] } })
       case '/v1/cloud/machine-bridge/folder':
         if (url.searchParams.get('path') !== alias) throw new Error('Wrong project folder')
         return Response.json({ path: folder, grant_id: grant?.id, mode: grant?.mode })
@@ -172,6 +180,23 @@ export async function exerciseCloudDesktopExecution() {
     await refresh()
     await until(() => host.textContent?.includes('read-only'))
     if (action('Allow folder') || ready()) throw new Error('Read-only access allowed an implicit upgrade')
+    const dialogButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)
+    for (const decision of ['Cancel', 'Save access']) {
+      const review = await until(() => action('Review access'))
+      review.click()
+      const access = await until(() => document.querySelector<HTMLButtonElement>(`[aria-label="Access to ${folder}"]`))
+      access.click()
+      const write = await until(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent === 'Read & write'))
+      write.click()
+      await until(() => dialogButton('Save access')?.disabled === false)
+      if (reviews.length) throw new Error('Folder permissions changed before confirmation')
+      dialogButton(decision)!.click()
+      await until(() => !dialogButton('Cancel'))
+    }
+    await until(ready)
+    if (!allowExec || JSON.stringify(reviews) !== JSON.stringify([[{ id: 'docs', root_path: folder, mode: 'rw' }, other]])) {
+      throw new Error('Saving access changed unrelated grants or command permissions')
+    }
     grant = undefined
     await refresh()
     await until(() => action('Allow folder'))
