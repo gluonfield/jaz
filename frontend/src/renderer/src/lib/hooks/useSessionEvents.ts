@@ -42,29 +42,32 @@ export function useSessionEvents(
   useEffect(() => {
     if (!ready) return
     let connectedOnce = false
-    let disconnected = false
+    let generation = 0
     let stopped = false
     const historyKey = keys.sessionMessages(sessionId)
     const cachedHistory = () => queryClient.getQueryData<SessionMessages>(historyKey)
     const refreshSwarm = swarmInvalidator(queryClient, sessionId)
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     let refreshThrough = 0
-    const refreshHistory = (seq = 0) => {
-      if (!cloud) {
-        void queryClient.invalidateQueries({ queryKey: historyKey })
-        return
-      }
-      refreshThrough = Math.max(refreshThrough, seq)
-      refreshTimer ??= setTimeout(async () => {
-        refreshTimer = undefined
-        const through = refreshThrough
-        refreshThrough = 0
-        const inFlight = queryClient.isFetching({ queryKey: historyKey }) > 0
+    let refreshing: Promise<void> | undefined
+    const refreshCloudHistory = async () => {
+      const through = refreshThrough
+      refreshThrough = 0
+      const inFlight = queryClient.isFetching({ queryKey: historyKey }) > 0
+      await queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
+      if (!stopped && inFlight && (cachedHistory()?.replay_cursor ?? 0) < through) {
         await queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
-        if (!stopped && inFlight && (cachedHistory()?.replay_cursor ?? 0) < through) {
-          void queryClient.invalidateQueries({ queryKey: historyKey }, { cancelRefetch: false })
-        }
-      }, 50)
+      }
+    }
+    const flushHistory = () => {
+      clearTimeout(refreshTimer)
+      refreshTimer = undefined
+      refreshing = cloud ? refreshCloudHistory() : queryClient.invalidateQueries({ queryKey: historyKey })
+    }
+    const refreshHistory = (seq = 0) => {
+      if (!cloud) return flushHistory()
+      refreshThrough = Math.max(refreshThrough, seq)
+      refreshTimer ??= setTimeout(flushHistory, 50)
     }
     let queueChanged = false
     const refetchMessages = (seq?: number) => {
@@ -168,21 +171,24 @@ export function useSessionEvents(
     }, (connected, available) => {
       if (!connected) {
         setLive(false)
-        if (connectedOnce) disconnected = true
+        generation++
         return
       }
-      const reconnected = disconnected
+      const reconnected = connectedOnce
       setSwarmAvailable(available ?? 'legacy')
       connectedOnce = true
-      disconnected = false
       if (!cloud || reconnected) void refreshSessionQueue(queryClient, sessionId)
       if (bot || reconnected) refreshHistory()
       if (reconnected) void refreshSwarm()
-    }, () => cachedHistory()?.replay_cursor ?? 0, () => {
+    }, () => cachedHistory()?.replay_cursor ?? 0, async () => {
+      const replay = generation
       flush()
-      // Queued behind the replay's own notifications, so it is drawn first.
+      // Replayed message frames only request history. Draw that history
+      // before marking subsequent rows as live arrivals.
+      if (refreshTimer) flushHistory()
+      if (refreshing) await refreshing
       notifyManager.schedule(() => {
-        if (!stopped) setLive(true)
+        if (!stopped && replay === generation) setLive(true)
       })
     })
     return () => {

@@ -21,7 +21,6 @@ import { ActivityBlock } from './ActivityBlock'
 import { AppDeliverableCard } from './AppDeliverableCard'
 import { Bubble } from './Bubble'
 import { LiveEvent } from './LiveEvent'
-import { useSendArrivals } from './sendArrival'
 import type { SessionErrorAction } from './SessionErrorNotice'
 
 const INITIAL_VISIBLE_TURNS = 14
@@ -128,6 +127,7 @@ export const Transcript = memo(function Transcript({
   groupTurns = false,
   working = false,
   onResize,
+  onMessage,
   findActive = false,
   revealAll = false,
   tail,
@@ -145,6 +145,7 @@ export const Transcript = memo(function Transcript({
   working?: boolean
   // The latest turn has resized, in time to move the scroller in the same frame.
   onResize?: () => void
+  onMessage?: (node: HTMLElement | null, message: TranscriptMessage) => void
   findActive?: boolean
   // A jump target may lie outside the rendered window: drop the window so it exists.
   revealAll?: boolean
@@ -203,7 +204,6 @@ export const Transcript = memo(function Transcript({
     // A find or a jump target must be able to land anywhere in the history.
     showAll: findActive || revealAll,
   })
-  const arrive = useSendArrivals()
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
   const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
@@ -215,7 +215,7 @@ export const Transcript = memo(function Transcript({
         return (
           <div
             key={itemKey(item)}
-            ref={(node) => arrive(node, item.message.outbox?.id)}
+            ref={(node) => onMessage?.(node, item.message)}
             data-message-seq={item.message.seq}
             className={`scroll-mt-24 ${groupTurns ? '' : 'my-1.5'}`}
           >

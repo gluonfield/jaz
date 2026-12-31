@@ -57,7 +57,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   const uploadAttachment = (file: File) => uploadSessionFile(group.id, file, { cloudRunId })
   const stream = useQuery(sessionEventsQuery(group.id))
   const { live } = useSessionEvents(group.id, history.data)
-  const { scrollRef, attachScroll, onScroll, pinForSend } = useThreadAutoScroll({ resetKey: group.id })
+  const { scrollRef, attachScroll, onScroll, scrollToBottom, onArrival } = useThreadAutoScroll({ resetKey: group.id })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [posts, setPosts] = useState<GroupPosts>(() => ({ pending: [], saved: new Map() }))
@@ -102,7 +102,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
   })
   const send = async (text: string, options: SendMessageOptions = {}) => {
     if (isViewer) return
-    pinForSend()
+    scrollToBottom()
     setSending(true)
     const key = newThreadRequestID()
     const after = events.reduce((cursor, event) => Math.max(cursor, event.seq ?? 0), history.paging.through ?? 0)
@@ -161,6 +161,7 @@ export function GroupChat({ group, bots }: { group: Bot; bots: Bot[] }) {
                     named
                     working={working.map((bot) => ({ bot }))}
                     scrollRef={scrollRef}
+                    onArrival={onArrival}
                     paging={history.paging}
                   />
                 </LiveThreadContext>

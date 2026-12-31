@@ -34,7 +34,7 @@ async function scenario() {
       <QueryClientProvider client={client}>
         <RouterContextProvider router={router}>
           <ChatLog entries={entries} bots={bots} named working={[]} scrollRef={scrollRef}
-            paging={{ hasEarlier: false, loading: false, loadEarlier: async () => false }} />
+            paging={{ through: 21 + update, hasEarlier: false, loading: false, loadEarlier: async () => false }} />
         </RouterContextProvider>
       </QueryClientProvider>,
     ))

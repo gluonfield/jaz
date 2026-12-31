@@ -1,5 +1,5 @@
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
-import { ARRIVE } from './ChatLog'
+import { ARRIVE } from '@/components/session/messageArrival'
 
 // Things a new bot can start on, for someone who does not know yet what to
 // ask. They sit under the bot's hello while its history is empty; picking one

@@ -40,6 +40,7 @@ import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { useThreadJump } from '@/components/session/useThreadJump'
 import { useThreadFind } from '@/components/session/useThreadFind'
 import { LiveThreadContext } from '@/lib/liveThread'
+import { useMessageArrivals } from '@/components/session/messageArrival'
 import { useThreadAutoScroll } from '@/components/session/useThreadAutoScroll'
 import { useLiveSessionSend } from '@/components/session/useLiveSessionSend'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -121,6 +122,7 @@ export interface ThreadChatView {
   events: SessionEvent[]
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
+  onArrival: () => void
   working: boolean
   send: (text: string) => void
   showDetails: () => void
@@ -275,9 +277,10 @@ export function ThreadView({
     onScroll: onThreadScroll,
     onClickCapture: onThreadClickCapture,
     scrollToBottom,
-    pinForSend,
+    onArrival,
     pauseFollowing,
   } = useThreadAutoScroll({ resetKey: sessionId })
+  const onMessage = useMessageArrivals(detail.data, transcriptMessages, live, onArrival)
   const queue = useSessionQueue(sessionId, chat ? undefined : detail.data, transcriptMessages)
   const composerContexts = useComposerContexts({
     storageKey: `${SESSION_DRAFT_KEY_PREFIX}${sessionId}`,
@@ -291,9 +294,9 @@ export function ThreadView({
   const { take: takeAppContexts } = appContexts
   const handleSend = useCallback<SendMessageHandler>((text, options = {}, restoreDraft) => {
     if (isReadOnly) return Promise.resolve()
-    pinForSend()
+    scrollToBottom()
     return sendMessage(text, { ...options, contexts: options.contexts ?? [...(canvasContexts.present ? canvasContexts.contexts : []), ...takeAppContexts()] }, restoreDraft)
-  }, [isReadOnly, pinForSend, sendMessage, canvasContexts.present, canvasContexts.contexts, takeAppContexts])
+  }, [isReadOnly, scrollToBottom, sendMessage, canvasContexts.present, canvasContexts.contexts, takeAppContexts])
   const appThread = useMemo<MCPAppThread>(() => ({
     id: sessionId,
     send: (text) => void handleSend(text),
@@ -611,6 +614,7 @@ export function ThreadView({
                       messages: transcriptMessages,
                       events: displayEvents,
                       scrollRef,
+                      onArrival,
                       paging,
                       working: sessionRunning,
                       send: handleSend,
@@ -638,6 +642,7 @@ export function ThreadView({
                       groupTurns={isACP}
                       working={sessionRunning}
                       onResize={settle}
+                      onMessage={onMessage}
                       findActive={threadFind.open && Boolean(threadFind.query.trim())}
                       revealAll={jumping}
                       errorAction={sessionError ? undefined : continueErrorAction}

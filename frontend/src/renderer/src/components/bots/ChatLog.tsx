@@ -10,7 +10,7 @@ import { MessageContexts } from '@/components/session/MessageContexts'
 import { LiveThreadContext } from '@/lib/liveThread'
 import { useMessageMenu } from '@/components/bots/MessageMenu'
 import { ReplyQuote } from '@/components/session/Reply'
-import { sendArrival } from '@/components/session/sendArrival'
+import { messageArrival } from '@/components/session/messageArrival'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { UserMessageMarkdown } from '@/components/session/MessageMarkdown'
 import { SystemEventRow } from '@/components/session/SystemEventRow'
@@ -20,7 +20,6 @@ import type { ComposerContext } from '@/lib/messageContext'
 import type { HistoryPaging } from '@/lib/hooks/useSessionHistory'
 import type { Bot, BotAvatar as Avatar } from '@/lib/api/types'
 import { botInk, botTarget, type BotWork, type ChatEntry } from '@/lib/bots'
-import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { messageTime } from '@/lib/format/time'
 import { BotAvatar } from './BotAvatar'
 
@@ -29,35 +28,37 @@ const QUIET_GAP_MS = 30 * 60_000
 const INITIAL_VISIBLE_ENTRIES = 14
 const VISIBLE_ENTRY_BATCH = 24
 
-// How a message that arrives while the chat is open comes in; the person's own
-// sends come in as they do in any thread.
-export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
-
-// Row refs attach before the log's layout effect advances the replay cursor.
-function useChatArrivals(entries: ChatEntry[], cursor = 0) {
-  const reduced = useReducedEffectsMotion()
+// Keep the row refs stable when only the history cursor advances.
+function useChatArrivals(entries: ChatEntry[], onArrival?: () => void, cursor = 0) {
   const live = use(LiveThreadContext)
-  const previous = useRef<{ keys: Set<string>; through: number }>(null)
+  const rows = useRef(new Map<string, HTMLDivElement>())
+  const previous = useRef<{ keys: Set<string>; through: number; cursor: number }>(null)
   useLayoutEffect(() => {
-    const keys = new Set<string>()
-    let through = Math.max(previous.current?.through ?? 0, cursor)
-    for (const entry of entries) {
-      keys.add(entry.localId ?? entry.key)
-      through = Math.max(through, entry.eventSeq ?? 0)
-    }
-    previous.current = { keys, through }
-  }, [entries, cursor])
-
-  return useCallback((node: HTMLDivElement | null, entry: ChatEntry) => {
     const last = previous.current
-    const key = entry.localId ?? entry.key
-    if (!node || !last || last.keys.has(key)) return
-    last.keys.add(key)
-    if (entry.kind === 'user' && entry.localId) return sendArrival(node)
-    if (reduced || !live || entry.kind === 'user' || (!entry.localId && !entry.eventSeq)) return
-    if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
-    node.style.animation = ARRIVE
-  }, [live, reduced])
+    const keys = new Set<string>()
+    let through = Math.max(last?.through ?? 0, cursor)
+    for (const entry of entries) {
+      keys.add(entry.key)
+      through = Math.max(through, entry.eventSeq ?? 0)
+      if (!last || last.keys.has(entry.key)) continue
+      const node = rows.current.get(entry.key)
+      if (!node) continue
+      if (entry.kind === 'user' && entry.localId) {
+        messageArrival(node, 'sent', onArrival)
+      } else if (live) {
+        const incoming = entry.eventSeq !== undefined
+          ? entry.eventSeq > last.through
+          : entry.localId || (entry.kind === 'user' && !entry.delivery && cursor > last.cursor)
+        if (incoming) messageArrival(node, 'received', onArrival)
+      }
+    }
+    previous.current = { keys, through, cursor }
+  }, [entries, cursor, live, onArrival])
+
+  return useCallback((node: HTMLDivElement | null, key: string) => {
+    if (node) rows.current.set(key, node)
+    else rows.current.delete(key)
+  }, [])
 }
 
 // A messenger-style log shared by a bot's chat and a group: bubbles, the time
@@ -72,6 +73,7 @@ export function ChatLog({
   onOpenRoutines,
   onSendPrompt,
   scrollRef,
+  onArrival,
   paging,
   revealAll = false,
 }: {
@@ -84,6 +86,7 @@ export function ChatLog({
   onOpenRoutines?: () => void
   onSendPrompt?: (text: string) => void
   scrollRef: RefObject<HTMLDivElement | null>
+  onArrival?: () => void
   paging: HistoryPaging
   revealAll?: boolean
 }) {
@@ -96,7 +99,7 @@ export function ChatLog({
     paging,
     showAll: revealAll,
   })
-  const arrive = useChatArrivals(entries, paging.through)
+  const registerRow = useChatArrivals(entries, onArrival, paging.through)
   // Only the preceding row affects grouping at the top of the visible window.
   // Bot activity can reorder the directory without changing names or faces.
   const projection = useMemo(() => ({
@@ -130,7 +133,7 @@ export function ChatLog({
       return (
         <div
           key={entry.key}
-          ref={(node) => arrive(node, entry)}
+          ref={(node) => registerRow(node, entry.key)}
           id={entry.seq ? `message-${entry.seq}` : undefined}
           data-message-seq={entry.seq}
           className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}
@@ -169,7 +172,7 @@ export function ChatLog({
         </div>
       )
     })
-  }, [visible, before, faces, arrive, mentions, onOpenRoutines, onSendPrompt])
+  }, [visible, before, faces, registerRow, mentions, onOpenRoutines, onSendPrompt])
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {rows}
