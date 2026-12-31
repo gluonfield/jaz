@@ -7,9 +7,12 @@ import {
 } from '@tanstack/react-router'
 import {
   type CSSProperties,
+  type ReactElement,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -121,15 +124,10 @@ function RootLayout() {
   }, [router])
   // Phones start with the full-screen drawer closed so the thread shows first;
   // the stored preference only governs the desktop column.
-  const [{ sidebarOpen, panelExpanded }, setLayout] = useState(() => ({
-    sidebarOpen: !isMobileViewport() && localStorage.getItem(SIDEBAR_PREF_KEY) !== 'closed',
-    panelExpanded: false,
-  }))
-  const setSidebarOpen = useCallback((sidebarOpen: boolean) => setLayout((layout) => ({ ...layout, sidebarOpen })), [])
-  const toggleSidebar = () => setLayout((layout) => ({ ...layout, sidebarOpen: !layout.sidebarOpen }))
-  const setExpanded = useCallback((panelExpanded: boolean) => {
-    setLayout((layout) => layout.panelExpanded === panelExpanded ? layout : { ...layout, panelExpanded })
-  }, [])
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => !isMobileViewport() && localStorage.getItem(SIDEBAR_PREF_KEY) !== 'closed',
+  )
+  const toggleSidebar = () => setSidebarOpen((open) => !open)
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
     return stored > 0 ? clampSidebarWidth(stored) : SIDEBAR_DEFAULT_WIDTH
@@ -137,8 +135,6 @@ function RootLayout() {
   const [resizing, setResizing] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
-  const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
-  const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
 
   // Settings open-state is derived from the URL, not local state. lastSection
   // lets the sidebar button reopen the pane the user last viewed.
@@ -195,7 +191,7 @@ function RootLayout() {
   const listVisible = panelOpen || settingsMenu
   useEffect(() => {
     if (isMobile) setSidebarOpen(false)
-  }, [isMobile, pathname, setSidebarOpen])
+  }, [isMobile, pathname])
 
   useEffect(() => {
     // The phone drawer's open/closed state is transient; only persist the
@@ -305,14 +301,6 @@ function RootLayout() {
       onNavigate={handleBrowserNavigation}
     />
   )
-  const canExpand = !isMobile && !settingsOpen
-  const expanded = canExpand && panelExpanded
-  const sidePanelSlot = useMemo(() => ({
-    slot: panelSlot,
-    row: panelRow,
-    collapseSidebar: () => setLayout((layout) =>
-      layout.panelExpanded || !layout.sidebarOpen ? layout : { ...layout, sidebarOpen: false }),
-  }), [panelSlot, panelRow])
   // Settings covers the page, so the page's own title and actions go too.
   const titleRow = settingsOpen ? (
     <span className="ml-3 text-[13px] font-medium text-ink-2">Settings</span>
@@ -391,44 +379,22 @@ function RootLayout() {
               </div>
             </div>
 
-            <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-3">
-              {/* --titlebar-height is the floating title row's height; content
-                  starts below it and may scroll beneath it. */}
-              <div
-                aria-hidden={expanded}
-                className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-150 ease-out aria-hidden:opacity-0 aria-hidden:transition-none aria-hidden:[content-visibility:hidden] motion-reduce:transition-none sm:mr-3 sm:mb-3 sm:rounded-[14px] sm:shadow-(--shadow-workspace) sm:[--titlebar-height:52px]"
-              >
-                {!isMobile && (
-                  <div
-                    // Settings sits below the row, so nothing should show through it there.
-                    className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
-                  >
-                    {!expanded && navigation}
-                    {titleRow}
-                  </div>
-                )}
-                <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
-                  <SidePanelSlot value={sidePanelSlot}>
-                    <SidePanelExpansion value={{ expanded, setExpanded: canExpand ? setExpanded : undefined, navigation: expanded ? navigation : null }}>
-                      <Outlet />
-                    </SidePanelExpansion>
-                  </SidePanelSlot>
-                </main>
-
-                <MCPApps />
-
-                <SettingsOverlay
-                  open={settingsOpen}
-                  section={settingsSection}
-                  selectedPlugin={settingsPlugin}
-                  onSelectPlugin={selectSettingsPlugin}
-                  onSectionChange={goToSettingsSection}
-                  onClose={closeSettings}
-                />
-              </div>
-              {/* A thread's side panel floats here as its own card. */}
-              <div ref={setPanelSlot} className="contents" />
-            </div>
+            <WorkspaceRow
+              navigation={isMobile ? null : navigation}
+              title={titleRow}
+              settingsOpen={settingsOpen}
+              onCollapseSidebar={() => setSidebarOpen(false)}
+            >
+              <MCPApps />
+              <SettingsOverlay
+                open={settingsOpen}
+                section={settingsSection}
+                selectedPlugin={settingsPlugin}
+                onSelectPlugin={selectSettingsPlugin}
+                onSectionChange={goToSettingsSection}
+                onClose={closeSettings}
+              />
+            </WorkspaceRow>
           </div>
         </div>
         <ConnectOverlay open={connectOpen} onClose={() => setConnectOpen(false)} />
@@ -442,6 +408,56 @@ function RootLayout() {
         <AssistantBridge />
       </ToastProvider>
     </TitlebarProvider>
+  )
+}
+
+function WorkspaceRow({ navigation, title, settingsOpen, onCollapseSidebar, children }: {
+  navigation: ReactElement | null
+  title: ReactNode
+  settingsOpen: boolean
+  onCollapseSidebar: () => void
+  children: ReactNode
+}) {
+  const [row, setPanelRow] = useState<HTMLDivElement | null>(null)
+  const [slot, setPanelSlot] = useState<HTMLDivElement | null>(null)
+  const [fullView, setFullView] = useState(false)
+  const expansion = navigation && !settingsOpen ? { expanded: fullView, setExpanded: setFullView, navigation } : null
+  const expanded = expansion?.expanded
+  // Tab actions keep the same identity while the sidebar policy changes.
+  const collapseInSplit = useRef<(() => void) | undefined>(onCollapseSidebar)
+  useLayoutEffect(() => {
+    collapseInSplit.current = expanded ? undefined : onCollapseSidebar
+  }, [expanded, onCollapseSidebar])
+  const sidePanelSlot = useMemo(() => ({ slot, row, collapseSidebar: () => collapseInSplit.current?.() }), [slot, row])
+
+  return (
+    <div ref={setPanelRow} className="relative flex min-w-0 flex-1 sm:mt-3">
+      {/* --titlebar-height is the floating title row's height; content
+          starts below it and may scroll beneath it. */}
+      <div
+        aria-hidden={expanded}
+        className="relative flex min-w-0 flex-1 overflow-hidden bg-bg transition-opacity duration-150 ease-out aria-hidden:opacity-0 aria-hidden:transition-none aria-hidden:[content-visibility:hidden] motion-reduce:transition-none sm:mr-3 sm:mb-3 sm:rounded-[14px] sm:shadow-(--shadow-workspace) sm:[--titlebar-height:52px]"
+      >
+        {navigation && (
+          <div
+            // Settings sits below the row, so nothing should show through it there.
+            className={`titlebar-drag absolute inset-x-0 top-0 z-shell flex h-[var(--titlebar-height)] items-center pr-3 pl-3.5 ${settingsOpen ? 'bg-bg' : 'bg-gradient-to-b from-bg from-60% to-transparent'}`}
+          >
+            {!expanded && navigation}
+            {title}
+          </div>
+        )}
+        <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]">
+          <SidePanelSlot value={sidePanelSlot}>
+            <SidePanelExpansion value={expansion}>
+              <Outlet />
+            </SidePanelExpansion>
+          </SidePanelSlot>
+        </main>
+        {children}
+      </div>
+      <div ref={setPanelSlot} className="contents" />
+    </div>
   )
 }
 

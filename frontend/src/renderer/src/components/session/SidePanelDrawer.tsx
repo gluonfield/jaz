@@ -14,7 +14,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
   children: ReactNode
 }) {
   const reducedMotion = useReducedMotion()
-  const { expanded, setExpanded } = useContext(SidePanelExpansion)
+  const { expanded, setExpanded } = useContext(SidePanelExpansion) ?? {}
   useLayoutEffect(() => {
     if (panel.open && setExpanded) return () => setExpanded(false)
   }, [panel.open, setExpanded])

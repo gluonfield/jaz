@@ -98,13 +98,12 @@ Object.assign(window, {
     })
     observer.observe(frame)
     observer.observe(chat)
-    await new Promise(requestAnimationFrame)
     const beforeExpand = threadRenders
     await expand()
     const expanded = frame.getBoundingClientRect()
     const fileLink = link()!
     fileLink.focus({ preventScroll: true })
-    const hidden = !fileLink.checkVisibility() && document.activeElement !== fileLink && !resize()
+    const hidden = !fileLink.checkVisibility({ opacityProperty: true }) && document.activeElement !== fileLink && !resize()
     const exit = button('Exit full view')!
     const exitText = exit.innerText
     const bounds = exit.getBoundingClientRect()
@@ -136,6 +135,10 @@ Object.assign(window, {
     await until(() => main.checkVisibility() && frame.offsetWidth === 0)
     button('Side Panel')!.click()
     await until(() => button('Expand side panel') && frame.offsetWidth === resized)
+    button('Show sidebar')!.click()
+    await until(() => button('Hide sidebar'))
+    button('New tab')!.click()
+    await until(() => button('Close New tab') && button('Show sidebar'))
     return { hidden, fillsRow, exitText, exitFits, splitText, restored, reachable, rerenders, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
   },
 })

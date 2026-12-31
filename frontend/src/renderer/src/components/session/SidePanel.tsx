@@ -139,11 +139,12 @@ export function SidePanel({
 }
 
 function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSidePanelState>; overviewLabel?: string }) {
-  const { expanded, setExpanded, navigation } = useContext(SidePanelExpansion)
+  const expansion = useContext(SidePanelExpansion)
+  const expanded = expansion?.expanded
   const label = expanded ? 'Exit full view' : 'Expand side panel'
   return (
     <div className="titlebar-drag flex h-[52px] shrink-0 items-center justify-end gap-1 px-2">
-      {navigation && <div className="mr-auto pl-1.5">{navigation}</div>}
+      {expanded && <div className="mr-auto pl-1.5">{expansion.navigation}</div>}
       {panel.mode === 'tabs' ? <SidePanelTabs
         tabs={panel.tabs}
         activeId={panel.activeTab?.id}
@@ -156,13 +157,13 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
       /> : null}
       {panel.open && (
         <div className="flex shrink-0 items-center gap-1">
-          {setExpanded && (
+          {expansion && (
             <Button
               size="sm"
               className={expanded ? 'h-10! whitespace-nowrap' : 'size-10! px-0!'}
               aria-label={label}
               title={label}
-              onClick={() => setExpanded(!expanded)}
+              onClick={() => expansion.setExpanded(!expanded)}
             >
               <span className="grid"><IconSwap id={label}>{expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconSwap></span>
               {expanded && label}
