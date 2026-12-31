@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
+import { offscreen } from '../../../../../scripts/fixtures/offscreen.mjs'
 
 const worker = new globalThis.Worker(new globalThis.URL('./ChatLog.worker.mjs', import.meta.url).href)
 const rendered = new Promise((resolve, reject) => {
@@ -82,3 +83,14 @@ test('a regular transcript offers direct Copy on saved and live messages with ol
   expect(regular).not.toContain('Excerpt from the earlier message')
   expect(regular).not.toContain('data-reply-anchor')
 })
+
+test('bot metadata updates skip unchanged bubbles, keep mentions current and release React timings', async () => {
+  const { result, seen } = await offscreen('chat-updates', null, {}, 45_000)
+  expect(seen).toBe(false)
+  expect(result.linked).toBe(true)
+  expect(result.repeated).toBe(0)
+  expect(result.recorded).toBeGreaterThan(0)
+  expect(result.retained).toEqual(['unrelated'])
+  expect(result.plain).toBe(true)
+  expect(result.edited).toBe('Revision 5')
+}, 60_000)

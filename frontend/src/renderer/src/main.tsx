@@ -10,6 +10,9 @@ import '../../../../protocol/artifacthost/scrollbars.js'
 import './lib/appearance'
 import { clientRuntime } from './lib/clientRuntime'
 import { publicShareToken } from './lib/publicShare'
+import { observeReactTimings } from './lib/reactTimings'
+
+if (import.meta.env.DEV) observeReactTimings()
 
 // A public link is a page of its own. It loads none of the workspace, so
 // opening one never connects, signs in or counts as opening the app.

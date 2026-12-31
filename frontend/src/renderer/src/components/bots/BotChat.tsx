@@ -25,11 +25,12 @@ export const BotChat = memo(function BotChat({
   const { capabilities } = useCloudSession()
   const start = !isReadOnly && (!isCloud || capabilities.message_replies === true) ? startReply : undefined
   const reply = useMemo(() => ({ start, jump: jumpToReply }), [start, jumpToReply])
-  const reactToMessage = useReactToMessage(bot.id)
+  const { id, name } = bot
+  const reactToMessage = useReactToMessage(id)
   const react = !isReadOnly && (!isCloud || capabilities.message_reactions === true) ? reactToMessage : null
   const entrypoints = useQuery({ ...mcpEntrypointsQuery, enabled: !isCloudOnly }).data ?? NO_ENTRYPOINTS
-  const activeChildren = useQuery({ ...activeBotChildrenQuery(bot.id), enabled: !isCloud })
-  const chat = useMemo(() => botChat(messages, events, bot, entrypoints), [messages, events, bot, entrypoints])
+  const activeChildren = useQuery({ ...activeBotChildrenQuery(id), enabled: !isCloud })
+  const chat = useMemo(() => botChat(messages, events, { id, name }, entrypoints), [messages, events, id, name, entrypoints])
   const [helloAt, setHelloAt] = useState(newBot ? '' : bot.created_at ?? bot.updated_at)
   useEffect(() => {
     if (helloAt) return
@@ -37,8 +38,8 @@ export const BotChat = memo(function BotChat({
     return () => clearTimeout(timer)
   }, [helloAt])
   const entries = useMemo(
-    () => (helloAt && !paging.hasEarlier ? [hello(bot, helloAt, newBot), ...chat.entries] : chat.entries),
-    [helloAt, paging.hasEarlier, bot, newBot, chat.entries],
+    () => (helloAt && !paging.hasEarlier ? [hello(id, name, helloAt, newBot), ...chat.entries] : chat.entries),
+    [helloAt, paging.hasEarlier, id, name, newBot, chat.entries],
   )
   const work = !helloAt ? { doing: 'typing' } :
     working && !chat.waiting ? chat.work :
@@ -56,6 +57,6 @@ export const BotChat = memo(function BotChat({
   )
 })
 
-function hello(bot: Bot, at: string, newBot: boolean): ChatEntry {
-  return { kind: 'bot', key: 'hello', localId: newBot ? 'hello' : undefined, at, botId: bot.id, name: bot.name, text: `Hi, I'm ${bot.name}. Tell me what you need, or pick something to start with.` }
+function hello(id: string, name: string, at: string, newBot: boolean): ChatEntry {
+  return { kind: 'bot', key: 'hello', localId: newBot ? 'hello' : undefined, at, botId: id, name, text: `Hi, I'm ${name}. Tell me what you need, or pick something to start with.` }
 }

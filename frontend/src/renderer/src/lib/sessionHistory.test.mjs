@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { sessionEventsQuery } from '@/lib/api/sessions'
 import { botChat } from './bots'
 import { coalesceSessionEvents } from './sessionEvents'
 import { completeLatestHistory, loadEarlierHistoryPages, mergeEarlierHistory, mergeHistoryDelta, mergeLatestHistory, reconcileLiveHistory } from './sessionHistory'
@@ -109,4 +111,20 @@ test('canonical mergeLatestHistory preserves has_earlier=false when earlier page
   expect(merged.has_earlier).toBe(false)
   expect(merged.oldest_seq).toBe(1)
   expect(merged.messages.map((m) => m.seq)).toEqual([1, 2])
+})
+
+test('live thread events survive an immediate return and expire with inactive history', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
+  const options = sessionEventsQuery(bot.id)
+  const open = () => new QueryObserver(client, options).subscribe(() => {})
+  const leave = open()
+  const live = [reply(3, 'new reply')]
+  client.setQueryData(options.queryKey, live)
+  leave()
+  const leaveAgain = open()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(client.getQueryData(options.queryKey)).toEqual(live)
+  leaveAgain()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(client.getQueryData(options.queryKey)).toBeUndefined()
 })

@@ -1,4 +1,5 @@
-import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { replaceEqualDeep } from '@tanstack/react-query'
+import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { MCPAppResult } from '@/components/apps/MCPAppResult'
 import { AppDeliverableCard } from '@/components/session/AppDeliverableCard'
 import { DeliveryStatus, SendingStatus } from '@/components/session/DeliveryStatus'
@@ -47,7 +48,7 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
     previous.current = { keys, through }
   }, [entries, cursor])
 
-  return (node: HTMLDivElement | null, entry: ChatEntry) => {
+  return useCallback((node: HTMLDivElement | null, entry: ChatEntry) => {
     const last = previous.current
     const key = entry.localId ?? entry.key
     if (!node || !last || last.keys.has(key)) return
@@ -56,14 +57,28 @@ function useChatArrivals(entries: ChatEntry[], cursor = 0) {
     if (reduced || !live || entry.kind === 'user' || (!entry.localId && !entry.eventSeq)) return
     if (entry.eventSeq !== undefined && entry.eventSeq <= last.through) return
     node.style.animation = ARRIVE
-  }
+  }, [live, reduced])
+}
+
+// A status update can replace both the bot list and the projected log
+// without changing a single mention or message.
+function useChatData(entries: ChatEntry[], bots: Bot[]) {
+  const previous = useRef<{ entries: ChatEntry[]; names: { id: string; name: string }[] }>(null)
+  const data = useMemo(() => {
+    const names = bots.map(({ id, name }) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id))
+    return replaceEqualDeep(previous.current, { entries, names })
+  }, [entries, bots])
+  useLayoutEffect(() => {
+    previous.current = data
+  }, [data])
+  return data
 }
 
 // A messenger-style log shared by a bot's chat and a group: bubbles, the time
 // after a quiet gap, activity rows, and who is working now and on what. `named` labels each speaker with a name and face, which only a
 // group needs.
 export function ChatLog({
-  entries,
+  entries: incoming,
   bots,
   mentionBots = bots,
   named,
@@ -86,14 +101,14 @@ export function ChatLog({
   paging: HistoryPaging
   revealAll?: boolean
 }) {
-  const avatar = (id?: string) => bots.find((bot) => bot.id === id)?.avatar ?? GONE
+  const { entries, names } = useChatData(incoming, mentionBots)
   const mentions = useMemo(() => {
     const targets = new Map<string, string>()
-    for (const bot of mentionBots) {
+    for (const bot of names) {
       targets.set(bot.name, targets.has(bot.name) ? '' : botTarget(bot.id))
     }
     return targets
-  }, [mentionBots])
+  }, [names])
   const { start, historyRef } = useHistoryWindow({
     scrollRef,
     count: entries.length,
@@ -104,60 +119,65 @@ export function ChatLog({
     showAll: revealAll,
   })
   const arrive = useChatArrivals(entries, paging.through)
+  const speakers = named ? bots : undefined
+  const rows = useMemo(() => {
+    const avatar = (id?: string) => speakers?.find((bot) => bot.id === id)?.avatar ?? GONE
+    return entries.slice(start).map((entry, offset) => {
+      const index = start + offset
+      const previous = entries[index - 1]
+      const next = entries[index + 1]
+      const stamped = !previous || Date.parse(entry.at) - Date.parse(previous.at) > QUIET_GAP_MS
+      const nextStamped = !next || Date.parse(next.at) - Date.parse(entry.at) > QUIET_GAP_MS
+      const sameSpeaker = (other?: ChatEntry) =>
+        other?.kind === entry.kind && (entry.kind !== 'bot' || (other.kind === 'bot' && other.botId === entry.botId))
+      const opensRun = stamped || !sameSpeaker(previous)
+      const closesRun = nextStamped || !sameSpeaker(next)
+      return (
+        <div
+          key={entry.key}
+          ref={(node) => arrive(node, entry)}
+          id={entry.seq ? `message-${entry.seq}` : undefined}
+          data-message-seq={entry.seq}
+          className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}
+        >
+          {stamped ? <p className="pb-3 text-center text-[12px] text-ink-3">{messageTime(entry.at)}</p> : null}
+          {entry.kind === 'user' ? (
+            <UserEntry entry={entry} mentions={mentions} />
+          ) : entry.kind === 'activity' ? (
+            <SystemEventRow event={entry.event} onOpen={entry.event.loop_created ? onOpenRoutines : undefined} />
+          ) : entry.kind === 'app' ? (
+            <MCPAppResult app={entry.app} />
+          ) : entry.kind === 'deliverable' ? (
+            <AppDeliverableCard result={entry.result} />
+          ) : entry.kind === 'artifact' ? (
+            entry.event.artifact ? <PresentedContent presentation={entry.event.artifact} onSendPrompt={onSendPrompt} /> : null
+          ) : entry.kind === 'question' ? (
+            <PermissionCard event={entry.event} resolution={entry.answer} />
+          ) : (
+            <div className="flex items-end gap-2.5">
+              {speakers ? (
+                <span className="w-7 shrink-0">{closesRun ? <BotAvatar avatar={avatar(entry.botId)} size={28} /> : null}</span>
+              ) : null}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                {speakers && opensRun ? (
+                  <span
+                    className="px-1 text-[12px] font-medium"
+                    style={{ color: botInk(avatar(entry.botId).color) }}
+                  >
+                    {entry.name}
+                  </span>
+                ) : null}
+                <ChatBubble text={entry.text} at={entry.at} mentions={mentions} anchor={entry.anchor} reactions={entry.reactions} />
+              </div>
+            </div>
+          )}
+        </div>
+      )
+    })
+  }, [entries, start, speakers, arrive, mentions, onOpenRoutines, onSendPrompt])
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
-      {entries.slice(start).map((entry, offset) => {
-        const index = start + offset
-        const previous = entries[index - 1]
-        const next = entries[index + 1]
-        const stamped = !previous || Date.parse(entry.at) - Date.parse(previous.at) > QUIET_GAP_MS
-        const nextStamped = !next || Date.parse(next.at) - Date.parse(entry.at) > QUIET_GAP_MS
-        const sameSpeaker = (other?: ChatEntry) =>
-          other?.kind === entry.kind && (entry.kind !== 'bot' || (other.kind === 'bot' && other.botId === entry.botId))
-        const opensRun = stamped || !sameSpeaker(previous)
-        const closesRun = nextStamped || !sameSpeaker(next)
-        return (
-          <div
-            key={entry.key}
-            ref={(node) => arrive(node, entry)}
-            id={entry.seq ? `message-${entry.seq}` : undefined}
-            data-message-seq={entry.seq}
-            className={opensRun ? 'mt-4 first:mt-0' : 'mt-1'}
-          >
-            {stamped ? <p className="pb-3 text-center text-[12px] text-ink-3">{messageTime(entry.at)}</p> : null}
-            {entry.kind === 'user' ? (
-              <UserEntry entry={entry} mentions={mentions} />
-            ) : entry.kind === 'activity' ? (
-              <SystemEventRow event={entry.event} onOpen={entry.event.loop_created ? onOpenRoutines : undefined} />
-            ) : entry.kind === 'app' ? (
-              <MCPAppResult app={entry.app} />
-            ) : entry.kind === 'deliverable' ? (
-              <AppDeliverableCard result={entry.result} />
-            ) : entry.kind === 'artifact' ? (
-              entry.event.artifact ? <PresentedContent presentation={entry.event.artifact} onSendPrompt={onSendPrompt} /> : null
-            ) : entry.kind === 'question' ? (
-              <PermissionCard event={entry.event} resolution={entry.answer} />
-            ) : (
-              <div className="flex items-end gap-2.5">
-                {named ? (
-                  <span className="w-7 shrink-0">{closesRun ? <BotAvatar avatar={avatar(entry.botId)} size={28} /> : null}</span>
-                ) : null}
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  {named && opensRun ? (
-                    <span
-                      className="px-1 text-[12px] font-medium"
-                      style={{ color: botInk(avatar(entry.botId).color) }}
-                    >
-                      {entry.name}
-                    </span>
-                  ) : null}
-                  <ChatBubble text={entry.text} at={entry.at} mentions={mentions} anchor={entry.anchor} reactions={entry.reactions} />
-                </div>
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {rows}
       {working.map(({ bot, doing = 'working', more }) => (
         <div key={bot.id} role="status" className="mt-4 flex items-start gap-2 text-sm text-ink-3 first:mt-0">
           <BotAvatar avatar={bot.avatar} size={22} mood="working" live />
@@ -177,7 +197,7 @@ export function ChatLog({
 // it, in the room its copy and time have, so nothing moves when that comes or
 // goes; a narrow log keeps only the clock. A refused one gains a line for the
 // way to send it again.
-function UserEntry({ entry, mentions }: {
+const UserEntry = memo(function UserEntry({ entry, mentions }: {
   entry: Extract<ChatEntry, { kind: 'user' }>
   mentions: ReadonlyMap<string, string>
 }) {
@@ -194,7 +214,7 @@ function UserEntry({ entry, mentions }: {
       {entry.delivery && entry.delivery.state !== 'sending' ? <div className="flex justify-end"><DeliveryStatus delivery={entry.delivery} /></div> : null}
     </>
   )
-}
+})
 
 // One message, rounded like a messenger's: the person's own on the right in the
 // brand tint, a bot's on the left, with its menu button beside it, its time
