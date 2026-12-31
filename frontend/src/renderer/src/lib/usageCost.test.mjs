@@ -29,10 +29,11 @@ test('Claude usage prices canonical and dated models outside the current picker'
   const { rows, summary } = priceModels([
     { agent: 'claude', model: 'claude-opus-5-6', usage },
     { agent: 'claude', model: 'claude-sonnet-4-5-20250929', usage },
+    { agent: 'opencode', model: 'openrouter/anthropic/Claude-Sonnet-4-5@20250929', usage },
     { agent: 'claude', model: 'claude-fable-5[1m]', usage },
     { agent: 'opencode', model: 'openrouter/anthropic/claude-sonnet-4.5', usage },
     { agent: 'opencode', model: 'other/claude-sonnet-4.5', usage },
   ], pricing)
-  expect(rows.map((row) => row.cost)).toEqual([4, 3, 10, 3, null])
-  expect(summary).toEqual({ total: 20, priced: 4, unpriced: 1 })
+  expect(rows.map((row) => row.cost)).toEqual([4, 3, 3, 10, 3, null])
+  expect(summary).toEqual({ total: 23, priced: 5, unpriced: 1 })
 })
