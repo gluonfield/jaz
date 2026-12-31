@@ -77,15 +77,21 @@ function WorkSection({
   )
 }
 
-// A live turn grows on a spring, so the status line under it glides down as
-// lines and tool rows arrive. Its box clips what the spring has not reached, so
-// the scroller never measures content still to come, and reaches 4px below the
-// turn, which keeps a focus ring on the last row inside the clip.
-function Turn({ live, onResize, children }: { live: boolean; onResize?: () => void; children: ReactNode }) {
+// Openers take their full height in the frame the composer clears. Only
+// the reply grows on a spring, with 4px below it for the focus ring.
+function Turn({ live, openers, children, onResize }: {
+  live: boolean
+  openers: ReactNode[]
+  children: ReactNode[]
+  onResize?: () => void
+}) {
   const box = useEasedHeight(live, { standing: true, onResize })
   return (
-    <div ref={box} className={live ? '-mb-1 overflow-y-clip' : '-mb-1'}>
-      <div className="flex flex-col gap-4 pb-1 max-sm:gap-2">{children}</div>
+    <div className="-mb-1">
+      {openers.length ? <div className="flex flex-col gap-2">{openers}</div> : null}
+      <div ref={box} className={live ? 'overflow-y-clip' : undefined}>
+        <div className={`flex flex-col gap-4 pb-1 max-sm:gap-2 ${openers.length && children.length ? 'pt-4 max-sm:pt-2' : ''}`}>{children}</div>
+      </div>
     </div>
   )
 }
@@ -171,6 +177,14 @@ export const Transcript = memo(function Transcript({
     [messages, events, sessionId, groupTurns, entrypoints],
   )
   const live = use(LiveThreadContext)
+  // A running signal can precede the next prompt. Leave the previous
+  // turn folded until its transcript actually changes.
+  const lastItem = chronological.at(-1)
+  const lastKey = lastItem && itemKey(lastItem)
+  const settledKey = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    if (!working) settledKey.current = lastKey
+  }, [working, lastKey])
   const previousActivity = useRef({ sessionId, latestSequence, toolSequences })
   const previous = previousActivity.current
   let revealTools: Set<string> | undefined
@@ -293,19 +307,11 @@ export const Transcript = memo(function Transcript({
     // there is nothing marking where a turn ends and the next begins.
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none] gap-5 max-sm:gap-3.5" aria-busy={paging?.loading}>
       {visibleTurns.map((turn, visibleTurnIndex) => {
-        const turnIndex = historyStart + visibleTurnIndex
-        const active = working && turnIndex === turns.length - 1
+        const last = visibleTurnIndex === visibleTurns.length - 1
+        const active = working && last && lastKey !== settledKey.current
         const resultCards = turn.items.filter(isResultCard)
         const flow = turn.items.filter((item) => !isResultCard(item))
         const sections: ReactNode[] = []
-        if (turn.openers.length) {
-          const stacked = turn.openers.length > 1
-          sections.push(
-            <div key="openers" className="flex flex-col gap-2">
-              {turn.openers.map((item) => renderItem(item, { stacked }))}
-            </div>,
-          )
-        }
         if (active) {
           flow.forEach((item, index) => {
             const trailing = index === flow.length - 1
@@ -337,7 +343,12 @@ export const Transcript = memo(function Transcript({
         }
         resultCards.forEach((item) => sections.push(renderItem(item)))
         return (
-          <Turn key={itemKey(turn.openers[0] ?? turn.items[0])} live={live && turnIndex === turns.length - 1} onResize={onResize}>
+          <Turn
+            key={itemKey(turn.openers[0] ?? turn.items[0])}
+            live={live && last}
+            openers={turn.openers.map((item) => renderItem(item, { stacked: turn.openers.length > 1 }))}
+            onResize={onResize}
+          >
             {sections}
           </Turn>
         )

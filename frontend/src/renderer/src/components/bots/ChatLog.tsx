@@ -29,7 +29,7 @@ const INITIAL_VISIBLE_ENTRIES = 14
 const VISIBLE_ENTRY_BATCH = 24
 
 // Keep the row refs stable when only the history cursor advances.
-function useChatArrivals(entries: ChatEntry[], onArrival?: () => void, cursor = 0) {
+function useChatArrivals(entries: ChatEntry[], onArrival?: (node: HTMLElement) => void, cursor = 0) {
   const live = use(LiveThreadContext)
   const rows = useRef(new Map<string, HTMLDivElement>())
   const previous = useRef<{ keys: Set<string>; through: number; cursor: number }>(null)
@@ -86,7 +86,7 @@ export function ChatLog({
   onOpenRoutines?: () => void
   onSendPrompt?: (text: string) => void
   scrollRef: RefObject<HTMLDivElement | null>
-  onArrival?: () => void
+  onArrival?: (node: HTMLElement) => void
   paging: HistoryPaging
   revealAll?: boolean
 }) {
@@ -176,17 +176,19 @@ export function ChatLog({
   return (
     <div ref={historyRef} className="@container relative flex flex-col [overflow-anchor:none]" aria-busy={paging.loading}>
       {rows}
-      {working.map(({ bot, doing = 'working', more }) => (
-        <div key={bot.id} role="status" className="mt-4 flex items-start gap-2 text-sm text-ink-3 first:mt-0">
-          <BotAvatar avatar={bot.avatar} size={22} mood="working" live />
-          <div className="flex min-w-0 items-end gap-1 pt-px">
-            <p className="line-clamp-2 min-w-0 wrap-anywhere">
-              {bot.name} is {doing}{more ? '' : '…'}
-            </p>
-            {more ? <span className="shrink-0 whitespace-nowrap tabular-nums">{' '}and {more} more</span> : null}
+      <div className="mt-2 flex min-h-[2lh] flex-col gap-4 text-sm first:mt-0">
+        {working.map(({ bot, doing = 'working', more }) => (
+          <div key={bot.id} role="status" className="flex items-start gap-2 text-ink-3">
+            <BotAvatar avatar={bot.avatar} size={22} mood="working" live />
+            <div className="flex min-w-0 items-end gap-1">
+              <p className="line-clamp-2 min-w-0 wrap-anywhere">
+                {bot.name} is {doing}{more ? '' : '…'}
+              </p>
+              {more ? <span className="shrink-0 whitespace-nowrap tabular-nums">{' '}and {more} more</span> : null}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }

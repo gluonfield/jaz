@@ -1,6 +1,7 @@
 import { CircleAlert, Clock } from 'lucide-react'
 import { createContext, useContext } from 'react'
 import type { MessageDelivery } from '@/lib/api/types'
+import { MESSAGE_ACTION_ROW } from './MessageActions'
 
 export const MessageDeliveryActions = createContext<{
   retry: (id: string) => void
@@ -13,7 +14,7 @@ const ACTION = 'relative cursor-pointer rounded transition-colors duration-150 b
 // `labelClassName` lets a narrow chat keep only the clock.
 export function SendingStatus({ labelClassName }: { labelClassName?: string }) {
   return (
-    <p role="status" className="mt-0.5 flex shrink-0 animate-[delivery-wait_0.2s_ease-out_0.4s_backwards] items-center gap-1 whitespace-nowrap text-[12px] text-ink-3">
+    <p role="status" className={`${MESSAGE_ACTION_ROW} shrink-0 animate-[delivery-wait_0.2s_ease-out_0.4s_backwards] gap-1 whitespace-nowrap text-ink-3`}>
       <Clock size={11} aria-hidden />
       <span className={labelClassName}>Sending…</span>
     </p>
@@ -26,7 +27,7 @@ export function DeliveryStatus({ delivery }: { delivery: MessageDelivery }) {
   const actions = useContext(MessageDeliveryActions)
   if (delivery.state === 'sending') return <SendingStatus />
   return (
-    <p role={delivery.state === 'pending' ? 'status' : 'alert'} className="mt-0.5 flex items-center gap-3 text-[12px]">
+    <p role={delivery.state === 'pending' ? 'status' : 'alert'} className={`${MESSAGE_ACTION_ROW} gap-3`}>
       {delivery.state === 'pending' ? (
         <span className="flex items-center gap-1 whitespace-nowrap text-ink-3"><Clock size={12} aria-hidden />Pending delivery</span>
       ) : (

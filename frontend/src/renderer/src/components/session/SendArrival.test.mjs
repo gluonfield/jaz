@@ -13,7 +13,7 @@ test('live messages enter once while history stays still in threads and bot chat
   const { seen, result } = await offscreen('send-arrival', undefined, {}, 59_000)
   expect(seen).toBe(false)
   const still = { opened: 0, paged: 0, reopened: 0 }
-  const settled = { sameRow: true, sameFile: true, row: 0, glides: 0, pinned: true }
+  const settled = { sameRow: true, sameFile: true, sameHeight: true, row: 0, glides: 0, pinned: true }
   for (const { path, ...chat } of [result.moving.thread, result.moving.bot]) {
     expect(chat).toEqual({ ...still, sending: { entrance: [['opacity', 'transform']], glides: 1, pinned: true, file: true }, settled })
     expectGlide(path)
@@ -23,10 +23,18 @@ test('live messages enter once while history stays still in threads and bot chat
   }
   const reading = { unchanged: true, glides: 0, repeated: 0 }
   for (const mode of [result.moving, result.reduced]) {
+    for (const { still, live, send, file, connected } of mode.following) {
+      expect(connected).toBe(true)
+      expect(still.every(([scroll, top, pinned]) => pinned && scroll === still[0][0] && top === still[0][1])).toBe(true)
+      for (const frames of [live, send, file]) {
+        expect(frames.at(-1)[1]).toBeLessThan(frames[0][1])
+        expect(frames.every(([, , pinned]) => pinned)).toBe(true)
+        expect(frames.filter(([scroll, top], i) => i && (scroll < frames[i - 1][0] || top > frames[i - 1][1]))).toEqual([])
+      }
+    }
     for (const log of [mode.local, mode.cloud]) {
       expect(log.reading).toEqual(reading)
-      // Consecutive messages grow the same turn, which already eases its height.
-      expect(log.stacked).toEqual({ glides: 0, entrance: mode === result.moving ? [['opacity', 'transform']] : [], pinned: true })
+      expect(log.stacked).toEqual({ glides: log.glides, entrance: log.entrance, pinned: true })
     }
     for (const log of [mode.local, mode.cloud, mode.room]) expect(log.replay).toBe(0)
     for (const { path, opacity, entrance, glides, pinned } of [mode.local, mode.cloud, mode.room, mode.room.botReply]) {

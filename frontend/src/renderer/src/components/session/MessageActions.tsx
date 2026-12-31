@@ -3,13 +3,16 @@ import { CopyToggleIcon } from '@/components/ui/CopyToggleIcon'
 import { hasTime, messageTime } from '@/lib/format/time'
 import { useCopyAction } from '@/lib/useCopyAction'
 
+// The delivery label and the eventual timestamp occupy the same row, even without a Copy button.
+export const MESSAGE_ACTION_ROW = 'mt-0.5 flex min-h-7 items-center text-[12px]'
+
 const REVEAL = 'opacity-0 group-hover/message:opacity-100 group-has-focus-visible/message:opacity-100'
 
 // `beside` is for a row shared with the message: it never squeezes the message,
 // and a narrow log drops the time.
 export function MessageActions({ button, createdAt, mine = false, beside = false }: { button: ReactNode; createdAt?: string; mine?: boolean; beside?: boolean }) {
   return (
-    <div className={`mt-0.5 flex items-center gap-3 text-[12px] text-ink-3 ${mine ? 'flex-row-reverse' : ''} ${beside ? 'shrink-0 whitespace-nowrap @max-xl:[&_time]:hidden' : ''}`}>
+    <div className={`${MESSAGE_ACTION_ROW} gap-3 text-ink-3 ${mine ? 'flex-row-reverse' : ''} ${beside ? 'shrink-0 whitespace-nowrap @max-xl:[&_time]:hidden' : ''}`}>
       {button}
       {hasTime(createdAt) ? (
         <time dateTime={createdAt} title={new Date(createdAt).toLocaleString()} className={`${REVEAL} transition-opacity duration-150`}>

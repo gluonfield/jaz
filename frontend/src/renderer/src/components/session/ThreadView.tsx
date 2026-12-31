@@ -122,7 +122,7 @@ export interface ThreadChatView {
   events: SessionEvent[]
   scrollRef: RefObject<HTMLDivElement | null>
   paging: HistoryPaging
-  onArrival: () => void
+  onArrival: (node: HTMLElement) => void
   working: boolean
   send: (text: string) => void
   showDetails: () => void
@@ -605,7 +605,8 @@ export function ThreadView({
               <div
                 ref={threadFind.rootRef}
                 className={canvas ? 'px-4 pt-6' : `${THREAD_COLUMN_CLASS} pt-[calc(var(--titlebar-height,0px)+2.25rem)] max-sm:pt-5 ${chat ? 'flex min-h-full flex-col justify-end' : ''}`}
-                style={{ paddingBottom: chat ? 'var(--dock-height, 0px)' : 'max(var(--dock-height, 0px) + 20px, 160px)' }}
+                // Let the dock use the clearance below the log as it grows. Even a one-frame padding transition delays the pin.
+                style={{ transitionProperty: 'none', paddingBottom: 'max(7rem, var(--dock-height, 0px))' }}
               >
                 {chat ? (
                   <>
@@ -652,16 +653,18 @@ export function ThreadView({
                         isACP ? (
                           <>
                             {queue?.pendingSteers.map((prompt) => <PendingSteerBubble key={prompt.id} prompt={prompt} />)}
-                            <SessionLivenessIndicator
-                              agent={session.runtime_ref?.agent}
-                              running={sessionRunning}
-                              activity={activity}
-                              retrying={retrying}
-                              activeOperation={derived.activeOperation}
-                              plan={livePlan}
-                              updatedAt={session.updated_at}
-                              lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
-                            />
+                            <div className="min-h-5">
+                              <SessionLivenessIndicator
+                                agent={session.runtime_ref?.agent}
+                                running={sessionRunning}
+                                activity={activity}
+                                retrying={retrying}
+                                activeOperation={derived.activeOperation}
+                                plan={livePlan}
+                                updatedAt={session.updated_at}
+                                lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
+                              />
+                            </div>
                           </>
                         ) : null
                       }

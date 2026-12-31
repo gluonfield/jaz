@@ -53,11 +53,11 @@ export function createThreadScrollState() {
 function createArrivalGlide() {
   let rows: HTMLElement | undefined
   let top = 0
-  let deadline = 0
+  let arrival: { node: HTMLElement; top?: number; end: number } | undefined
   let slide: Animation | undefined
   return {
-    arrive() {
-      deadline = performance.now() + MESSAGE_MOTION.duration
+    arrive(node: HTMLElement) {
+      arrival = { node, end: performance.now() + MESSAGE_MOTION.duration }
     },
     follow(viewport: HTMLElement, layout: ResizeObserver, paused: boolean) {
       const content = viewport.firstElementChild
@@ -67,21 +67,30 @@ function createArrivalGlide() {
         if (rows) layout.unobserve(rows)
         rows = next
         layout.observe(rows)
-        deadline = 0
+        arrival = undefined
       }
       const resting = rows.offsetTop - (viewport.scrollHeight - viewport.clientHeight)
-      const moved = top - resting
+      const shift = top - resting
       top = resting
-      // A capped live turn already eases its own growth, one frame at a time.
-      if (paused || (!slide && moved <= 0)) deadline = 0
-      const duration = deadline - performance.now()
-      if (duration <= 0 || !moved) return
+      if (!arrival) return
+      const duration = arrival.end - performance.now()
+      if (paused || duration <= 0 || !arrival.node.isConnected || (!slide && shift <= 0)) {
+        arrival = undefined
+        return
+      }
+      // Bottom pinning already absorbs reflow above the arriving message.
+      const entryTop = arrival.node.offsetTop
+      const moved = shift - (entryTop - (arrival.top ?? entryTop))
+      arrival.top = entryTop
+      if (!moved) return
       const offset = slide ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : 0
       slide?.cancel()
       // Nothing the slide pushes below the thread's end may lengthen its scroll.
       content.style.overflowY = 'clip'
       slide = rows.animate({ transform: [`translateY(${moved + offset}px)`, 'none'] }, { ...MESSAGE_MOTION, duration })
+      const current = arrival
       slide.onfinish = () => {
+        if (arrival === current) arrival = undefined
         content.style.overflowY = ''
         slide = undefined
       }

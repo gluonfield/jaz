@@ -6,12 +6,12 @@ import type { TranscriptMessage } from '@/lib/outbox'
 export const MESSAGE_MOTION = { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
 export const ARRIVE = 'message-arrive 0.35s cubic-bezier(0.2,0,0,1) backwards'
 
-export function messageArrival(node: HTMLElement, direction: 'sent' | 'received', onArrival?: () => void) {
+export function messageArrival(node: HTMLElement, direction: 'sent' | 'received', onArrival?: (node: HTMLElement) => void) {
   if (motionReduced()) {
     if (direction === 'sent') node.animate({ opacity: [0, 1] }, { duration: 150, easing: 'ease-out' })
     return
   }
-  onArrival?.()
+  onArrival?.(node)
   if (direction === 'received') {
     node.style.animation = ARRIVE
     return
@@ -26,7 +26,7 @@ export function useMessageArrivals(
   history: SessionMessages | undefined,
   messages: TranscriptMessage[],
   live: boolean,
-  onArrival: () => void,
+  onArrival: (node: HTMLElement) => void,
 ) {
   const previous = useRef<{ history: SessionMessages; messages: TranscriptMessage[] }>(null)
   const revision = history?.history_revision

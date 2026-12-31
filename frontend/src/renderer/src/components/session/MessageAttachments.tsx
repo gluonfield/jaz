@@ -79,20 +79,8 @@ function MediaTile({ attachment, attachmentSessionId, variant }: { attachment: M
   const objectUrl = useObjectUrl(isImage ? attachment.file : undefined)
   const src = objectUrl || attachmentContentUrl(attachment, attachmentSessionId)
   if (!isImage || !src || src === failedSrc) {
-    if (variant === 'message') return <FileAttachmentPill attachment={attachment} />
-    return (
-      <button
-        type="button"
-        disabled
-        aria-label={attachment.name}
-        title={attachmentTitle(attachment)}
-        className="relative flex h-16 w-40 max-w-full shrink-0 items-center gap-2 overflow-hidden rounded-[12px] bg-bg px-3 text-xs text-ink"
-      >
-        <FileIcon size={16} className="shrink-0 text-ink-3" aria-hidden />
-        <span className="truncate">{attachment.name}</span>
-        <AttachmentStatusBadge attachment={attachment} />
-      </button>
-    )
+    const pill = <FileAttachmentPill attachment={attachment} />
+    return variant === 'composer' ? <div className="flex pr-8">{pill}</div> : pill
   }
   const image = { src, alt: attachment.name, onError: () => setFailedSrc(src) }
   return (

@@ -14,12 +14,13 @@ const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute)).toISO
 const said = (seq: number, role: 'user' | 'assistant', content: string): ChatMessage => ({
   seq, role, content, created_at: at(seq), from_user: role === 'user' || undefined, blocks: [{ type: 'text', text: content }],
 })
+type Backend = SessionMessages['session']['backend']
 const histories = new Map<string, SessionMessages>()
-function store(id: string, messages: ChatMessage[], events: SessionEvent[] = []) {
+function store(id: string, messages: ChatMessage[], events: SessionEvent[] = [], backend: Backend = id === 'cloud' ? 'cloud' : undefined) {
   const head = Math.max(...messages.map(({ seq }) => seq), ...events.map(({ seq = 0 }) => seq))
   const { history_view: _view, ...page } = historyPage(head, 1)
   histories.set(id, {
-    session: { id, slug: id, backend: id === 'cloud' ? 'cloud' : 'local', source_type: id === bot.id ? 'bot' : undefined, runtime: 'acp', status: 'idle', created_at: at(0), updated_at: at(head) },
+    session: { id, slug: id, backend, source_type: id === bot.id ? 'bot' : undefined, runtime: 'acp', status: 'idle', created_at: at(0), updated_at: at(head) },
     messages, events, ...page,
   } as SessionMessages)
 }
@@ -31,6 +32,11 @@ const emit = (frame: string) => stream!.enqueue(new TextEncoder().encode(frame +
 let receipt = Promise.withResolvers<void>()
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+  if (url.pathname.endsWith('/uploads/presign')) {
+    return Response.json({ input_id: 'attachment-1', relpath: 'notes.txt', object_key: 'notes', put_url: location.origin + '/upload', content_type: 'text/plain' })
+  }
+  if (url.pathname === '/upload') return new Response(null)
+  if (url.pathname.endsWith('/uploads/commit')) return Response.json({ attachment: { id: 'attachment-1', name: 'notes.txt', mime_type: 'text/plain' } })
   const thread = url.pathname.match(/^\/v1\/(?:threads|sessions)\/([^/]+)(\/.*)?$/)
   const history = thread && histories.get(thread[1])
   if (thread && thread[2] === '/events') {
@@ -51,7 +57,7 @@ window.fetch = async (input, init) => {
     await receipt.promise
     const seq = (history.latest_event_seq ?? 0) + 1
     const blocks = [{ type: 'text' as const, text: turn.text }, ...(turn.attachment_ids ?? []).map((id: string) => ({ type: 'attachment' as const, id, name: 'notes.txt', mime_type: 'text/plain' }))]
-    store(history.session.id, [...history.messages, { ...said(seq, 'user', turn.text), created_at: new Date().toISOString(), client_message_id: turn.client_request_id, blocks }], history.events)
+    store(history.session.id, [...history.messages, { ...said(seq, 'user', turn.text), created_at: new Date().toISOString(), client_message_id: turn.client_request_id, blocks }], history.events, history.session.backend)
     return Response.json({ queued: false, replayed: false, turn: { id: `turn-${seq}` } })
   }
   if (thread && thread[2] === '/outbox') return Response.json([])
@@ -147,6 +153,88 @@ async function incoming(id: string) {
   return { replay, ...record, stacked: { glides: stacked.glides, entrance: stacked.entrance, pinned: stacked.pinned }, reading }
 }
 
+function pasteFile() {
+  const input = element.querySelector<HTMLTextAreaElement>('textarea')!
+  const files = new DataTransfer()
+  files.items.add(new File(['Quarterly numbers'], 'notes.txt', { type: 'text/plain' }))
+  input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true }))
+}
+
+function compose(text: string) {
+  const input = element.querySelector<HTMLTextAreaElement>('textarea')!
+  input.focus()
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  return until('send button did not enable', () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
+}
+
+// A status change must not move a pinned log. A late image above the
+// last message must not move it a second time during an arrival either.
+async function follow(id: string, backend: Backend) {
+  const picture = (height: number) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="${height}"/>`)
+  const messages = Array.from({ length: 30 }, (_, i) => said(i + 1, id === bot.id || i % 2 === 0 ? 'user' : 'assistant', `Earlier ${i}`))
+  messages.push(said(31, 'user', `![preview](${picture(40)})`))
+  const events: SessionEvent[] = id === bot.id ? [] : [{
+    seq: 32, session_id: id, at: at(32), type: 'acp_message', content: 'Checking earlier work',
+    acp: { id, assistant_phase: 'commentary' },
+  }]
+  messages.push(said(33, id === bot.id ? 'user' : 'assistant', 'Last message'))
+  store(id, messages, events, backend)
+  const history = histories.get(id)!
+  stream = undefined
+  open(id)
+  const anchor = await until('history did not open', () => stream && rowWith('Last message'))
+  const rows = rowsOf()
+  const viewport = rows.closest<HTMLElement>('.overflow-y-auto')!
+  const preview = rows.querySelector<HTMLImageElement>('img[alt="preview"]')!
+  await preview.decode()
+  await atRest(anchor, 3)
+  const positions = () => [viewport.scrollTop, anchor.getBoundingClientRect().top, pinned()] as const
+  const frames = [positions()]
+  const capture = async (done: () => boolean) => {
+    do {
+      frames.push(await inPaint(positions))
+    } while (!done())
+  }
+  const working = () => !!rows.querySelector('[role="status"]')
+  const update = (status: 'idle' | 'running', message?: ChatMessage) => {
+    const seq = history.replay_cursor + 1
+    Object.assign(history, historyPage(seq, 1))
+    history.session.status = status
+    if (message) history.messages.push(message)
+    emit(`data: ${JSON.stringify({ session_id: id, at: at(seq), type: backend === 'cloud' ? 'session' : 'assistant', seq: backend === 'cloud' ? seq : 0 })}`)
+  }
+  update('running')
+  await capture(working)
+  update('idle')
+  await capture(() => !working())
+  const still = frames.splice(0)
+  frames.push(positions())
+  update('running', said(history.replay_cursor + 1, 'user', 'Live update'))
+  await capture(() => working() && !!rowWith('Live update'))
+  preview.src = picture(160)
+  await capture(() => preview.naturalHeight === 160)
+  update('idle')
+  await capture(() => !working() && !rows.getAnimations().length)
+  const live = frames.splice(0)
+  const sendDraft = async (text: string, expected: string) => {
+    const button = await compose(text)
+    await atRest(anchor, 8)
+    receipt = Promise.withResolvers<void>()
+    frames.push(positions())
+    button.click()
+    await capture(() => !!outbox(id).length && rows.textContent.includes(expected))
+    receipt.resolve()
+    await capture(() => !outbox(id).length && !working() && !rows.getAnimations().length)
+    return frames.splice(0)
+  }
+  const send = await sendDraft(Array.from({ length: 8 }, (_, i) => `Follow up ${i}`).join('\n'), 'Follow up 7')
+  // Follow the recent send directly, with no timestamp between the two rows.
+  pasteFile()
+  const file = await sendDraft('', 'notes.txt')
+  return { still, live, send, file, connected: anchor.isConnected }
+}
+
 async function exercise(id: string, earlier: string, previous: string) {
   open(id)
   await until('history did not open', () => rowWith(previous))
@@ -159,18 +247,14 @@ async function exercise(id: string, earlier: string, previous: string) {
   await until('older history did not page in', () => rowWith(earlier))
   const paged = await inPaint(moving)
 
-  const input = element.querySelector<HTMLTextAreaElement>('textarea')!
-  const files = new DataTransfer()
-  files.items.add(new File(['Quarterly numbers'], 'notes.txt', { type: 'text/plain' }))
-  input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true }))
+  pasteFile()
   const text = `Sent to ${id}`
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  const button = await until('the file did not upload', () => element.querySelector<HTMLButtonElement>('button[aria-label="Send message"]:enabled'))
+  const button = await compose(text)
   const anchor = rowWith(previous)!
   receipt = Promise.withResolvers<void>()
   const { row: sent, path, entrance, glides } = await arrival(text, anchor, () => button.click())
   const file = sent.querySelector('[title="notes.txt"]')
+  const height = sent.offsetHeight
   const sending = { entrance, glides, pinned: pinned(), file: Boolean(file) }
 
   receipt.resolve()
@@ -180,6 +264,7 @@ async function exercise(id: string, earlier: string, previous: string) {
   })
   const settled = await inPaint(() => ({
     sameRow: rowWith(text) === sent,
+    sameHeight: sent.offsetHeight === height,
     sameFile: Boolean(file?.isConnected),
     row: sent.getAnimations().length,
     glides: rowsOf().getAnimations().length,
@@ -205,6 +290,10 @@ window.scenario = async () => {
   const room = await incoming(bot.id)
   const local = await incoming('local')
   const cloud = await incoming('cloud')
+  const following = []
+  for (const backend of [undefined, 'cloud'] as const) {
+    following.push(await follow('thread', backend), await follow(bot.id, backend))
+  }
   unmount()
-  return { thread, bot: chat, room, local, cloud }
+  return { thread, bot: chat, room, local, cloud, following }
 }
