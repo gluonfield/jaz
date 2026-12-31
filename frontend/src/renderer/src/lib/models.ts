@@ -34,6 +34,12 @@ function usageCatalogEntry(
   if (slug && (model.agent === 'codex' || direct.startsWith('openai/'))) {
     return { label: current?.label || formatModelLabel(slug), openRouterId: `openai/${slug}` }
   }
+  const claude = direct.match(/^(?:anthropic\/)?(claude-(?:opus|sonnet|haiku|fable)-\d+)(?:[.-](\d{1,2}))?(?:[-@]\d{8})?(?:\[1m\])?$/i)
+  if (claude && (model.agent === 'claude' || direct.startsWith('anthropic/'))) {
+    const [, family, minor] = claude
+    const slug = minor ? `${family}.${minor}` : family
+    return { label: current?.label || formatModelLabel(slug), openRouterId: `anthropic/${slug}` }
+  }
   return current
 }
 

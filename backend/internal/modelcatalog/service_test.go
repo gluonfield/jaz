@@ -333,7 +333,7 @@ func TestServiceAgentModelsUseRawOpenRouterReasoning(t *testing.T) {
 	service := warmOpenRouterTestService(t, `{"data":[
 		{"id":"anthropic/claude-fable-5.2","name":"Anthropic: Claude Fable 5.2","context_length":1000000,"reasoning":{"mandatory":true,"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"high"}},
 		{"id":"anthropic/claude-sonnet-5.6","name":"Anthropic: Claude Sonnet 5.6","reasoning":{"mandatory":true,"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"medium"}},
-		{"id":"anthropic/claude-opus-5","name":"Anthropic: Claude Opus 5","reasoning":{"mandatory":true,"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"medium"}},
+		{"id":"anthropic/claude-opus-5.6","name":"Anthropic: Claude Opus 5.6","context_length":1000000,"reasoning":{"mandatory":true,"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"medium"}},
 		{"id":"anthropic/claude-haiku-5.5","name":"Anthropic: Claude Haiku 5.5","reasoning":{"supported_efforts":["max","xhigh","high","medium","low","none"],"default_effort":"medium"}}
 	]}`)
 
@@ -355,8 +355,10 @@ func TestServiceAgentModelsUseRawOpenRouterReasoning(t *testing.T) {
 		strings.Join(sonnet.Reasoning.Efforts, ",") != "low,medium,high,xhigh,max" {
 		t.Fatalf("sonnet model = %#v", sonnet)
 	}
-	if efforts["opus[1m]"].Label != "Opus 5.6" || efforts["opus[1m]"].OpenRouterID != "" ||
-		efforts["opus[1m]"].Reasoning.Status != ReasoningUnavailable {
+	opus := efforts["opus[1m]"]
+	if opus.Label != "Opus 5.6" || opus.OpenRouterID != "anthropic/claude-opus-5.6" ||
+		strings.Join(opus.Reasoning.Efforts, ",") != "low,medium,high,xhigh,max" ||
+		opus.Reasoning.DefaultEffort != "medium" || !opus.Reasoning.Mandatory || opus.ContextLength != 0 {
 		t.Fatalf("opus model = %#v", efforts["opus[1m]"])
 	}
 	haiku := efforts["haiku"]

@@ -69,7 +69,7 @@ var (
 	agentModels = map[string][]Model{
 		"codex": openAIModels,
 		"claude": {
-			modelWithoutProviderReasoning("opus[1m]", "Opus 5.6", "Recommended"),
+			openRouterBackedModel("opus[1m]", "Opus 5.6", "Recommended", "anthropic/claude-opus-5.6"),
 			openRouterBackedModel("fable[1m]", "Fable 5.2", "Most capable for the hardest tasks", "anthropic/claude-fable-5.2"),
 			openRouterBackedModel("claude-fable-5[1m]", "Fable 5", "Previous Fable model", "anthropic/claude-fable-5"),
 			openRouterBackedModel("sonnet", "Sonnet 5.6", "Efficient for routine tasks", "anthropic/claude-sonnet-5.6"),
