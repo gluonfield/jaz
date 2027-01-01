@@ -62,6 +62,9 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 					})[agent]
 					launch := cfg.Agents[agent]
 					adapter := acp.AdapterLaunch{Command: launch.Command, Args: append(launch.Args, "--")}
+					if agent == acp.AgentAntigravity {
+						launch.Env["JAZ_FAKE_ACP_PROMPT_QUEUEING"] = "antigravity"
+					}
 					if agent == acp.AgentClaude {
 						adapter.Env = map[string]string{"ENABLE_CLAUDEAI_MCP_SERVERS": "true"}
 					}
@@ -76,6 +79,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 				cfg.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
 					return prompt.Sections{
 						{Kind: prompt.Instructions, Text: "Standing rules fixture"},
+						{Kind: prompt.Skills, Text: "Skill catalogue fixture"},
 						{Kind: prompt.Memory, Text: "Memory fixture"},
 						{Kind: prompt.Project, Text: "Project fixture"},
 					}, nil
@@ -107,7 +111,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 				t.Fatalf("got %d provider prompts", userTurns)
 			}
 			startup = readStartupInstructions(t, agent, capture, config, startup, session.ID)
-			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
+			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Skill catalogue fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
 				if !strings.Contains(startup, marker) {
 					t.Fatalf("startup instructions omit %q", marker)
 				}
@@ -137,15 +141,7 @@ func readStartupInstructions(t *testing.T, agent, capture, config, session, id s
 		}
 		return session
 	case acp.AgentAntigravity:
-		flag := slices.Index(startup.Args, "--gemini-dir")
-		if flag < 0 || flag+1 == len(startup.Args) {
-			t.Fatal("Antigravity was launched without its isolated rule profile")
-		}
-		files, err := filepath.Glob(filepath.Join(startup.Args[flag+1], "config", "rules", "jaz-session-*.md"))
-		if err != nil || len(files) != 1 {
-			t.Fatalf("Antigravity startup rule = %v, %v", files, err)
-		}
-		path = files[0]
+		return antigravityInstructions(t, []byte(session))
 	case acp.AgentCopilot:
 		if !slices.Contains(startup.Args, "--disable-builtin-mcps") || !slices.Contains(startup.Args, "--no-auto-update") {
 			t.Fatalf("Copilot lost isolation or configured flags: %v", startup.Args)
@@ -169,4 +165,33 @@ func readStartupInstructions(t *testing.T, agent, capture, config, session, id s
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func antigravityInstructions(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var params struct {
+		Meta struct {
+			Antigravity struct {
+				SystemPrompt struct{ Append string }
+			}
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		t.Fatal(err)
+	}
+	return params.Meta.Antigravity.SystemPrompt.Append
+}
+
+func TestAntigravityRejectsMissingPromptAppend(t *testing.T) {
+	store, root := newTestStore(t)
+	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, map[string]string{
+		"JAZ_FAKE_ACP_TURN_CONTEXT": "0",
+	}, "", "", func(cfg *acp.Config) {
+		cfg.SystemPrompt = staticPrompt("Required policy")
+	})
+	t.Cleanup(manager.Close)
+	_, err := manager.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "missing-append"})
+	if err == nil || !strings.Contains(err.Error(), "systemPrompt.append") {
+		t.Fatalf("expected unsupported system prompt error, got %v", err)
+	}
 }

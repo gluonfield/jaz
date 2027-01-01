@@ -21,7 +21,7 @@ func (m *Manager) startupContext(ctx context.Context, agent, cwd string, session
 	var startup prompt.Sections
 	for _, section := range sections {
 		switch section.Kind {
-		case prompt.Instructions, prompt.Memory, prompt.Identity, prompt.Project, prompt.Routine:
+		case prompt.Instructions, prompt.Skills, prompt.Memory, prompt.Identity, prompt.Project, prompt.Routine:
 			startup = append(startup, section)
 		}
 	}

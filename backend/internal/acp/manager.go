@@ -374,8 +374,9 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		startupContext = ""
 	}
 	var profile string
-	if tools != nil && CanonicalAgentName(name) == AgentAntigravity {
-		profile, launchAuth, err = m.antigravityLaunchProfile(ctx, cwd, policy, launchPrompt, env, &cfg, launchAuth)
+	antigravitySession := tools != nil && CanonicalAgentName(name) == AgentAntigravity
+	if antigravitySession {
+		profile, launchAuth, err = m.antigravityLaunchProfile(ctx, cwd, policy, env, &cfg, launchAuth)
 		if err != nil {
 			return nil, err
 		}
@@ -449,7 +450,10 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		return nil, fmt.Errorf("unsupported acp protocol version %d", initialized.ProtocolVersion)
 	}
 	state.initialized(initRaw)
-	if !hasTurnContextCapability(initRaw) {
+	if antigravitySession && (startupContext != "" || m.cfg.SystemPrompt != nil) && !supportsAntigravityPrompt(initialized.AgentCapabilities) {
+		return nil, errors.New("Antigravity does not advertise systemPrompt.append and would drop Jaz startup instructions")
+	}
+	if !boolMeta(initialized.Meta, protocol.ACPTurnContextMeta) {
 		if startupContext != "" && agentPolicyForAgent(name).systemPromptAtLaunch {
 			return nil, fmt.Errorf("remote ACP agent %q lacks a context field for Jaz startup instructions", name)
 		}

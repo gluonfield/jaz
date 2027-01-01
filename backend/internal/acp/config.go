@@ -79,6 +79,8 @@ type ModelCatalog interface {
 //     Claude Code preset, while a bare string would replace it. Claude Code
 //     records the prompt at a conversation's first request and keeps sending
 //     that record when the session is resumed.
+//   - Antigravity reads _meta.antigravity.systemPrompt.append on both new and
+//     resumed sessions, outside the shared budget for inline rules.
 //   - grok reads _meta.rules and ignores _meta.systemPrompt.
 //   - codex receives developer instructions in its launch config and does not
 //     use this session metadata path.
@@ -90,6 +92,8 @@ func systemPromptMeta(agent, prompt string) map[string]any {
 	switch CanonicalAgentName(agent) {
 	case AgentClaude:
 		return map[string]any{"systemPrompt": map[string]any{"append": prompt}}
+	case AgentAntigravity:
+		return map[string]any{AgentAntigravity: map[string]any{"systemPrompt": map[string]any{"append": prompt}}}
 	case AgentGrok:
 		return map[string]any{"rules": prompt}
 	default:

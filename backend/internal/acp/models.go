@@ -156,7 +156,6 @@ func agentPolicyForAgent(agentName string) agentPolicy {
 		return agentPolicy{
 			modelConfigID:        sessionConfigModel,
 			modelIDCarriesEffort: true,
-			systemPromptAtLaunch: true,
 		}
 	case AgentMuse:
 		return agentPolicy{

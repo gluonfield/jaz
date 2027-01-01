@@ -1,7 +1,6 @@
 package acp_test
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -100,18 +99,18 @@ func readFakeACPRequests(t *testing.T, path string) []fakeACPRequest {
 	}
 	defer file.Close()
 	var requests []fakeACPRequest
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
+	decoder := json.NewDecoder(file)
+	for {
 		var request fakeACPRequest
-		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+		err := decoder.Decode(&request)
+		if err == io.EOF {
+			return requests
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		requests = append(requests, request)
 	}
-	if err := scanner.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return requests
 }
 
 func acpRequestText(t *testing.T, request fakeACPRequest) string {

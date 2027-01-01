@@ -51,6 +51,15 @@ func supportedSteerMethod(resp acpschema.InitializeResponse) steerMethod {
 	return steerUnsupported
 }
 
+func supportsAntigravityPrompt(caps *acpschema.AgentCapabilities) bool {
+	if caps == nil {
+		return false
+	}
+	agy, _ := caps.Meta[AgentAntigravity].(map[string]any)
+	prompt, _ := agy["systemPrompt"].(map[string]any)
+	return boolMeta(prompt, "append")
+}
+
 // Antigravity 1.5.0 added steering via a second session/prompt without a capability flag.
 func implicitAntigravityQueueing(resp acpschema.InitializeResponse) bool {
 	info, caps := resp.AgentInfo, resp.AgentCapabilities
@@ -112,10 +121,6 @@ func validateProcessLifecycle(agent string, cfg AgentConfig, raw json.RawMessage
 func initializeMetaFlag(raw json.RawMessage, key string) bool {
 	var resp acpschema.InitializeResponse
 	return json.Unmarshal(raw, &resp) == nil && boolMeta(resp.Meta, key)
-}
-
-func hasTurnContextCapability(raw json.RawMessage) bool {
-	return initializeMetaFlag(raw, protocol.ACPTurnContextMeta)
 }
 
 func sessionMaterializesOnPrompt(agent string, cfg AgentConfig) bool {

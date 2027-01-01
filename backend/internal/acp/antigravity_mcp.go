@@ -12,12 +12,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode/utf8"
+
+	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 )
 
-// The native profile supplies always-on instructions and keeps MCP servers lazy.
-func (m *Manager) antigravityLaunchProfile(ctx context.Context, cwd, policy, instructions string, env map[string]string, cfg *AgentConfig, auth *cloudLaunchAuth) (string, *cloudLaunchAuth, error) {
-	if cfg.URL != "" || (runtime.GOOS == "windows" && instructions == "") {
+// The native profile keeps MCP servers lazy.
+func (m *Manager) antigravityLaunchProfile(ctx context.Context, cwd, policy string, env map[string]string, cfg *AgentConfig, auth *cloudLaunchAuth) (string, *cloudLaunchAuth, error) {
+	if cfg.URL != "" || runtime.GOOS == "windows" {
 		return "", auth, nil
 	}
 	const appDirDefault = "antigravity-cli"
@@ -31,16 +32,13 @@ func (m *Manager) antigravityLaunchProfile(ctx context.Context, cwd, policy, ins
 	// app-data directory. Keep the ACP path for unsupported profile layouts.
 	if !filepath.IsLocal(appDir) || filepath.Base(appDir) != appDir || appDir == "config" ||
 		cliDir != "" || auth != nil && appDir != appDirDefault {
-		if instructions != "" {
-			return "", nil, fmt.Errorf("Antigravity profile layout cannot carry Jaz startup instructions")
-		}
 		return "", auth, nil
 	}
 	servers, err := sessionHTTPMCPServers(ctx, m.cfg.MCPServers, policy)
 	if err != nil {
 		return "", auth, fmt.Errorf("load Antigravity MCP servers: %w", err)
 	}
-	if len(servers) == 0 && instructions == "" {
+	if len(servers) == 0 {
 		return "", auth, nil
 	}
 	source := antigravityFlagValue(*args, filepath.Join(env["HOME"], ".gemini"), "--gemini-dir", "--gemini_dir")
@@ -53,7 +51,7 @@ func (m *Manager) antigravityLaunchProfile(ctx context.Context, cwd, policy, ins
 			return "", auth, err
 		}
 	}
-	view, err := writeAntigravityProfile(m.cfg.Root, source, appDir, servers, instructions)
+	view, err := writeAntigravityProfile(m.cfg.Root, mcpsession.ID(ctx), source, appDir, servers)
 	if err != nil {
 		return "", auth, fmt.Errorf("prepare Antigravity session profile: %w", err)
 	}
@@ -81,21 +79,29 @@ func antigravityFlagValue(args []string, fallback string, names ...string) strin
 	return fallback
 }
 
-func writeAntigravityProfile(root, source, appDir string, servers []httpMCPServer, instructions string) (_ string, err error) {
+func writeAntigravityProfile(root, sessionID, source, appDir string, servers []httpMCPServer) (_ string, err error) {
 	source, err = filepath.Abs(source)
 	if err != nil {
 		return "", err
 	}
 	const configDir = "config"
 	const catalog = "mcp_config.json"
-	const rulesDir = "rules"
 	parent := filepath.Join(root, "acp")
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err
 	}
-	view, err := os.MkdirTemp(parent, "antigravity-mcp-")
-	if err != nil {
-		return "", err
+	// agy includes this path in its system prompt. Recreate the same path on
+	// resume, but never share a cache with an overlapping or abandoned process.
+	var view string
+	for slot := 0; ; slot++ {
+		view = filepath.Join(parent, fmt.Sprintf("antigravity-mcp-%x-%d", sessionID, slot))
+		err = os.Mkdir(view, 0o700)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
 	}
 	defer func() {
 		if err != nil {
@@ -107,16 +113,12 @@ func writeAntigravityProfile(root, source, appDir string, servers []httpMCPServe
 	if err := os.MkdirAll(filepath.Join(source, appDir, "conversations"), 0o700); err != nil {
 		return "", err
 	}
-	excludeConfig := []string{catalog}
-	if instructions != "" {
-		excludeConfig = append(excludeConfig, rulesDir)
-	}
 	for _, dir := range []struct {
 		name    string
 		exclude []string
 	}{
 		{"", []string{configDir, appDir}},
-		{configDir, excludeConfig},
+		{configDir, []string{catalog}},
 		{appDir, []string{"mcp"}},
 	} {
 		if err := linkAntigravityProfile(filepath.Join(source, dir.name), filepath.Join(view, dir.name), dir.exclude); err != nil {
@@ -130,43 +132,7 @@ func writeAntigravityProfile(root, source, appDir string, servers []httpMCPServe
 	if err := os.WriteFile(filepath.Join(view, configDir, catalog), data, 0o600); err != nil {
 		return "", err
 	}
-	if instructions != "" {
-		rules := filepath.Join(configDir, rulesDir)
-		if err := linkAntigravityProfile(filepath.Join(source, rules), filepath.Join(view, rules), nil); err != nil {
-			return "", err
-		}
-		if err := writeAntigravitySessionRules(filepath.Join(view, rules), instructions); err != nil {
-			return "", err
-		}
-	}
 	return view, nil
-}
-
-func writeAntigravitySessionRules(dir, instructions string) error {
-	const header = "---\ntrigger: always_on\ndescription: Jaz session context\n---\n\n"
-	const ruleBodyLimit = 24000 - len(header)
-	for part := 0; instructions != ""; part++ {
-		end := min(len(instructions), ruleBodyLimit)
-		if end < len(instructions) {
-			if paragraph := strings.LastIndex(instructions[:end], "\n\n"); paragraph >= end/2 {
-				end = paragraph + 2
-			} else {
-				for !utf8.RuneStart(instructions[end]) {
-					end--
-				}
-			}
-		}
-		file, err := os.CreateTemp(dir, fmt.Sprintf("jaz-session-%03d-*.md", part))
-		if err != nil {
-			return err
-		}
-		_, err = file.WriteString(header + instructions[:end])
-		if err := errors.Join(err, file.Close()); err != nil {
-			return err
-		}
-		instructions = instructions[end:]
-	}
-	return nil
 }
 
 func removeAntigravityProfile(dir string) {

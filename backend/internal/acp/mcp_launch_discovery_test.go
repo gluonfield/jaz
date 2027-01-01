@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	"github.com/gluonfield/jaz/backend/internal/tools"
+	"github.com/gluonfield/jaz/protocol/prompt"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -52,6 +54,10 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	t.Helper()
 	root := t.TempDir()
 	profile := filepath.Join(root, "gemini")
+	appDir := "antigravity-cli"
+	if source == "" && profileID == "" {
+		appDir = "fixture-app"
+	}
 	config := filepath.Join(profile, "config")
 	if err := os.MkdirAll(config, 0o700); err != nil {
 		t.Fatal(err)
@@ -83,20 +89,35 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	proxyURL := host.URL + "/mcp/proxy"
 	requests := filepath.Join(root, "requests.jsonl")
 	starts := filepath.Join(root, "starts")
+	policy := "Jaz platform\n" + strings.Repeat("界", 8000)
+	standing := "AGENTS.md\n" + strings.Repeat("a", 23000)
+	memory := strings.Repeat("b", 15000) + " end of memory"
+	skills := "<available_skills>" + strings.Repeat("fixture:review /fixture/skills/review/SKILL.md\n", 200) + "</available_skills>"
 	env := map[string]string{
-		"JAZ_FAKE_ACP_MCP_HTTP":       "1",
-		"JAZ_FAKE_ACP_RESUME":         "1",
-		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1",
-		"JAZ_FAKE_ACP_REQUEST_LOG":    requests,
-		"JAZ_FAKE_ACP_START_LOG":      starts,
+		"JAZ_FAKE_ACP_PROMPT_QUEUEING": "antigravity",
+		"JAZ_FAKE_ACP_TURN_CONTEXT":    "0",
+		"JAZ_FAKE_ACP_MCP_HTTP":        "1",
+		"JAZ_FAKE_ACP_RESUME":          "1",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION":  "1",
+		"JAZ_FAKE_ACP_REQUEST_LOG":     requests,
+		"JAZ_FAKE_ACP_START_LOG":       starts,
 	}
 	revision := new(catalogRevision)
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, "", "", func(config *acp.Config) {
+		config.SystemPrompt = staticPrompt(policy)
+		config.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
+			return prompt.Sections{
+				{Kind: prompt.Instructions, Text: standing},
+				{Kind: prompt.Skills, Text: skills},
+				{Kind: prompt.Memory, Text: memory},
+				{Kind: prompt.Environment, Text: "volatile time"},
+			}, nil
+		}
 		agent := acp.BuiltinAgents()[acp.AgentAntigravity]
 		agent.Env = config.Agents[acp.AgentAntigravity].Env
 		agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--gemini-dir", profile)
-		if source == "" && profileID == "" {
-			agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--app-data-dir", "fixture-app")
+		if appDir != "antigravity-cli" {
+			agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--app-data-dir", appDir)
 		}
 		config.Agents[acp.AgentAntigravity] = agent
 		config.Adapters = fakeAdapterResolver{launch: acp.AdapterLaunch{Command: os.Args[0], Args: []string{"-test.run=TestFakeACPAgentProcess", "--"}}}
@@ -122,22 +143,29 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	firstProfile := assertAntigravityNativeProfile(t, ctx, root, thread.SessionID, source)
 	scoped := filepath.Dir(filepath.Dir(firstProfile))
 	if profileID != "" {
-		settings, err := os.ReadFile(filepath.Join(scoped, "antigravity-cli", "settings.json"))
+		settings, err := os.ReadFile(filepath.Join(scoped, appDir, "settings.json"))
 		if err != nil || string(settings) != `{"modelProvider":"gemini"}` {
 			t.Fatalf("workspace credentials lost their native settings: %v", err)
 		}
 	} else if source == "" {
-		shared, err := os.Stat(filepath.Join(profile, "fixture-app", "conversations"))
+		shared, err := os.Stat(filepath.Join(profile, appDir, "conversations"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := os.Stat(filepath.Join(scoped, "fixture-app", "conversations"))
+		got, err := os.Stat(filepath.Join(scoped, appDir, "conversations"))
 		if err != nil || !os.SameFile(shared, got) {
 			t.Fatalf("custom app-data directory lost its shared conversations: %v", err)
 		}
 	}
 	if err := manager.SetDeferredMCPTools(ctx, thread.SessionID, true); err == nil {
 		t.Fatal("accepted a gateway that hides native permission identities")
+	}
+	cache := filepath.Join(scoped, appDir, "mcp", "stale.json")
+	if err := os.MkdirAll(filepath.Dir(cache), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cache, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	saved, err := store.LoadSession(thread.SessionID)
 	if err != nil {
@@ -158,8 +186,11 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	if native == "" || persisted.RuntimeRef.SessionID != native {
 		t.Fatalf("resume changed native session identity: %+v", persisted.RuntimeRef)
 	}
-	if resumed := assertAntigravityNativeProfile(t, ctx, root, thread.SessionID, source); resumed == firstProfile {
-		t.Fatal("resumed Antigravity reused the old MCP schema cache")
+	if resumed := assertAntigravityNativeProfile(t, ctx, root, thread.SessionID, source); resumed != firstProfile {
+		t.Fatal("Antigravity includes the profile path in the system prompt, which changed on resume")
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatal("resumed Antigravity reused the old MCP cache")
 	}
 	var attached []string
 	for _, request := range readFakeACPRequests(t, requests) {
@@ -167,6 +198,9 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 			continue
 		}
 		attached = append(attached, request.Method)
+		if got := antigravityInstructions(t, request.Params); got != strings.Join([]string{policy, standing, skills, memory}, "\n\n") {
+			t.Fatalf("%s sent an incomplete or unstable system prompt (%d bytes)", request.Method, len(got))
+		}
 		var params struct {
 			SessionID  string            `json:"sessionId"`
 			MCPServers []json.RawMessage `json:"mcpServers"`
