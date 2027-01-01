@@ -10,7 +10,7 @@ export function messageAnchor(message: ChatMessage): string | undefined {
 }
 
 // A streamed event's seq changes with every update, so its projection names it.
-export function eventAnchor(event: SessionEvent): string | undefined {
+export function eventAnchor(event: Pick<SessionEvent, 'session_id' | 'seq' | 'source_seq' | 'projection_key'>): string | undefined {
   if (event.projection_key) return `e${event.projection_key}`
   return event.seq ? `e${event.session_id}:${event.source_seq ?? event.seq}` : undefined
 }

@@ -5,7 +5,42 @@ import (
 	"fmt"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/protocol"
 )
+
+func (m *Manager) resolveQuestion(ctx context.Context, job *jobState, pending *pendingPermission, req InteractiveAnswer, answers map[string]InteractiveAnswerValue) error {
+	<-pending.published
+	if pending.err != nil {
+		return pending.err
+	}
+	m.permissionMu.Lock()
+	if m.pendingPermission[req.RequestID] != pending {
+		m.permissionMu.Unlock()
+		return m.answerSavedQuestion(ctx, req)
+	}
+	pending.resolving = true
+	m.permissionMu.Unlock()
+
+	resolved := pending.request
+	resolved.Status = "selected"
+	resolved.SelectedOptionID = "answered"
+	resolved.Answers = make(map[string][]string, len(resolved.Questions))
+	for _, question := range resolved.Questions {
+		resolved.Answers[question.ID] = protocol.TrimmedAnswers(answers[question.ID].Answers)
+	}
+	err := m.publishPermission(job, resolved, "permission_response")
+	m.permissionMu.Lock()
+	if err != nil && m.pendingPermission[req.RequestID] == pending {
+		pending.resolving = false
+		m.permissionMu.Unlock()
+		return err
+	}
+	delete(m.pendingPermission, req.RequestID)
+	m.permissionMu.Unlock()
+	m.removeJobPermission(job, req.RequestID)
+	pending.answer <- permissionAnswer{Answers: answers, err: err}
+	return err
+}
 
 func (m *Manager) answerSavedQuestion(ctx context.Context, req InteractiveAnswer) error {
 	question, err := m.savedQuestion(req.Session, req.RequestID)
@@ -78,7 +113,7 @@ func (m *Manager) cancelQuestions(session, origin string) error {
 		return err
 	}
 	for _, question := range sessionevents.Questions(events) {
-		if !sessionevents.QuestionOpen(question) {
+		if !question.QuestionOpen() {
 			continue
 		}
 		if err := m.cancelQuestion(session, question.ID, origin); err != nil {
@@ -94,7 +129,7 @@ func (m *Manager) cancelQuestion(session, id, origin string) error {
 	if err == nil && question.SessionID != "" && question.SessionID != session {
 		question, err = m.savedQuestion(question.SessionID, id)
 	}
-	if err != nil || !sessionevents.QuestionOpen(question) {
+	if err != nil || !question.QuestionOpen() {
 		return err
 	}
 	owner := question.SessionID

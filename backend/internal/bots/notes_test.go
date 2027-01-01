@@ -51,7 +51,7 @@ func TestABotIsShownTheTasksThatChangedSinceItsAgentLastSawThem(t *testing.T) {
 		t.Fatalf("a turn after nothing changed opened with %q, want nothing", note)
 	}
 	brochure.Note = "send the draft"
-	if err := store.UpdateCommitment(brochure); err != nil {
+	if _, err := store.UpdateCommitment(brochure); err != nil {
 		t.Fatal(err)
 	}
 	if note := turn(); !strings.Contains(note, "Draft the brochure · next: send the draft") || strings.Contains(note, "Compare the quotes") || !strings.Contains(note, fmt.Sprintf("Unchanged: #%d.", quotes.ID)) {
@@ -59,7 +59,7 @@ func TestABotIsShownTheTasksThatChangedSinceItsAgentLastSawThem(t *testing.T) {
 	}
 	// A message steering a turn is shown what changed since the turn started.
 	quotes.Note = "send the cheaper one"
-	if err := store.UpdateCommitment(quotes); err != nil {
+	if _, err := store.UpdateCommitment(quotes); err != nil {
 		t.Fatal(err)
 	}
 	note, started := TurnNote(store)(thread)

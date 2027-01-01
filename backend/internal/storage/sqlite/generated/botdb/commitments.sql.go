@@ -711,6 +711,30 @@ func (q *Queries) ListOpenCommitments(ctx context.Context, botID string) ([]BotC
 	return items, nil
 }
 
+const openTaskQuestion = `-- name: OpenTaskQuestion :one
+SELECT c.bot_id, CAST(json_extract(e.permission, '$.id') AS TEXT) AS request_id
+FROM bot_commitments c JOIN session_events e ON e.thread_id = c.bot_id AND e.seq = c.question_seq
+WHERE c.id = ? AND c.status = 'waiting_for_user' AND c.closed_at_ms IS NULL AND e.type = 'permission_request'
+  AND NOT EXISTS (
+    SELECT 1 FROM session_events r
+    WHERE r.thread_id = c.bot_id AND r.seq > c.question_seq AND r.type = 'permission_response'
+      AND json_extract(r.permission, '$.id') = json_extract(e.permission, '$.id')
+      AND json_extract(r.permission, '$.status') IN ('selected', 'cancelled')
+  )
+`
+
+type OpenTaskQuestionRow struct {
+	BotID     string `json:"bot_id"`
+	RequestID string `json:"request_id"`
+}
+
+func (q *Queries) OpenTaskQuestion(ctx context.Context, id int64) (OpenTaskQuestionRow, error) {
+	row := q.db.QueryRowContext(ctx, openTaskQuestion, id)
+	var i OpenTaskQuestionRow
+	err := row.Scan(&i.BotID, &i.RequestID)
+	return i, err
+}
+
 const openedTask = `-- name: OpenedTask :one
 SELECT EXISTS (
   SELECT 1 FROM bot_commitments WHERE bot_id = ?1 AND opened_turn_ms = ?2

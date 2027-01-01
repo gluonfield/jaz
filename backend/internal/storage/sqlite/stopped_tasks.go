@@ -75,6 +75,11 @@ func transitionCommitment(ctx context.Context, tx *sql.Tx, task storage.Commitme
 	if err != nil {
 		return err
 	}
+	if row.Status == storage.CommitmentWaitingForUser {
+		if _, err := resolveTaskQuestion(ctx, tx, task.ID, false); err != nil {
+			return err
+		}
+	}
 	patch := storage.Commitment{ID: task.ID, BotID: task.BotID, Note: task.Note}
 	if err := writeCommitmentState(ctx, q, patch, next); err != nil {
 		return err

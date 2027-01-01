@@ -170,3 +170,14 @@ SELECT EXISTS (
 
 -- name: CommitmentWorkerIDs :many
 SELECT DISTINCT thread_id FROM bot_commitment_workers WHERE commitment_id = ?;
+
+-- name: OpenTaskQuestion :one
+SELECT c.bot_id, CAST(json_extract(e.permission, '$.id') AS TEXT) AS request_id
+FROM bot_commitments c JOIN session_events e ON e.thread_id = c.bot_id AND e.seq = c.question_seq
+WHERE c.id = ? AND c.status = 'waiting_for_user' AND c.closed_at_ms IS NULL AND e.type = 'permission_request'
+  AND NOT EXISTS (
+    SELECT 1 FROM session_events r
+    WHERE r.thread_id = c.bot_id AND r.seq > c.question_seq AND r.type = 'permission_response'
+      AND json_extract(r.permission, '$.id') = json_extract(e.permission, '$.id')
+      AND json_extract(r.permission, '$.status') IN ('selected', 'cancelled')
+  );

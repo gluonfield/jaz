@@ -39,7 +39,7 @@ func (q *Queries) HasOpenQuestion(ctx context.Context, threadID string) (bool, e
 }
 
 const listSessionQuestionEvents = `-- name: ListSessionQuestionEvents :many
-SELECT seq, type, permission
+SELECT seq, type, permission, created_at_ms
 FROM session_events
 WHERE thread_id = ?1
   AND type IN ('permission_request', 'permission_response')
@@ -48,9 +48,10 @@ ORDER BY seq
 `
 
 type ListSessionQuestionEventsRow struct {
-	Seq        int64          `json:"seq"`
-	Type       string         `json:"type"`
-	Permission sql.NullString `json:"permission"`
+	Seq         int64          `json:"seq"`
+	Type        string         `json:"type"`
+	Permission  sql.NullString `json:"permission"`
+	CreatedAtMs int64          `json:"created_at_ms"`
 }
 
 func (q *Queries) ListSessionQuestionEvents(ctx context.Context, threadID string) ([]ListSessionQuestionEventsRow, error) {
@@ -62,7 +63,12 @@ func (q *Queries) ListSessionQuestionEvents(ctx context.Context, threadID string
 	items := []ListSessionQuestionEventsRow{}
 	for rows.Next() {
 		var i ListSessionQuestionEventsRow
-		if err := rows.Scan(&i.Seq, &i.Type, &i.Permission); err != nil {
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Type,
+			&i.Permission,
+			&i.CreatedAtMs,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

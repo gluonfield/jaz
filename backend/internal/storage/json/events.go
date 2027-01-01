@@ -228,7 +228,7 @@ func appendSessionEventsJSONL(path string, events []sessionevents.Event) error {
 
 func (s *Store) HasOpenQuestion(id string) (bool, error) {
 	events, err := s.LoadSessionQuestionEvents(id)
-	return slices.ContainsFunc(sessionevents.Questions(events), sessionevents.QuestionOpen), err
+	return slices.ContainsFunc(sessionevents.Questions(events), sessionevents.ACPPermission.QuestionOpen), err
 }
 
 func (s *Store) LoadSessionQuestionEvents(id string) ([]sessionevents.Event, error) {

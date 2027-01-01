@@ -97,31 +97,7 @@ func (m *Manager) AnswerInteractive(ctx context.Context, req InteractiveAnswer) 
 			}
 		}
 		m.permissionMu.Unlock()
-		<-pending.published
-		if pending.err != nil {
-			return pending.err
-		}
-		resolved := pending.request
-		resolved.Status = "selected"
-		resolved.SelectedOptionID = "answered"
-		resolved.Answers = make(map[string][]string, len(resolved.Questions))
-		for _, question := range resolved.Questions {
-			resolved.Answers[question.ID] = trimmedAnswers(answers[question.ID].Answers)
-		}
-		m.permissionMu.Lock()
-		if m.pendingPermission[req.RequestID] != pending {
-			m.permissionMu.Unlock()
-			return m.answerSavedQuestion(ctx, req)
-		}
-		if err := m.publishPermission(job, resolved, "permission_response"); err != nil {
-			m.permissionMu.Unlock()
-			return err
-		}
-		delete(m.pendingPermission, req.RequestID)
-		m.permissionMu.Unlock()
-		m.removeJobPermission(job, req.RequestID)
-		pending.answer <- permissionAnswer{Answers: answers}
-		return nil
+		return m.resolveQuestion(ctx, job, pending, req, answers)
 	}
 	if strings.TrimSpace(req.OptionID) == "" {
 		if text == "" {
@@ -241,8 +217,6 @@ func permissionOption(options []sessionevents.ACPPermissionOption, optionID stri
 	}
 	return sessionevents.ACPPermissionOption{}, false
 }
-
-var trimmedAnswers = protocol.TrimmedAnswers
 
 func (m *Manager) setJobPermission(job *jobState, permission sessionevents.ACPPermission) {
 	job.mu.Lock()

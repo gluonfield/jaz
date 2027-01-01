@@ -12,7 +12,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/goal"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
@@ -126,7 +125,7 @@ func (s *Store) DeliverMessage(event sessionevents.Event, closes []int64) (sessi
 
 func (s *Store) AskCommitment(commitment storage.Commitment, event sessionevents.Event) (sessionevents.Event, error) {
 	message := event.Type == sessionevents.TypeRoomMessage && event.RoomMessage != nil && event.RoomMessage.Speaker == "bot" && event.RoomMessage.Text != ""
-	form := event.Type == "permission_request" && event.Permission != nil && event.Permission.SessionID == commitment.BotID && sessionevents.QuestionOpen(*event.Permission)
+	form := event.Type == "permission_request" && event.Permission != nil && event.Permission.SessionID == commitment.BotID && event.Permission.QuestionOpen()
 	if event.SessionID != commitment.BotID || !(message || form) {
 		return sessionevents.Event{}, errors.New("a task question must be delivered in its bot's chat")
 	}
@@ -274,7 +273,7 @@ func appendSessionEventsIn(ctx context.Context, tx *sql.Tx, id string, now time.
 			return false, err
 		}
 	}
-	if err := closeDelivered(ctx, botdb.New(tx), closes, now); err != nil {
+	if err := closeDelivered(ctx, tx, closes, now); err != nil {
 		return false, err
 	}
 	if change != nil && change.Status != storage.CommitmentWaitingForUser {
@@ -282,7 +281,7 @@ func appendSessionEventsIn(ctx context.Context, tx *sql.Tx, id string, now time.
 			return false, err
 		}
 	} else if change != nil {
-		if err := updateCommitment(ctx, tx, *change, events[len(events)-1].Seq); err != nil {
+		if _, err := updateCommitment(ctx, tx, *change, events[len(events)-1].Seq); err != nil {
 			return false, err
 		}
 	}

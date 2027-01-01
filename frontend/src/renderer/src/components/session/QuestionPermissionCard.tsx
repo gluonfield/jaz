@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { answerSessionInteractiveResponse } from '@/lib/api/sessions'
 import type { ACPPermission, ACPQuestion, SessionEvent } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
@@ -28,6 +28,7 @@ export function QuestionPermissionCard({
   event: SessionEvent
   resolution?: ACPPermission
 }) {
+  const group = useId()
   const permission = event.permission
   const queryClient = useQueryClient()
   const [answers, setAnswers] = useState<Record<string, QuestionAnswer>>({})
@@ -146,7 +147,7 @@ export function QuestionPermissionCard({
           >
             <input
               type={current.multi_select ? 'checkbox' : 'radio'}
-              name={`${permission.id}:${current.id}`}
+              name={`${group}:${current.id}`}
               checked={selected.includes(option.label)}
               onChange={() => pickOption(option.label)}
               className="mt-0.75 size-3.5 shrink-0 accent-ink"

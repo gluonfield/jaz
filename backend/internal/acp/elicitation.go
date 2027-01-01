@@ -9,6 +9,7 @@ import (
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 type elicitationAnswerField struct {
@@ -249,7 +250,7 @@ func encodeElicitationResponse(fields map[string]elicitationAnswerField, answers
 		if !ok {
 			continue
 		}
-		values := trimmedAnswers(answer.Answers)
+		values := protocol.TrimmedAnswers(answer.Answers)
 		if len(values) == 0 {
 			continue
 		}

@@ -24,7 +24,7 @@ func TestTaskChecksWaitUntilDueAcrossProgressAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	future := time.Now().UTC().Add(time.Hour).Truncate(time.Millisecond)
-	if err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, CheckAt: &future}); err != nil {
+	if _, err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, CheckAt: &future}); err != nil {
 		t.Fatal(err)
 	}
 	// Changed worker progress must not bypass the explicitly scheduled check.
@@ -50,7 +50,7 @@ func TestTaskChecksWaitUntilDueAcrossProgressAndRestart(t *testing.T) {
 		t.Fatalf("queue bypassed the due time: %v", err)
 	}
 	past := time.Now().UTC().Add(-time.Minute)
-	if err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, CheckAt: &past}); err != nil {
+	if _, err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, CheckAt: &past}); err != nil {
 		t.Fatal(err)
 	}
 	if bots, err := store.ListWatchBots(); err != nil || len(bots) != 1 || bots[0] != bot.ID {

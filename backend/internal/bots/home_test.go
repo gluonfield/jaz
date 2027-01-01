@@ -777,7 +777,7 @@ func TestBotChatReplyResumesOnlyTheNamedForm(t *testing.T) {
 		return task.ID, event.Seq
 	}
 	first, seq := ask("supplier")
-	_, other := ask("region")
+	second, other := ask("region")
 	if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", FromUser: true, Content: "What's the weather?"}); err != nil {
 		t.Fatal(err)
 	}
@@ -801,5 +801,11 @@ func TestBotChatReplyResumesOnlyTheNamedForm(t *testing.T) {
 	events, err := store.LoadSessionQuestionEvents(bot.ID)
 	if err != nil || len(events) != 3 || events[2].Permission.Origin != "chat" || events[2].Permission.ID != "supplier" {
 		t.Fatalf("saved responses: %+v, %v", events, err)
+	}
+	if _, err := service.Commit(bot.ID, Commit{ID: second, Status: storage.CommitmentDropped, Message: "No longer needed"}); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := store.HasOpenQuestion(bot.ID); err != nil || open {
+		t.Fatalf("cancelled task left an open form: %v", err)
 	}
 }

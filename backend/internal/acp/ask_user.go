@@ -32,13 +32,14 @@ func (m *Manager) AskUser(ctx context.Context, sessionID string, input AskUserIn
 		return AskUserOutput{}, err
 	}
 	if input.Task != 0 {
-		store, ok := m.store.(interface {
-			AskCommitment(storage.Commitment, sessionevents.Event) (sessionevents.Event, error)
-		})
+		store, ok := m.store.(storage.TaskQuestionStore)
 		if !ok {
 			return AskUserOutput{}, fmt.Errorf("task questions require a bot")
 		}
-		event, err := store.AskCommitment(storage.Commitment{ID: input.Task, BotID: sessionID}, sessionevents.Event{SessionID: sessionID, At: time.Now().UTC(), Type: "permission_request", Permission: &permission})
+		task := storage.Commitment{ID: input.Task, BotID: sessionID}
+		event, err := store.AskCommitment(task, sessionevents.Event{
+			SessionID: sessionID, At: time.Now().UTC(), Type: "permission_request", Permission: &permission,
+		})
 		if err != nil {
 			return AskUserOutput{}, err
 		}

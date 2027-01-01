@@ -367,11 +367,11 @@ func TestWaitingTaskResumesOnlyItsDeliveredQuestionAfterARealUserReply(t *testin
 		t.Fatal(err)
 	}
 	task.Status = storage.CommitmentWaitingForUser
-	if err := store.UpdateCommitment(task); err == nil {
+	if _, err := store.UpdateCommitment(task); err == nil {
 		t.Fatal("a wait without a delivered question was accepted")
 	}
 	task.QuestionSeq = 999
-	if err := store.UpdateCommitment(task); err == nil {
+	if _, err := store.UpdateCommitment(task); err == nil {
 		t.Fatal("a fabricated question reference was accepted")
 	}
 	event, err := store.AskCommitment(task, sessionevents.Event{SessionID: bot.ID, Type: sessionevents.TypeRoomMessage,
@@ -383,7 +383,7 @@ func TestWaitingTaskResumesOnlyItsDeliveredQuestionAfterARealUserReply(t *testin
 	if err != nil || task.Status != storage.CommitmentWaitingForUser || task.QuestionSeq != event.Seq || event.Seq == 0 {
 		t.Fatalf("question wait = %+v, %v", task, err)
 	}
-	if err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Note: "Use the user's choice"}); err != nil {
+	if _, err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Note: "Use the user's choice"}); err != nil {
 		t.Fatal(err)
 	}
 	task, err = store.LoadCommitment(task.ID)
@@ -425,18 +425,18 @@ func TestWaitingTaskResumesOnlyItsDeliveredQuestionAfterARealUserReply(t *testin
 		t.Fatal(err)
 	}
 	resume := storage.Commitment{ID: task.ID, BotID: bot.ID, Status: storage.CommitmentPending, QuestionSeq: task.QuestionSeq + 1}
-	if err := store.UpdateCommitment(resume); err == nil {
+	if _, err := store.UpdateCommitment(resume); err == nil {
 		t.Fatal("a different question's receipt resumed the wait")
 	}
 	resume.QuestionSeq = task.QuestionSeq
-	if err := store.UpdateCommitment(resume); err != nil {
+	if _, err := store.UpdateCommitment(resume); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err = store.LoadCommitment(task.ID)
 	if err != nil || loaded.Status != storage.CommitmentPending || loaded.QuestionSeq != 0 || loaded.ReplySeq != 0 || loaded.CheckAt != nil {
 		t.Fatalf("explicit resume = %+v, %v", loaded, err)
 	}
-	if err := store.UpdateCommitment(task); err == nil {
+	if _, err := store.UpdateCommitment(task); err == nil {
 		t.Fatal("a stale update reinstated an answered question")
 	}
 }
@@ -467,18 +467,18 @@ func TestTaskDependenciesBlockExecutionAndRejectCyclesOrOtherBots(t *testing.T) 
 	dependent := open(bot.ID, "Cost the part")
 	foreign := open(other.ID, "Other bot's work")
 	dependent.DependsOn = []int64{prerequisite.ID}
-	if err := store.UpdateCommitment(dependent); err != nil {
+	if _, err := store.UpdateCommitment(dependent); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.CreateSession(storage.CreateSession{Slug: "too early", SourceType: storage.SourceBotWorker, SourceID: bot.ID, Commitment: dependent.ID}); err == nil {
 		t.Fatal("a worker started before its prerequisite ended")
 	}
 	prerequisite.DependsOn = []int64{dependent.ID}
-	if err := store.UpdateCommitment(prerequisite); err == nil {
+	if _, err := store.UpdateCommitment(prerequisite); err == nil {
 		t.Fatal("a dependency cycle was accepted")
 	}
 	dependent.DependsOn = []int64{foreign.ID}
-	if err := store.UpdateCommitment(dependent); err == nil {
+	if _, err := store.UpdateCommitment(dependent); err == nil {
 		t.Fatal("another bot's task was accepted as a prerequisite")
 	}
 	loaded, err := store.LoadCommitment(dependent.ID)
@@ -510,7 +510,7 @@ func TestTaskDependenciesBlockExecutionAndRejectCyclesOrOtherBots(t *testing.T) 
 	}
 	late := open(bot.ID, "New prerequisite")
 	loaded.DependsOn = []int64{late.ID}
-	if err := store.UpdateCommitment(loaded); err == nil {
+	if _, err := store.UpdateCommitment(loaded); err == nil {
 		t.Fatal("an unfinished prerequisite was added behind an active worker")
 	}
 	loaded, err = store.LoadCommitment(dependent.ID)
@@ -518,7 +518,7 @@ func TestTaskDependenciesBlockExecutionAndRejectCyclesOrOtherBots(t *testing.T) 
 		t.Fatalf("late dependency rejection was not atomic: %+v, %v", loaded, err)
 	}
 	loaded.Status = storage.CommitmentPending
-	if err := store.UpdateCommitment(loaded); err == nil {
+	if _, err := store.UpdateCommitment(loaded); err == nil {
 		t.Fatal("an active task was reset to pending")
 	}
 
@@ -528,7 +528,7 @@ func TestTaskDependenciesBlockExecutionAndRejectCyclesOrOtherBots(t *testing.T) 
 		t.Fatal(err)
 	}
 	patch := storage.Commitment{ID: dependent.ID, BotID: bot.ID, Note: "Check supplier quotes"}
-	if err := store.UpdateCommitment(patch); err == nil {
+	if _, err := store.UpdateCommitment(patch); err == nil {
 		t.Fatal("a partial edit preserved pending status while a worker was active")
 	}
 	after, err := store.LoadCommitment(dependent.ID)
@@ -567,7 +567,8 @@ func TestTaskQuestionSurvivesHistoryReplacementAndResumesExplicitly(t *testing.T
 		updates <- err
 	}()
 	go func() {
-		updates <- store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Note: "Use the user's answer"})
+		_, err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Note: "Use the user's answer"})
+		updates <- err
 	}()
 	for range 2 {
 		if err := <-updates; err != nil {
@@ -592,10 +593,10 @@ func TestTaskQuestionSurvivesHistoryReplacementAndResumesExplicitly(t *testing.T
 	if err != nil || loaded.Status != storage.CommitmentWaitingForUser || loaded.ReplySeq == 0 {
 		t.Fatalf("renumbered user message did not record its answer evidence: %+v, %v", loaded, err)
 	}
-	if err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Status: storage.CommitmentPending, QuestionSeq: task.QuestionSeq}); err != nil {
+	if _, err := store.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Status: storage.CommitmentPending, QuestionSeq: task.QuestionSeq}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpdateCommitment(task); err == nil {
+	if _, err := store.UpdateCommitment(task); err == nil {
 		t.Fatal("a stale question update reinstated the wait after history replacement")
 	}
 }

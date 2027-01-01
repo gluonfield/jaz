@@ -34,31 +34,27 @@ func (s *Store) OpenedTask(botID string, turn time.Time) (bool, error) {
 }
 
 // Empty text/status and nil dependencies preserve their current values.
-func (s *Store) UpdateCommitment(commitment storage.Commitment, responses ...sessionevents.Event) error {
+func (s *Store) UpdateCommitment(commitment storage.Commitment) (*sessionevents.Event, error) {
 	ctx := context.Background()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
-	if err := updateCommitment(ctx, tx, commitment, 0); err != nil {
-		return err
+	response, err := updateCommitment(ctx, tx, commitment, 0)
+	if err != nil {
+		return nil, err
 	}
-	if len(responses) > 0 {
-		if _, err := appendSessionEventsIn(ctx, tx, commitment.BotID, time.Now().UTC(), false, "", responses, nil, nil); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return response, tx.Commit()
 }
 
-func updateCommitment(ctx context.Context, tx *sql.Tx, commitment storage.Commitment, deliveredQuestionSeq int64) error {
+func updateCommitment(ctx context.Context, tx *sql.Tx, commitment storage.Commitment, deliveredQuestionSeq int64) (*sessionevents.Event, error) {
 	q := botdb.New(tx)
 	row, err := q.GetCommitment(ctx, commitment.ID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return nil, err
 	}
 	var current botcommitment.State
 	if row.BotID == commitment.BotID {
@@ -74,11 +70,22 @@ func updateCommitment(ctx context.Context, tx *sql.Tx, commitment storage.Commit
 		next, err = current.Edit(commitment.Status, commitment.QuestionSeq, commitment.CheckAt)
 	}
 	if errors.Is(err, storage.ErrCommitmentNotOpen) {
-		return fmt.Errorf("#%d: %w", commitment.ID, err)
+		return nil, fmt.Errorf("#%d: %w", commitment.ID, err)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var response *sessionevents.Event
+	if current.QuestionSeq != 0 && current.QuestionSeq != next.QuestionSeq {
+		response, err = resolveTaskQuestion(ctx, tx, commitment.ID, next.QuestionSeq == 0)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return response, saveCommitmentEdit(ctx, q, commitment, next)
+}
+
+func saveCommitmentEdit(ctx context.Context, q *botdb.Queries, commitment storage.Commitment, next botcommitment.State) error {
 	if err := writeCommitmentState(ctx, q, commitment, next); err != nil {
 		return err
 	}
@@ -147,7 +154,7 @@ func (s *Store) DropCommitment(id int64, why string, at time.Time) error {
 			return err
 		}
 	}
-	if err := writeClosedCommitment(ctx, q, id, storage.CommitmentDropped, why, at); err != nil {
+	if err := writeClosedCommitment(ctx, tx, id, storage.CommitmentDropped, why, at); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -155,9 +162,9 @@ func (s *Store) DropCommitment(id int64, why string, at time.Time) error {
 
 // closeDelivered closes as done the commitments a delivery written in the
 // same transaction delivers.
-func closeDelivered(ctx context.Context, q *botdb.Queries, ids []int64, at time.Time) error {
+func closeDelivered(ctx context.Context, tx *sql.Tx, ids []int64, at time.Time) error {
 	for _, id := range ids {
-		if err := closeDeliveredCommitment(ctx, q, id, at); err != nil {
+		if err := closeDeliveredCommitment(ctx, tx, id, at); err != nil {
 			return err
 		}
 	}
@@ -168,9 +175,9 @@ func closeDelivered(ctx context.Context, q *botdb.Queries, ids []int64, at time.
 // delivers. The answer was refused up front for any that could not close, so
 // one that cannot close now was taken up again later in the turn and stays
 // open.
-func closeAnswered(ctx context.Context, q *botdb.Queries, ids []int64, at time.Time) error {
+func closeAnswered(ctx context.Context, tx *sql.Tx, ids []int64, at time.Time) error {
 	for _, id := range ids {
-		err := closeDeliveredCommitment(ctx, q, id, at)
+		err := closeDeliveredCommitment(ctx, tx, id, at)
 		if err != nil && !errors.Is(err, storage.ErrCommitmentNotOpen) && !errors.Is(err, storage.ErrCommitmentWorking) {
 			return err
 		}
@@ -200,18 +207,22 @@ func checkCommitmentDelivery(ctx context.Context, q *botdb.Queries, id int64) er
 	return wrapClosureError(id, taskActivity(row).CheckClose(storage.CommitmentDone))
 }
 
-func closeDeliveredCommitment(ctx context.Context, q *botdb.Queries, id int64, at time.Time) error {
+func closeDeliveredCommitment(ctx context.Context, tx *sql.Tx, id int64, at time.Time) error {
+	q := botdb.New(tx)
 	if err := checkCommitmentDelivery(ctx, q, id); err != nil {
 		return err
 	}
-	if err := writeClosedCommitment(ctx, q, id, storage.CommitmentDone, "", at); err != nil {
+	if err := writeClosedCommitment(ctx, tx, id, storage.CommitmentDone, "", at); err != nil {
 		return err
 	}
 	return q.DropDeliveredResults(ctx, id)
 }
 
-func writeClosedCommitment(ctx context.Context, q *botdb.Queries, id int64, status, note string, at time.Time) error {
-	return q.CloseCommitment(ctx, botdb.CloseCommitmentParams{
+func writeClosedCommitment(ctx context.Context, tx *sql.Tx, id int64, status, note string, at time.Time) error {
+	if _, err := resolveTaskQuestion(ctx, tx, id, false); err != nil {
+		return err
+	}
+	return botdb.New(tx).CloseCommitment(ctx, botdb.CloseCommitmentParams{
 		ID: id, Status: status, Note: nullDBString(note), ClosedAtMs: sql.NullInt64{Int64: timeToMs(at), Valid: true},
 	})
 }

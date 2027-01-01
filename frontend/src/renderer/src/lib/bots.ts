@@ -1,4 +1,4 @@
-import type { ACPPermission, Attachment, Bot, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
+import type { ACPPermission, Attachment, Bot, BotActivity, BotActivityEvent, BotAvatar, BotColor, BotFileName, BotOwed, BotOwedThread, BotShape, BotThreadActivity, MCPAppEvent, MCPEntrypoint, MessageDelivery, SessionEvent } from '@/lib/api/types'
 import { contextChips, messageContexts } from '@/lib/messageBlocks'
 import { completedAppResults, type AppToolResult } from '@/lib/appTool'
 import type { ComposerContext, ReplyTarget } from '@/lib/messageContext'
@@ -77,6 +77,42 @@ export function taskBrief(text: string): string {
   if (line.length <= 180) return line
   const cut = line.slice(0, 181)
   return cut.match(/^.{60,}[.!?](?= )/)?.[0] ?? `${cut.replace(/\s+\S*$/, '')}…`
+}
+
+export type TaskRow = { id: string; title: string; step: string; at?: string; task?: BotOwed; form?: SessionEvent }
+
+export function taskSections(botName: string, activity: { owed: BotOwed[]; items: BotActivity[]; questions: SessionEvent[] }) {
+  const waiting: TaskRow[] = []
+  const working: TaskRow[] = []
+  const resolved: TaskRow[] = []
+  const stopped: TaskRow[] = []
+  const forms = new Map(activity.questions.map((event) => [event.seq, event]))
+  const add = (task: BotOwed, at = task.opened_at) => {
+    const [label, group] = taskState(task)
+    const form = task.question_seq ? forms.get(task.question_seq) : undefined
+    if (form) forms.delete(form.seq)
+    const title = taskName(task)
+    const answered = form?.permission?.status === 'selected'
+    const question = form?.permission?.questions?.[0]?.question || task.question
+    const step = answered ? 'Answer received' : question || task.next || (task.request !== title ? task.request : label)
+    const row = { id: String(task.id), title, step, at, task, form }
+    if (group === 'Stopped') stopped.push(row)
+    else if (group === 'Done') resolved.push(row)
+    else if (!answered && task.status === 'waiting_for_user') waiting.push(row)
+    else working.push(row)
+  }
+  for (const task of activity.owed) add(task)
+  for (const item of activity.items) {
+    if (item.kind === 'task') add(item.task, item.at)
+  }
+  for (const form of forms.values()) {
+    const permission = form.permission
+    if (!permission?.questions?.length || permission.status !== 'pending') continue
+    const fields = permission.questions
+    const step = fields.length > 1 ? fields.length + ' questions' : botName
+    waiting.push({ id: permission.id, title: fields[0].question, step, at: form.at, form })
+  }
+  return { waiting, working, resolved, stopped }
 }
 
 export type ConnectedTaskThread = {

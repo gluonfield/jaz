@@ -411,7 +411,7 @@ func (s *Store) finishSessionTurn(id, status, errorMessage string, at time.Time,
 		if !queued {
 			continue
 		}
-		if err := closeAnswered(ctx, botdb.New(tx), delivery.Closes, at); err != nil {
+		if err := closeAnswered(ctx, tx, delivery.Closes, at); err != nil {
 			return err
 		}
 	}
@@ -440,7 +440,7 @@ func (s *Store) QueueTurn(delivery storage.TurnDelivery) error {
 		if !queued {
 			return fmt.Errorf("%s: %w", delivery.SessionID, storage.ErrSessionNotFound)
 		}
-		if err := closeDelivered(ctx, botdb.New(tx), delivery.Closes, time.Now()); err != nil {
+		if err := closeDelivered(ctx, tx, delivery.Closes, time.Now()); err != nil {
 			return err
 		}
 		return tx.Commit()

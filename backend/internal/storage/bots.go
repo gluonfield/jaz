@@ -4,8 +4,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
+
+type TaskQuestionStore interface {
+	AskCommitment(Commitment, sessionevents.Event) (sessionevents.Event, error)
+}
 
 var ErrBotNotFound = errors.New("bot not found")
 

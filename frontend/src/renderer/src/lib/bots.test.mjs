@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { botChat, connectedTaskThreads, dragSections, lastBotId, placePin, rememberBot, subtasksDoing, taskBrief, taskName, taskState } from './bots'
+import { botChat, connectedTaskThreads, dragSections, lastBotId, placePin, rememberBot, subtasksDoing, taskBrief, taskName, taskSections, taskState } from './bots'
 import { outboxTranscript } from './outbox'
 import { mergeEarlierHistory } from './sessionHistory'
 
@@ -373,4 +373,14 @@ test('remembered bot selection stays isolated per workspace', () => {
     if (prev) Object.defineProperty(globalThis, 'localStorage', prev)
     else delete globalThis.localStorage
   }
+})
+
+test('task forms stay paired by sequence when other tasks get replies', () => {
+  const owed = [1, 2].map((id) => ({ id, status: 'waiting_for_user', request: 'Choose', question_seq: id, reply_seq: 10 }))
+  const questions = [3, 2, 1].map((seq) => ({
+    seq, permission: { id: 'p' + seq, status: seq === 1 ? 'selected' : 'pending', questions: [{ question: 'Choice ' + seq }] },
+  }))
+  const { waiting, working } = taskSections('Bot', { owed, items: [], questions })
+  expect(waiting.map((row) => [row.id, row.form.seq])).toEqual([['2', 2], ['p3', 3]])
+  expect(working.map((row) => [row.id, row.step])).toEqual([['1', 'Answer received']])
 })

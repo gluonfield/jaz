@@ -13,6 +13,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -209,7 +210,7 @@ func testAskUserMCPRoundTrip(t *testing.T, steered bool, mode string) {
 	}
 	wantHistory := make(map[string][]string, len(permission.Questions))
 	for _, question := range permission.Questions {
-		wantHistory[question.ID] = trimmedAnswers(want[question.ID].Answers)
+		wantHistory[question.ID] = protocol.TrimmedAnswers(want[question.ID].Answers)
 	}
 	if len(storedEvents) != 2 || storedEvents[1].Type != "permission_response" ||
 		storedEvents[1].Permission == nil || !reflect.DeepEqual(storedEvents[1].Permission.Answers, wantHistory) {
@@ -256,7 +257,7 @@ func TestAskUserWaiterEndKeepsQuestionOpen(t *testing.T) {
 			}
 			questions := sessionevents.Questions(saved)
 			open := origin != "user_stop"
-			if len(questions) != 1 || sessionevents.QuestionOpen(questions[0]) != open || manager.AwaitsAnswer(session.ID) != open {
+			if len(questions) != 1 || questions[0].QuestionOpen() != open || manager.AwaitsAnswer(session.ID) != open {
 				t.Fatalf("saved questions = %+v", questions)
 			}
 			restarted := NewManager(store, Config{}, nil)
@@ -345,6 +346,18 @@ func TestAskUserAcceptedAnswerWinsConcurrentCancellation(t *testing.T) {
 	case <-held.claimed:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+	available := make(chan bool, 1)
+	go func() {
+		available <- manager.AwaitsAnswer(session.ID)
+	}()
+	select {
+	case waiting := <-available:
+		if !waiting {
+			t.Fatal("question disappeared before its answer was durable")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a slow response write blocked permission queries")
 	}
 	cancel()
 	select {

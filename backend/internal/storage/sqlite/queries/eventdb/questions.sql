@@ -19,7 +19,7 @@ SELECT EXISTS (
 );
 
 -- name: ListSessionQuestionEvents :many
-SELECT seq, type, permission
+SELECT seq, type, permission, created_at_ms
 FROM session_events
 WHERE thread_id = sqlc.arg(thread_id)
   AND type IN ('permission_request', 'permission_response')

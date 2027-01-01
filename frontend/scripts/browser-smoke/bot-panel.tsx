@@ -358,8 +358,12 @@ export async function exerciseBotPanel(): Promise<void> {
       await click('Choose the bot chat')
       await until('Missing question in the right pane', () => Boolean(tabpanel().querySelector('input[type=radio]')))
       await both('reply')
-      tabpanel().querySelector<HTMLInputElement>('input[type=radio]')!.click()
+      const chatChoice = left.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]
+      chatChoice.click()
+      const paneChoice = tabpanel().querySelector<HTMLInputElement>('input[type=radio]')!
+      paneChoice.click()
       await settle()
+      if (!chatChoice.checked || !paneChoice.checked) throw new Error('The two forms changed each other’s draft')
       const send = [...tabpanel().querySelectorAll('button')].at(-1)!
       send.click()
       await until('Question answer was not delivered', () => questionAnswered)

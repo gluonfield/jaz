@@ -39,6 +39,7 @@ type Querier interface {
 	ListFinishedBotWork(ctx context.Context, beforeMs sql.NullInt64) ([]string, error)
 	ListMemberships(ctx context.Context) ([]BotMembership, error)
 	ListOpenCommitments(ctx context.Context, botID string) ([]BotCommitment, error)
+	OpenTaskQuestion(ctx context.Context, id int64) (OpenTaskQuestionRow, error)
 	OpenedTask(ctx context.Context, arg OpenedTaskParams) (bool, error)
 	PinBot(ctx context.Context, arg PinBotParams) error
 	RecordTaskReply(ctx context.Context, arg RecordTaskReplyParams) error

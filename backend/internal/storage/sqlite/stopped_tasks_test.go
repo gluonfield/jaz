@@ -40,7 +40,7 @@ func TestStoppedTaskPersistsDormancyAndRetiresOnlyItsOldIntentOnResume(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateCommitment(storage.Commitment{ID: dependent.ID, BotID: bot.ID, DependsOn: []int64{task.ID}}); err != nil {
+	if _, err := s.UpdateCommitment(storage.Commitment{ID: dependent.ID, BotID: bot.ID, DependsOn: []int64{task.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	transition := func(status, reason string) error {
@@ -126,7 +126,7 @@ func TestStoppedTaskPersistsDormancyAndRetiresOnlyItsOldIntentOnResume(t *testin
 		t.Fatal("new direct worker bypassed dormancy")
 	}
 	for _, status := range []string{storage.CommitmentInProgress, storage.CommitmentPending, storage.CommitmentWaitingForUser} {
-		if err := s.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Status: status}); err == nil {
+		if _, err := s.UpdateCommitment(storage.Commitment{ID: task.ID, BotID: bot.ID, Status: status}); err == nil {
 			t.Fatalf("ordinary %s update resumed task", status)
 		}
 	}

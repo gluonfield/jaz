@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowUp, ChevronRight, CornerDownRight } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -9,13 +9,12 @@ import { Collapse } from '@/components/ui/Collapse'
 import { botActivityQuery } from '@/lib/api/bots'
 import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
 import type { Bot, BotOwed, BotOwedThread, BotThreadActivity, SessionEvent } from '@/lib/api/types'
-import { type ConnectedTaskThread, connectedTaskThreads, taskName, taskState } from '@/lib/bots'
+import { type ConnectedTaskThread, type TaskRow, connectedTaskThreads, taskName, taskSections } from '@/lib/bots'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { clockTime, dayLabel, formatDuration, relativeTime } from '@/lib/format/time'
 import { keys } from '@/lib/query/keys'
-import { replyExcerpt } from '@/lib/reply'
+import { eventAnchor, replyExcerpt } from '@/lib/reply'
 
-type Row = { id: string; title: string; step: string; at?: string; task?: BotOwed; form?: SessionEvent }
 type Selection = { selected?: string; select: (id?: string) => void }
 
 export function BotActivity({ bot, events, selected, select }: Selection & { bot: Bot; events: SessionEvent[] }) {
@@ -23,37 +22,14 @@ export function BotActivity({ bot, events, selected, select }: Selection & { bot
   const now = useNow()
   if (activity.isPending) return <p className="text-[13px] text-ink-3">Loading tasks…</p>
   if (!activity.data) return <p role="alert" className="text-[13px] text-danger">Couldn’t load tasks.</p>
-  const { owed, items, started, questions } = activity.data
-  const waiting: Row[] = []
-  const working: Row[] = []
-  const resolved: Row[] = []
-  const stopped: Row[] = []
-  const forms = new Map(questions.map((event) => [event.seq, event]))
-  const tasks = [...owed.map((task) => ({ task, at: task.opened_at })), ...items.filter((item) => item.kind === 'task')]
-  for (const { task, at } of tasks) {
-    const [label, group] = taskState(task)
-    const form = task.question_seq ? forms.get(task.question_seq) : undefined
-    if (form) forms.delete(form.seq)
-    const title = taskName(task)
-    const answered = form?.permission?.status === 'selected'
-    const step = answered ? 'Answer received' : form?.permission?.questions?.[0]?.question || task.question || task.next || (task.request !== title ? task.request : label)
-    const row = { id: String(task.id), title, step, at, task, form }
-    if (group === 'Stopped') stopped.push(row)
-    else if (group === 'Done') resolved.push(row)
-    else if (!answered && task.status === 'waiting_for_user') waiting.push(row)
-    else working.push(row)
-  }
-  for (const form of forms.values()) {
-    const fields = form.permission?.questions
-    if (!fields?.length) continue
-    waiting.push({ id: form.permission!.id, title: fields[0].question, step: fields.length > 1 ? fields.length + ' questions' : bot.name, at: form.at, form })
-  }
+  const { started, items } = activity.data
+  const { waiting, working, resolved, stopped } = taskSections(bot.name, activity.data)
   const threads = items.filter((item) => item.kind !== 'task')
-  const current = selected && [...waiting, ...working, ...resolved, ...stopped].find((row) => row.id === selected)
   if (selected) {
+    const current = [...waiting, ...working, ...resolved, ...stopped].find((row) => row.id === selected)
     return (
-      <TaskChat key={selected} bot={bot} row={current || undefined} events={events} onBack={() => select()}>
-        {current && current.task && connectedTaskThreads(current.task, started).map((entry) => (
+      <TaskChat key={selected} bot={bot} row={current} events={events} onBack={() => select()}>
+        {current?.task && connectedTaskThreads(current.task, started).map((entry) => (
           <ThreadLink key={entry.id} line={connectedThreadLine(entry, now)} depth={entry.depth}>
             <ChevronRight size={14} aria-hidden className="shrink-0 text-ink-3" />
           </ThreadLink>
@@ -79,7 +55,7 @@ export function BotActivity({ bot, events, selected, select }: Selection & { bot
 }
 
 function Band({ title, rows, empty, waiting, folded, now, select }: {
-  title: string; rows: Row[]; empty?: string; waiting?: boolean; folded?: boolean; now: number; select: Selection['select']
+  title: string; rows: TaskRow[]; empty?: string; waiting?: boolean; folded?: boolean; now: number; select: Selection['select']
 }) {
   const [open, setOpen] = useState(!folded)
   const [first, setFirst] = useState(rows[0]?.id)
@@ -124,10 +100,11 @@ function Band({ title, rows, empty, waiting, folded, now, select }: {
 }
 
 function TaskChat({ bot, row, events, onBack, children }: {
-  bot: Bot; row?: Row; events: SessionEvent[]; onBack: () => void; children: ReactNode
+  bot: Bot; row?: TaskRow; events: SessionEvent[]; onBack: () => void; children: ReactNode
 }) {
   const viewer = useIsCloudViewer()
   const task = row?.task
+  const pending = row?.form?.permission?.status === 'pending'
   const workers = task?.threads?.filter((thread) => !thread.parent_id || thread.parent_id === bot.id)
   const messages = task ? events.flatMap(({ room_message: room }) => room?.task?.ids.includes(task.id) ? [room.text] : []) : []
   return (
@@ -151,10 +128,12 @@ function TaskChat({ bot, row, events, onBack, children }: {
         {messages.map((text, i) => <RenderedMarkdown key={i} text={text} />)}
         {row && !row.form && !messages.includes(row.step) && row.step !== task?.request && <RenderedMarkdown text={row.step} />}
         {!row && <p role="status" className="text-ink-2">This question is no longer open.</p>}
-        {row?.form && (!viewer || row.form.permission?.status !== 'pending') && <QuestionPermissionCard key={row.form.permission?.id} event={row.form} />}
+        {row?.form && (viewer && pending
+          ? <p>{row.step}</p>
+          : <QuestionPermissionCard key={row.form.permission?.id} event={row.form} />)}
         <div>{children}</div>
       </div>
-      {task && !viewer && row?.form?.permission?.status !== 'pending' && <TaskReply bot={bot} task={task} />}
+      {task && !viewer && !pending && <TaskReply key={task.question_seq} bot={bot} task={task} />}
     </div>
   )
 }
@@ -162,49 +141,45 @@ function TaskChat({ bot, row, events, onBack, children }: {
 function TaskReply({ bot, task }: { bot: Bot; task: BotOwed }) {
   const client = useQueryClient()
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [sent, setSent] = useState(false)
-  const send = async () => {
-    if (busy || !text.trim()) return
-    setBusy(true)
-    setError('')
-    try {
-      const question = task.question_seq && task.question
-      await submitThreadTurn(bot.id, {
-        client_request_id: newThreadRequestID(),
-        text: question ? text.trim() : `Re: ${taskName(task)} (#${task.id})\n\n${text.trim()}`,
-        contexts: question ? [{ type: 'reply', role: 'assistant', id: `e${bot.id}:${task.question_seq}`, text: replyExcerpt(question) }] : undefined,
+  const reply = useMutation({
+    mutationFn: (requestId: string) => {
+      const anchor = eventAnchor({ session_id: bot.id, seq: task.question_seq })
+      const target = anchor && task.question ? { id: anchor, text: replyExcerpt(task.question) } : undefined
+      return submitThreadTurn(bot.id, {
+        client_request_id: requestId,
+        text: target ? text.trim() : `Re: ${taskName(task)} (#${task.id})\n\n${text.trim()}`,
+        contexts: target ? [{ type: 'reply', role: 'assistant', ...target }] : undefined,
       })
-      setSent(true)
+    },
+    onSuccess: () => {
       setText('')
       void client.invalidateQueries({ queryKey: keys.sessionMessages(bot.id) })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t send reply.')
-    } finally {
-      setBusy(false)
-    }
+    },
+  })
+  const send = () => {
+    if (reply.isPending || !text.trim()) return
+    reply.mutate(reply.isError ? reply.variables : newThreadRequestID())
   }
   return (
     <div className="m-3 rounded-2xl border border-border bg-surface p-2">
       <div className="flex items-end gap-1">
-        <textarea rows={2} aria-label="Reply in chat" placeholder={`Reply to ${bot.name}…`} value={text} disabled={busy}
+        <textarea rows={2} aria-label="Reply in chat" placeholder={`Reply to ${bot.name}…`} value={text} disabled={reply.isPending}
           onChange={(event) => {
-            setSent(false)
+            if (reply.isSuccess || reply.isError) reply.reset()
             setText(event.target.value)
           }} className="min-w-0 flex-1 resize-none p-1 text-[13px] outline-none"
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
             event.preventDefault()
-            void send()
+            send()
           }} />
-        <button type="button" onClick={send} disabled={!text.trim() || busy} aria-label="Send reply"
+        <button type="button" onClick={send} disabled={!text.trim() || reply.isPending} aria-label="Send reply"
           className="grid size-7 cursor-pointer place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40">
           <ArrowUp size={16} />
         </button>
       </div>
-      {sent && <p role="status" className="px-1 text-xs text-ink-3">Reply sent</p>}
-      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {reply.isSuccess && <p role="status" className="px-1 text-xs text-ink-3">Reply sent</p>}
+      {reply.isError && <p role="alert" className="text-xs text-danger">{reply.error.message}</p>}
     </div>
   )
 }

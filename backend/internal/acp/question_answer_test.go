@@ -116,7 +116,7 @@ func TestQuestionAnswerSurvivesStartupAndAdmissionRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	questions := sessionevents.Questions(saved)
-	if len(questions) != 1 || sessionevents.QuestionOpen(questions[0]) || questions[0].Answers["choice"][0] != "Phased" {
+	if len(questions) != 1 || questions[0].QuestionOpen() || questions[0].Answers["choice"][0] != "Phased" {
 		t.Fatalf("saved answer = %+v", questions)
 	}
 }
@@ -179,7 +179,7 @@ func TestOnlyStopCancelsLiveAndRestoredQuestions(t *testing.T) {
 				saved, err := store.LoadSessionQuestionEvents(thread.SessionID)
 				questions := sessionevents.Questions(saved)
 				if action == "user_input" {
-					if err != nil || len(questions) != 1 || !sessionevents.QuestionOpen(questions[0]) {
+					if err != nil || len(questions) != 1 || !questions[0].QuestionOpen() {
 						t.Fatalf("unrelated input closed question: %+v, %v", questions, err)
 					}
 					return

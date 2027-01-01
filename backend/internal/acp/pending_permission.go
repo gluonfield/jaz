@@ -2,7 +2,6 @@ package acp
 
 import (
 	"context"
-
 	"slices"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
@@ -21,6 +20,7 @@ type pendingPermission struct {
 	prepareAnswers answerPreparer
 	answer         chan permissionAnswer
 	published      chan struct{}
+	resolving      bool // The writer owns delivery to answer, even if the caller detaches.
 	err            error
 }
 
@@ -72,19 +72,16 @@ func (m *Manager) awaitPermissionAnswer(ctx context.Context, job *jobState, perm
 		return answer
 	case <-ctx.Done():
 		m.permissionMu.Lock()
-		if m.pendingPermission[permission.ID] == nil {
-			m.permissionMu.Unlock()
-			return <-pending.answer
-		}
-		if len(permission.Questions) > 0 {
-			delete(m.pendingPermission, permission.ID)
-			m.permissionMu.Unlock()
-			m.removeJobPermission(job, permission.ID)
-			return permissionAnswer{}
-		}
+		wait := m.pendingPermission[permission.ID] == nil || pending.resolving
 		delete(m.pendingPermission, permission.ID)
 		m.permissionMu.Unlock()
+		if wait {
+			return <-pending.answer
+		}
 		m.removeJobPermission(job, permission.ID)
+		if len(permission.Questions) > 0 {
+			return permissionAnswer{}
+		}
 		permission.Status = "cancelled"
 		permission.Origin = "unknown"
 		m.publishPermission(job, permission, "permission_response")
@@ -150,6 +147,9 @@ func (m *Manager) takePendingPermissionsLocked(sessionID, answering string) []*p
 func (m *Manager) cancelPendingPermissionList(pending []*pendingPermission, origin string) {
 	for _, candidate := range pending {
 		<-candidate.published
+		if candidate.resolving {
+			continue
+		}
 		if len(candidate.request.Questions) > 0 {
 			if job := m.jobByID(candidate.sessionID); job != nil {
 				m.removeJobPermission(job, candidate.request.ID)
