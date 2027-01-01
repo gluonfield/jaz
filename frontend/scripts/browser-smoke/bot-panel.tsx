@@ -8,9 +8,10 @@ import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { getAppearance, setAppearance } from '@/lib/appearance'
 import { botActivityQuery, botsQuery } from '@/lib/api/bots'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
-import { fullTime } from '@/lib/format/time'
+import { apiServerMode, setApiServerMode } from '@/lib/api/client'
+import { keys } from '@/lib/query/keys'
 import { Route as botsIndexRoute } from '@/routes/bots.index'
-import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun } from '@/lib/api/types'
+import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun, SessionEvent } from '@/lib/api/types'
 
 // A bot's side panel against a stubbed server: what it owes, is doing and
 // did, its routines and their actions, and its AGENTS.md and MEMORY.md edited
@@ -20,17 +21,14 @@ export async function exerciseBotPanel(): Promise<void> {
   const bot: Bot = { id: 'panel', kind: 'bot', name: 'Jaz Self Improvement Bot', agent: 'codex', model: 'an-unusually-long-model-name-to-test-truncation', avatar: { shape: 'hex', color: 'amber' }, unread: false, status: 'idle', updated_at: minutes(0) }
   const owed: BotOwed[] = [
     { id: 4, name: 'Keep delegated work visible', request: 'Keep bot tasks and their results visible across delegated work, restarts and follow-up conversations', next: 'The diff review is checking that results survive a restart. The design review already passed. After both land, the bot rechecks the sidebar counts and the follow-up conversation links, then reports back here with screenshots of both themes.', status: 'in_progress', moving: true, opening_seq: 3, threads: [{ id: 'side-a', title: 'Commitments and lost results', state: 'working' }] },
-    { id: 3, request: 'Which fixes matter this week', status: 'in_progress', threads: [{ id: 'side-e', title: 'Fixes triage', state: 'finished' }] },
     { id: 6, request: 'Compare the supplier quotes', status: 'stopped', threads: [{ id: 'side-h', title: 'Quote comparison', state: 'finished' }] },
     { id: 5, request: 'Overnight stress run; done when all overnight checks pass and their results are reviewed', status: 'pending', blocked: true, opening_seq: 9 },
-    { id: 2, request: 'Pause prompt suggestions on hidden turns', status: 'waiting_for_user', question_seq: 15, opening_seq: 4 },
-    { id: 8, request: 'Choose public artifact sharing defaults', status: 'waiting_for_user', question_seq: 16, threads: [{ id: 'sharing-audit', title: 'Sharing audit', state: 'finished' }] },
+    { id: 2, question: 'Should suggestions return when the chat is visible?', request: 'Pause prompt suggestions on hidden turns', status: 'waiting_for_user', question_seq: 15, opening_seq: 4 },
     { id: 9, request: 'Choose the bot chat sync direction between Jaz and its connected agents', status: 'waiting_for_user', question_seq: 17 },
-    { id: 10, request: 'Resolve deferred bot identity changes', status: 'waiting_for_user', question_seq: 18 },
-    { id: 1, request: 'Capacity test with 20 threads', status: 'in_progress', threads: [{ id: 'side-f', title: 'Capacity harness', state: 'finished' }, { id: 'side-g', title: 'Capacity run', state: 'failed' }] },
     { id: 7, request: 'Run the login suites', status: 'in_progress', moving: true, threads: [{ id: 'side-i', title: 'Login suites', state: 'background' }, { id: 'side-j', title: 'Login fix', state: 'finished' }] },
   ]
-  // Closed tasks join the history; their threads show only in their modal.
+  owed.forEach((task, index) => { task.opened_at = minutes(5 + index * 3) })
+  // Closed tasks retain their worker links.
   // Older servers also listed commitments and memory changes as rows of their
   // own; the panel drops them.
   const facesClosed = minutes(20)
@@ -86,13 +84,31 @@ export async function exerciseBotPanel(): Promise<void> {
   const original = '# Memory\n\n- Nothing merges before an audit [Source: review_notes]\n- Augustinas reviews every release\n'
   let memory: BotFile = { name: 'MEMORY.md', content: original, version: 'm1', updated_at: minutes(62) }
   const requests: { method: string; path: string; body?: { content?: string; version?: string; status?: string } }[] = []
+  const previousMode = apiServerMode()
+  const question: SessionEvent = { session_id: bot.id, at: minutes(17), seq: 17, type: 'permission_request', permission: {
+    id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', is_other: true, options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
+  } }
+  const events: SessionEvent[] = [question, { session_id: bot.id, seq: 18, at: minutes(15), type: 'room_message', room_message: {
+    name: bot.name, speaker: 'bot', text: '[Release notes](/workspace/release.md)',
+  } }]
+  const apps = ['Sync report', 'Audit results', 'Traffic overview'].map((title, i) => ({
+    id: 'app-' + i, title, kind: i === 1 ? 'document' : 'app', updated_at: minutes(i), source_thread_id: bot.id, status: 'active',
+  }))
+  const opened: string[] = []
   let activityFails = false
   let filesFail = false
   let questionAnswered = false
+  let replySent = false
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
-    if (url.pathname === '/v1/sessions/panel/interactive-response') {
+    if (url.pathname === '/v1/threads/panel/turns' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body))
+      replySent = body.mode === 'steer' && body.text === 'Yes, when visible.' && body.contexts?.[0]?.id === 'epanel:15'
+      return Response.json({ ok: true })
+    }
+    if (url.pathname === '/v1/apps') return Response.json({ apps })
+    if (url.pathname === `/v1/${apiServerMode() === 'cloud' ? 'threads' : 'sessions'}/panel/interactive-response`) {
       const body = JSON.parse(String(init?.body))
       questionAnswered = body.request_id === 'question-sync' && body.answers.direction.answers.join() === 'Jaz to agents'
       return Response.json({ ok: true })
@@ -116,7 +132,7 @@ export async function exerciseBotPanel(): Promise<void> {
         if (activityFails) {
           return json({ error: 'Unavailable' }, 503)
         }
-        return json({ items: activity, owed, started })
+        return json({ items: activity, owed, started, questions: questionAnswered ? [] : [question] })
       case 'GET /v1/bots/panel/files':
         return filesFail ? json({ error: 'Unavailable' }, 503) : json({ files: [agents, memory] })
       case 'PUT /v1/bots/panel/files/MEMORY.md':
@@ -148,6 +164,11 @@ export async function exerciseBotPanel(): Promise<void> {
   element.className = 'bg-bg'
   document.body.append(element)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  for (const [i, app] of apps.entries()) {
+    client.setQueryData(keys.appPreview(app.id, app.updated_at), i === 1
+      ? { entryPath: 'audit.md', content: '# Audit results\n\nAll three services passed their checks.\n\n## Follow-up\n\nCheck mobile upload speeds.' }
+      : { entryPath: 'index.html', content: `<section style="padding:30px;font:600 27px system-ui">${app.title}<svg viewBox="0 0 300 140"><polyline points="0,115 40,100 90,110 130,70 170,75 195,57 230,64 300,19" stroke="${i ? '#45817c' : '#ac784a'}" stroke-width="4" fill="none"/></svg></section>` })
+  }
   const originalLastBot = localStorage.getItem('jaz.lastBot')
   localStorage.removeItem('jaz.lastBot')
   const rootRoute = createRootRoute()
@@ -160,14 +181,23 @@ export async function exerciseBotPanel(): Promise<void> {
         <aside className="hidden w-[260px] flex-col sm:flex">
           <BotsPanel mobile={false} />
         </aside>
-        <div className="hidden min-w-0 flex-1 p-6 sm:block">
-          <PermissionCard event={{ session_id: 'panel', seq: 17, at: minutes(0), type: 'permission_request', permission: {
-            id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
-          } }} />
+        <div id="left-chat" className="min-w-0 flex-1 overflow-y-auto px-12 py-6">
+          <h2 className="py-6 text-lg font-medium">{bot.name}</h2>
+          <PermissionCard event={question} />
+          {owed.map((task) => (
+            <div key={task.id} className="my-10 flex flex-col gap-5 text-sm">
+              <p className="max-w-[75%] self-end rounded-2xl bg-surface px-4 py-3">{task.request}</p>
+              <p>{task.next || task.question || task.threads?.[0]?.title}</p>
+            </div>
+          ))}
         </div>
-        <div className="w-[var(--side-panel-width,300px)] shrink-0 bg-surface">
+        <div className="w-[var(--side-panel-width,400px)] shrink-0 border-l border-border bg-bg">
           <BotDetails
             bot={bot}
+            session={{ id: bot.id }}
+            events={events}
+            onOpenFile={(file) => opened.push(file.path)}
+            onAdd={(tab) => { if (typeof tab === 'object' && 'kind' in tab && tab.kind === 'published-app') opened.push(tab.app.id) }}
             focusName={false}
             working={false}
             threads={[]}
@@ -237,7 +267,7 @@ export async function exerciseBotPanel(): Promise<void> {
   const editor = () => document.querySelector<HTMLElement>('[role="dialog"] .ProseMirror')
   const group = (name: string) => document.querySelector<HTMLElement>(`section[aria-label="${name}"]`)
   const groupOf = (title: string) => find(title)?.closest('section')?.getAttribute('aria-label')
-  const tasksShown = () => Boolean(group('Blocked'))
+  const tasksShown = () => Boolean(group('Waiting on you'))
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
   const openFile = async (name: string) => {
     await click(name)
@@ -245,8 +275,6 @@ export async function exerciseBotPanel(): Promise<void> {
       document.activeElement === editor() && dialog()?.getAttribute('aria-label') === name && getComputedStyle(dialog()!).transform === 'none',
     )
   }
-  const body = () => [...dialog()?.querySelectorAll('header ~ *') ?? []].map((part) => part.textContent).join('')
-  const threadLines = () => [...dialog()?.querySelectorAll('[aria-label="Threads"] a') ?? []].map((line) => line.textContent).join('|')
   const selected = () => document.querySelector('[role="tablist"][aria-label="Bot details"] [aria-selected="true"]')
   const tabpanel = () => document.getElementById(selected()!.getAttribute('aria-controls')!)!
   const checkTabs = (where: string) => {
@@ -254,7 +282,7 @@ export async function exerciseBotPanel(): Promise<void> {
     const list = tablist.getBoundingClientRect()
     const card = tablist.parentElement!.getBoundingClientRect()
     const tabs = [...tablist.children]
-    if (tabs.map((tab) => tab.getAttribute('aria-label')).join() !== 'Activity,Routines,Identity' || list.left < card.left || list.right > card.right) {
+    if (tabs.map((tab) => tab.getAttribute('aria-label')).join() !== 'Tasks,Artifacts,Routines,Identity' || list.left < card.left || list.right > card.right) {
       throw new Error(`Bot panel: the named tabs did not fit ${where}`)
     }
     for (const tab of tabs) {
@@ -262,10 +290,10 @@ export async function exerciseBotPanel(): Promise<void> {
       const name = tab.getAttribute('aria-label')!
       const label = tab.querySelector('span')!
       const visible = label.getBoundingClientRect().width > 0 && getComputedStyle(label).opacity === '1'
-      const hit = [[-19.5, 0], [19.5, 0], [0, -19.5], [0, 19.5]].every(([x, y]) =>
+      const hit = [[-14, 0], [14, 0], [0, -14], [0, 14]].every(([x, y]) =>
         document.elementFromPoint(left + width / 2 + x, top + height / 2 + y)?.closest('[role="tab"]') === tab,
       )
-      if (!hit || !tab.querySelector('svg') || tab.getAttribute('title') !== name || visible !== (tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
+      if (!hit || !tab.querySelector('svg') || tab.getAttribute('title') !== name || visible !== (card.width > 285 || tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
         throw new Error(`Bot panel: ${name} does not have the right target, icon, tooltip or visible label ${where}`)
       }
     }
@@ -293,166 +321,98 @@ export async function exerciseBotPanel(): Promise<void> {
     client.setQueryData(botsQuery.queryKey, listed)
     await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
     dark(false)
-    await until('Activity did not open with tasks and history', () => selected() === find('Activity') && tasksShown() && text().includes('Notes cleanup'))
+    await until('Tasks did not open', () => selected() === find('Tasks') && tasksShown())
     if (mounts !== 2) throw new Error(`Bot panel: development StrictMode mounted ${mounts} times`)
-    if ([...tabpanel().querySelectorAll('h3')].some((heading) => heading.textContent === 'Now') || tabpanel().textContent?.includes('Reviewer')) {
-      throw new Error('Bot panel: the separate Now helper block is still visible')
-    }
-    if (find('Tasks')) {
-      throw new Error('Bot panel: tasks have a separate tab instead of appearing in Activity')
-    }
     const tabLayout = checkTabs('on the desktop panel')
-    const grouped = ['Active', 'Blocked', 'Recently done'].map((name) =>
-      [...group(name)?.querySelectorAll('li > button') ?? []].map((row) => row.firstElementChild?.textContent).join('|'),
-    )
-    const expected = [
-      'Keep delegated work visible|Which fixes matter this week|Capacity test with 20 threads|Run the login suites',
-      'Overnight stress run|Pause prompt suggestions on hidden turns|Choose public artifact sharing defaults|Choose the bot chat sync direction between Jaz and its connected agents|Resolve deferred bot identity changes',
-      'Calmer bot faces|Checked keyboard shortcuts|Restored agent settings',
-    ]
-    if (grouped.join('\n') !== expected.join('\n')) {
-      throw new Error(`Bot panel: tasks are not grouped by state with whole names, got ${grouped.join('\n')}`)
-    }
-    if (find('Calmer bot faces')?.title !== fullTime(facesClosed) || !find('Calmer bot faces')?.querySelector('time')?.textContent) {
-      throw new Error('Bot panel: the recent list lost completion times')
-    }
-    const headingColor = (name: string) => getComputedStyle(group(name)!.querySelector('h3')!).color
-    if (new Set(['Active', 'Blocked', 'Recently done'].map(headingColor)).size !== 3) {
-      throw new Error('Bot panel: status headings do not stand apart')
-    }
-    const long = find('Choose the bot chat sync direction')!.firstElementChild!
-    if (long.getBoundingClientRect().height < 36 || long.scrollWidth > long.clientWidth) {
-      throw new Error('Bot panel: a long task name is cut off instead of wrapping')
-    }
-    if (tabpanel().querySelector('details[open], [role="dialog"], [aria-expanded="true"]') || tabpanel().textContent?.includes(owed[0].request) || text().includes('Updated memory') || text().includes('Side chat')) {
-      throw new Error('Bot panel: a closed task or history row shows more than its name')
-    }
-    const rows = [...tabpanel().querySelectorAll('li > :first-child')].filter((row) => !row.closest('details')).map((row) => row.getBoundingClientRect())
-    if (rows.some((row) => row.height < 32 || row.left !== rows[0].left || row.right !== rows[0].right)) {
-      throw new Error('Bot panel: rows are shorter than one line or not aligned')
-    }
-    await capture('bot-panel-tasks')
-    dark(true)
-    await capture('bot-panel-tasks-dark')
-    dark(false)
-    await window.smoke.resize(390, 844)
-    await capture('bot-panel-tasks-phone')
-    if ([...tabpanel().querySelectorAll('section, li > *')].some((node) => node.getBoundingClientRect().right > innerWidth || node.getBoundingClientRect().left < 0)) {
-      throw new Error('Bot panel: tasks overflow on a phone')
-    }
-    if (checkTabs('on a phone') !== tabLayout) {
-      throw new Error('Bot panel: the tabs change size on a phone')
-    }
-    await window.smoke.resize(1200, 900)
-    element.querySelector<HTMLInputElement>('input[type="radio"]')!.focus()
-    await window.smoke.key('Space')
-    await click('Submit')
-    await until('the pending question did not accept its answer', () => questionAnswered && !find('Submit'))
-    const link = (thread: string) => document.querySelector<HTMLElement>(`a[href="/sessions/${thread}"]`)
-    const nested = Object.values(started).flat().map((thread) => thread.thread_id)
-    if (link('side-a') || nested.some(link) || text().includes('MEMORY.md') || tabpanel().querySelector('ul ul, svg')) {
-      throw new Error('Bot panel: the lists show a task\'s threads, threads under threads or raw memory changes')
-    }
-    await click(owed[0].name!)
-    await until('a task did not open a modal with its name, what was asked and all connected threads', () => dialog()?.querySelector('h2')?.textContent === owed[0].name && Boolean(link('side-a')) && Boolean(link('review-a1')) && Boolean(link('review-a2')))
-    if (router.state.location.pathname !== '/bots/panel' || dialog()!.querySelector('header')!.textContent !== `${owed[0].name}Working`) {
-      throw new Error('Bot panel: a task modal left the bot or lost its name or state')
-    }
-    if (!body().startsWith('The diff review is checking that results survive a restart. The design review already passed.Threads 3') || !body().endsWith('Full details')) {
-      throw new Error(`Bot panel: a task modal did not open on its short summary and threads: ${body()}`)
-    }
-    await capture('bot-panel-task-modal')
-    dark(true)
-    await capture('bot-panel-task-modal-dark')
-    dark(false)
-    const taskDialog = dialog()!
-    const collapsedHeight = taskDialog.getBoundingClientRect().height
-    let height = collapsedHeight
-    let jumped = false
-    let frame = 0
-    const checkFrame = () => {
-      const rect = taskDialog.getBoundingClientRect()
-      jumped ||= Math.abs(rect.top + rect.bottom - innerHeight) > 2 || rect.height < height - 1
-      height = rect.height
-      frame = requestAnimationFrame(checkFrame)
-    }
-    checkFrame()
-    try {
-      await click('Full details')
-      await until('Full details did not show the whole request and next step', () => taskDialog.querySelector('[aria-label="Request"] p')?.textContent === owed[0].request && taskDialog.querySelector('[aria-label="Next step"] p')?.textContent === owed[0].next)
-      await until('Full details did not finish expanding', () => height > collapsedHeight &&
-        !taskDialog.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running'))
-    } finally {
-      cancelAnimationFrame(frame)
-    }
-    if (jumped) throw new Error('Bot panel: Full details shrank or jumped off centre while opening')
-    await window.smoke.capture('bot-panel-task-modal-details')
-    dark(true)
-    await capture('bot-panel-task-modal-details-dark')
-    dark(false)
-    await click('Full details')
-    await until('Full details did not close', () => find('Full details')?.getAttribute('aria-expanded') === 'false' && Math.abs(taskDialog.getBoundingClientRect().height - collapsedHeight) < 1)
-    await window.smoke.resize(390, 844)
-    if (dialog()!.getBoundingClientRect().right > innerWidth) throw new Error('Bot panel: a task modal overflows on a phone')
-    await capture('bot-panel-task-modal-phone')
-    await window.smoke.resize(1200, 900)
     const activityKey = botActivityQuery(bot.id).queryKey
-    activityFails = true
-    await client.invalidateQueries({ queryKey: activityKey })
+    const left = element.querySelector<HTMLElement>('#left-chat')!
+    left.scrollTop = 185
     await settle()
-    if (!tasksShown() || !link('side-a') || !link('review-a2')) {
-      throw new Error('Bot panel: a failed background refresh hid the last loaded tasks or the open one')
+    const top = left.scrollTop
+    let scrolls = 0
+    left.addEventListener('scroll', () => { scrolls++ })
+    if (top <= 0) throw new Error('Left pane is not scrolled')
+    for (const mode of ['local', 'cloud'] as const) {
+      setApiServerMode(mode)
+      questionAnswered = false
+      await client.invalidateQueries({ queryKey: activityKey })
+      const both = async (name: string) => {
+        for (const theme of ['light', 'dark']) {
+          dark(theme === 'dark')
+          await capture(`details-${mode}-${name}-${theme}`)
+        }
+        dark(false)
+      }
+      await until('Missing task bands', () => tasksShown() && Boolean(group('Stopped')))
+      if (groupOf('Overnight stress run') !== 'Working' || groupOf('Choose the bot chat') !== 'Waiting on you') throw new Error('Task groups are wrong')
+      const waiting = group('Waiting on you')!
+      const gap = waiting.querySelectorAll('button')[1].getBoundingClientRect().top - waiting.querySelector('button')!.getBoundingClientRect().bottom
+      if (Math.abs(gap - 5) > 0.25) throw new Error('Unexpected hover gap ' + gap)
+      await both('tasks')
+      await click('Resolved')
+      await until('Closed worker missing from Resolved', () => groupOf('Calmer bot faces') === 'Resolved')
+      await settle()
+      group('Resolved')!.scrollIntoView({ block: 'end' })
+      await both('resolved')
+      await click('Resolved')
+      await click('Choose the bot chat')
+      await until('Missing question in the right pane', () => Boolean(tabpanel().querySelector('input[type=radio]')))
+      await both('reply')
+      tabpanel().querySelector<HTMLInputElement>('input[type=radio]')!.click()
+      await settle()
+      const send = [...tabpanel().querySelectorAll('button')].at(-1)!
+      send.click()
+      await until('Question answer was not delivered', () => questionAnswered)
+      await click('Tasks')
+      await click('Keep delegated work visible')
+      await until('Worker and nested threads missing', () => Boolean(tabpanel().querySelector('[href="/sessions/review-a2"]')))
+      await both('task')
+      await click('Tasks')
+      await click('Pause prompt suggestions')
+      replySent = false
+      const input = tabpanel().querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply in chat"]')!
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Yes, when visible.')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+      await click('Send reply')
+      await until('Plain reply missed its original question', () => replySent && text().includes('Reply sent'))
+      await click('Tasks')
+      await click('Artifacts')
+      await until('Real file and app targets missing', () => !!find('Release notes') && !!find('Sync report'))
+      await both('artifacts')
+      await click('Release notes')
+      await click('Sync report')
+      if (opened.splice(0).join() !== '/workspace/release.md,app-0') throw new Error('Artifacts did not use the reader and app tab')
+      await click('Routines')
+      await until('routines missing', () => !!find('Heartbeat'))
+      await both('routines')
+      await click('Identity')
+      await until('Missing effort setting', () => tabpanel().textContent!.includes('Effort'))
+      await both('identity')
+      await click('Change face')
+      await until('Avatar shape and color pickers missing', () => document.querySelectorAll('button[aria-pressed="true"]').length >= 2)
+      await window.smoke.key('Escape')
+      await settle()
+      await click('Tasks')
+      if (left.scrollTop !== top || scrolls !== 0) throw new Error('Left chat scrolled during drill-in')
     }
-    activityFails = false
-    await click('Commitments and lost results')
-    await until('a task thread did not open', () => router.state.location.pathname === '/sessions/side-a' && !dialog())
-    await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
-    await until('the panel did not return to Activity', () => selected() === find('Activity') && tasksShown())
-    await click('Capacity test with 20 threads')
-    await until('a task with several threads did not list every connected one, once', () => Boolean(link('side-f')) && Boolean(link('review-f1')) && Boolean(link('side-g')) && !body().startsWith('Capacity test'))
-    await window.smoke.key('Escape')
-    await until('Escape did not close the task', () => !dialog())
-    await click('Run the login suites')
-    await until('a thread working in the background did not show as working', () => threadLines() === 'Login suitesWorking|Login fixFinished')
-    await click('Close')
-    await click('Overnight stress run')
-    await until('an unnamed task lost what was asked', () => body() === owed.find((task) => task.id === 5)!.request)
-    await click('Close')
-    await click('Pause prompt suggestions on hidden turns')
-    await until('a task waiting on you did not offer its question', () => body() === 'Answer in chat' && dialog()!.textContent!.includes('Waiting for you'))
-    await capture('bot-panel-task-waiting')
-    await click('Answer in chat')
-    await until('the question did not open in the bot chat', () => !dialog() && router.state.location.pathname === '/bots/panel' && (router.state.location.search as { message?: number }).message === 15)
-    find('Choose public artifact sharing defaults')!.focus()
-    await window.smoke.key('Enter')
-    await until('a waiting task with a thread did not open from the keyboard', () => threadLines() === 'Sharing auditFinished' && body().startsWith('Answer in chat'))
-    await click('Sharing audit')
-    await until('a waiting task\'s thread did not open', () => router.state.location.pathname === '/sessions/sharing-audit' && !dialog())
-    await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
-    await until('the panel did not return to Activity', () => selected() === find('Activity') && tasksShown())
-    if (text().includes('He chose option A instead') || text().includes('Legacy') || link('side-d')) {
-      throw new Error('Bot panel: legacy commitment rows or a closed task\'s thread leaked into the history')
-    }
+    console.warn(JSON.stringify({ leftChat: { top, scrolls, final: left.scrollTop } }))
+    setApiServerMode(previousMode)
+    const current = client.getQueryData(activityKey)!
+    client.setQueryData(activityKey, { ...current, owed: [], items: [] })
+    await until('Stopped was not hidden when empty', () => !group('Stopped') && text().includes('Nothing waiting on you.'))
+    client.setQueryData(activityKey, current)
+    await until('New completion did not unfold Resolved', () => Boolean(find('Calmer bot faces')))
+    await settle()
     await click('Calmer bot faces')
-    await until('a closed task did not open its modal with what was asked and its threads', () => dialog()?.querySelector('h2')?.textContent === 'Calmer bot faces' && dialog()!.textContent!.includes('Done') && body() === 'Make the bot faces calmer so a busy sidebar does not flickerThreads 1Faces redesignFinished')
-    await capture('bot-panel-task-done')
-    await click('Close')
-    await click('History')
-    await until('history did not reveal older and stopped tasks', () => Boolean(find('Verified partial replies')?.closest('details[open]')) && find('Muse-style identity cards')?.title === fullTime(droppedAt) && Boolean(find('Compare the supplier quotes')?.closest('details[open]')))
-    await click('Muse-style identity cards')
-    await until('a dropped task did not open its modal', () => dialog()?.querySelector('h2')?.textContent === 'Muse-style identity cards' && dialog()!.textContent!.includes('Dropped') && body() === '')
-    await click('Close')
-    if (link('run-heartbeat')?.textContent !== 'HeartbeatFailed' || link('run-heartbeat')?.title !== 'Gmail sign-in expired' || !link('run-watch')) {
-      throw new Error('Bot panel: a routine run lost its thread, failure or reason')
-    }
-    await capture('bot-panel-history')
-    if (!link('side-c2')?.textContent?.endsWith('Running for 14m') || link('side-c2')?.closest('section')?.getAttribute('aria-label') !== 'Today' || !group('Threads')?.contains(link('side-c2')!)) {
-      throw new Error('Bot panel: the newest day lost the running side chat or its state')
-    }
-    await click('Heartbeat')
-    await until('a routine run did not open its thread', () => router.state.location.pathname === '/sessions/run-heartbeat')
-    await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
-    await until('the panel did not return to Activity', () => selected() === find('Activity') && tasksShown())
+    await until('Completed task lost its worker', () => Boolean(tabpanel().querySelector('[href="/sessions/side-d"]')))
+    await click('Tasks')
+    await click('Stopped')
+    await settle()
+    await click('Compare the supplier')
+    await until('Stopped task lost its worker', () => Boolean(tabpanel().querySelector('[href="/sessions/side-h"]')))
+    await click('Tasks')
+    await click('Thread history')
     // In the sidebar a bot waiting on the person always has a dot; a working
     // one has its face, and a dot only once effects are off and the face
     // holds still.
@@ -465,22 +425,15 @@ export async function exerciseBotPanel(): Promise<void> {
     setAppearance({ effects: false })
     await until('a working bot with a still face showed no dot', () => dotOf('Busy Bot') === 'Running')
     setAppearance({ effects })
-    await capture('bot-panel-activity')
-    dark(true)
-    await capture('bot-panel-activity-dark')
-    dark(false)
-    const current = client.getQueryData(activityKey)!
-    client.setQueryData(activityKey, { ...current, owed: [] })
-    await until('a bot without open tasks hid its closed tasks or threads', () => !group('Active') && Boolean(group('Recently done')) && text().includes('Notes cleanup'))
-    await capture('bot-panel-no-tasks')
-    client.setQueryData(activityKey, { owed: [], items: [], started: {} })
-    await until('a bot with no tasks or work did not say it has no tasks', () => tabpanel().textContent === 'No tasks yet.')
-    await capture('bot-panel-empty')
-    dark(true)
-    await capture('bot-panel-empty-dark')
-    dark(false)
-    client.setQueryData(activityKey, current)
-    await until('the tasks did not return', () => tasksShown())
+    await capture('bot-panel-history')
+    activityFails = true
+    client.removeQueries({ queryKey: activityKey })
+    await click('Identity')
+    await click('Tasks')
+    await until('Missing failure state', () => text().includes('Couldn’t load tasks.'))
+    activityFails = false
+    await client.invalidateQueries({ queryKey: activityKey })
+    await until('Tasks did not return', tasksShown)
 
     installKeyboardFocus()
     await click('Routines')
@@ -537,15 +490,15 @@ export async function exerciseBotPanel(): Promise<void> {
       throw new Error('Bot panel: the tab strip changes width when the selection changes')
     }
     await window.smoke.key('Right')
-    await until('ArrowRight did not wrap to Activity', () => selected() === find('Activity') && document.activeElement === selected() && tasksShown())
+    await until('ArrowRight did not wrap to Tasks', () => selected() === find('Tasks') && document.activeElement === selected() && tasksShown())
     await window.smoke.key('Left')
     await until('ArrowLeft did not wrap to Identity', () => selected() === find('Identity') && document.activeElement === selected())
     await window.smoke.key('Home')
-    await until('Home did not return to Activity', () => selected() === find('Activity') && document.activeElement === selected())
+    await until('Home did not return to Tasks', () => selected() === find('Tasks') && document.activeElement === selected())
     await window.smoke.key('Tab')
     await until('Tab did not leave the tabs for the open panel', () => tabpanel().contains(document.activeElement))
     await window.smoke.key('Tab', ['shift'])
-    await until('Shift+Tab did not return to the selected tab with a focus ring', () => document.activeElement === find('Activity') && getComputedStyle(document.activeElement!).outlineStyle !== 'none')
+    await until('Shift+Tab did not return to the selected tab with a focus ring', () => document.activeElement === find('Tasks') && getComputedStyle(document.activeElement!).outlineStyle !== 'none')
     await capture('bot-panel-tabs-keyboard')
     dark(true)
     await capture('bot-panel-tabs-keyboard-dark')
@@ -633,10 +586,10 @@ export async function exerciseBotPanel(): Promise<void> {
     await window.smoke.key('Escape')
     await until('Escape did not close the editor after the save', () => !editor())
 
-    await click('Activity')
+    await click('Tasks')
     const completed = owed.splice(0)
     await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-    await until('completed tasks did not leave the open list', () => !group('Active') && !text().includes(completed[0].name!) && text().includes('Notes cleanup') && text().includes('Calmer bot faces'))
+    await until('completed tasks did not leave the open list', () => !find(completed[0].name!) && !!group('Resolved'))
     owed.push(...completed)
     await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
     await until('new tasks did not appear', () => text().includes(completed[0].name!))
@@ -647,11 +600,12 @@ export async function exerciseBotPanel(): Promise<void> {
     for (const motion of [{ threads: [{ id: 'background-worker', title: 'Report worker', state: 'background' as const }] }, { moving: true }]) {
       owed.splice(0, owed.length, { id: 8, request: 'Deliver the report', status: 'in_progress', ...motion })
       await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-      await until('the moving task did not appear', () => groupOf('Deliver the report') === 'Active')
+      await until('the moving task did not appear', () => groupOf('Deliver the report') === 'Working')
       owed[0].status = 'waiting_for_user'
-      await until('a moving task waited longer than the active polling interval to refresh', () => groupOf('Deliver the report') === 'Blocked')
+      await until('a moving task waited longer than the active polling interval to refresh', () => groupOf('Deliver the report') === 'Waiting on you')
     }
   } finally {
+    setApiServerMode(previousMode)
     if (originalLastBot === null) localStorage.removeItem('jaz.lastBot')
     else localStorage.setItem('jaz.lastBot', originalLastBot)
     dark(wasDark)

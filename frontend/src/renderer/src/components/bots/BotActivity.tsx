@@ -1,89 +1,210 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, CornerDownRight } from 'lucide-react'
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { ArrowLeft, ArrowUp, ChevronRight, CornerDownRight } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
+import { QuestionPermissionCard } from '@/components/session/QuestionPermissionCard'
 import { Collapse } from '@/components/ui/Collapse'
-import { Modal } from '@/components/ui/Modal'
 import { botActivityQuery } from '@/lib/api/bots'
-import type { Bot, BotOwed, BotOwedThread, BotThreadActivity } from '@/lib/api/types'
-import { type ConnectedTaskThread, type TaskGroup, connectedTaskThreads, taskBrief, taskName, taskState } from '@/lib/bots'
-import { clockTime, dayLabel, formatDuration, fullTime, relativeTime } from '@/lib/format/time'
+import { newThreadRequestID, submitThreadTurn } from '@/lib/api/canonicalThreads'
+import type { Bot, BotOwed, BotOwedThread, BotThreadActivity, SessionEvent } from '@/lib/api/types'
+import { type ConnectedTaskThread, connectedTaskThreads, taskName, taskState } from '@/lib/bots'
+import { useIsCloudViewer } from '@/lib/cloudSession'
+import { clockTime, dayLabel, formatDuration, relativeTime } from '@/lib/format/time'
+import { keys } from '@/lib/query/keys'
+import { replyExcerpt } from '@/lib/reply'
 
-const RECENT_TASKS = 3
+type Row = { id: string; title: string; step: string; at?: string; task?: BotOwed; form?: SessionEvent }
+type Selection = { selected?: string; select: (id?: string) => void }
 
-type TaskRow = { task: BotOwed; at?: string }
-
-export function BotActivity({ bot }: { bot: Bot }) {
+export function BotActivity({ bot, events, selected, select }: Selection & { bot: Bot; events: SessionEvent[] }) {
   const activity = useQuery(botActivityQuery(bot.id))
-  const [shown, setShown] = useState<number>()
   const now = useNow()
-  if (activity.isPending) {
-    return <p className="text-[13px] text-ink-3">Loading activity…</p>
+  if (activity.isPending) return <p className="text-[13px] text-ink-3">Loading tasks…</p>
+  if (!activity.data) return <p role="alert" className="text-[13px] text-danger">Couldn’t load tasks.</p>
+  const { owed, items, started, questions } = activity.data
+  const waiting: Row[] = []
+  const working: Row[] = []
+  const resolved: Row[] = []
+  const stopped: Row[] = []
+  const forms = new Map(questions.map((event) => [event.seq, event]))
+  const tasks = [...owed.map((task) => ({ task, at: task.opened_at })), ...items.filter((item) => item.kind === 'task')]
+  for (const { task, at } of tasks) {
+    const [label, group] = taskState(task)
+    const form = task.question_seq ? forms.get(task.question_seq) : undefined
+    if (form) forms.delete(form.seq)
+    const title = taskName(task)
+    const answered = form?.permission?.status === 'selected'
+    const step = answered ? 'Answer received' : form?.permission?.questions?.[0]?.question || task.question || task.next || (task.request !== title ? task.request : label)
+    const row = { id: String(task.id), title, step, at, task, form }
+    if (group === 'Stopped') stopped.push(row)
+    else if (group === 'Done') resolved.push(row)
+    else if (!answered && task.status === 'waiting_for_user') waiting.push(row)
+    else working.push(row)
   }
-  if (!activity.data) {
-    return <p role="alert" className="text-[13px] text-danger">Couldn’t load activity.</p>
+  for (const form of forms.values()) {
+    const fields = form.permission?.questions
+    if (!fields?.length) continue
+    waiting.push({ id: form.permission!.id, title: fields[0].question, step: fields.length > 1 ? fields.length + ' questions' : bot.name, at: form.at, form })
   }
-  const { owed, items, started } = activity.data
-  if (!owed.length && !items.length) {
-    return <p className="text-[13px] text-ink-3">No tasks yet.</p>
-  }
-  const tasks: TaskRow[] = [...owed.map((task) => ({ task })), ...items.filter((item) => item.kind === 'task')]
   const threads = items.filter((item) => item.kind !== 'task')
-  const task = tasks.find((row) => row.task.id === shown)?.task
-  const groups: Record<TaskGroup, TaskRow[]> = { Active: [], Blocked: [], Done: [], Stopped: [] }
-  for (const row of tasks) {
-    const [, group] = taskState(row.task)
-    groups[group].push(row)
+  const current = selected && [...waiting, ...working, ...resolved, ...stopped].find((row) => row.id === selected)
+  if (selected) {
+    return (
+      <TaskChat key={selected} bot={bot} row={current || undefined} events={events} onBack={() => select()}>
+        {current && current.task && connectedTaskThreads(current.task, started).map((entry) => (
+          <ThreadLink key={entry.id} line={connectedThreadLine(entry, now)} depth={entry.depth}>
+            <ChevronRight size={14} aria-hidden className="shrink-0 text-ink-3" />
+          </ThreadLink>
+        ))}
+      </TaskChat>
+    )
   }
-  const earlier = groups.Done.slice(RECENT_TASKS)
-  const onlyHistory = !groups.Active.length && !groups.Blocked.length && !groups.Done.length
-  const section = (name: string, rows: TaskRow[], tone = 'text-ink-3') => rows.length ? (
-    <section aria-label={name}>
-      <h3 className={`mb-1 text-[12.75px] leading-[22px] font-medium ${tone}`}>{name}</h3>
-      <ul>
-        {rows.map(({ task, at }) => {
-          const title = taskName(task)
-          return (
-            <li key={task.id} className="flex flex-col">
-              <button
-                type="button"
-                title={at ? fullTime(at) : title}
-                onClick={() => setShown(task.id)}
-                className="-mx-[11px] flex min-h-10 cursor-pointer items-center justify-between gap-[9px] rounded-lg px-[11px] py-2 text-left text-[14px] leading-5 tracking-[-0.012em] text-ink transition-colors hover:bg-list-hover active:bg-list-active"
-              >
-                <span className={`line-clamp-2 wrap-anywhere ${at ? 'text-ink-2' : ''}`}>{title}</span>
-                {at ? <time dateTime={at} className="shrink-0 text-[12.5px] text-ink-3 tabular-nums">{relativeTime(at, now)}</time> : null}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  ) : null
+  const list = { now, select }
   return (
-    <div className="flex flex-col gap-6">
-      {section('Active', groups.Active, 'text-[#31559a] dark:text-[#b6c7e6]')}
-      {section('Blocked', groups.Blocked, 'text-accent-strong')}
-      {section('Recently done', groups.Done.slice(0, RECENT_TASKS))}
-      {earlier.length || groups.Stopped.length || threads.length ? (
-        <details open={onlyHistory}>
-          <summary className="cursor-pointer text-[13px] leading-8 font-medium text-ink-3 hover:text-ink">History</summary>
-          <div className="mt-3 flex flex-col gap-5">
-            {section('Earlier completions', earlier)}
-            {section('Stopped', groups.Stopped)}
-            <ThreadHistory threads={threads} now={now} />
-          </div>
+    <div className="flex flex-col gap-3">
+      <Band {...list} title="Waiting on you" rows={waiting} empty="Nothing waiting on you." waiting />
+      <Band {...list} title="Working" rows={working} empty="Nothing running right now." />
+      <Band {...list} title="Resolved" rows={resolved} empty="No completed tasks yet." folded />
+      {!!stopped.length && <Band {...list} title="Stopped" rows={stopped} folded />}
+      {!!threads.length && (
+        <details>
+          <summary className="cursor-pointer px-2 text-[12px] leading-7 text-ink-3 hover:text-ink">Thread history</summary>
+          <ThreadHistory threads={threads} now={now} />
         </details>
-      ) : null}
-      {task ? (
-        <TaskModal
-          botId={bot.id}
-          task={task}
-          threads={connectedTaskThreads(task, started)}
-          now={now}
-          onClose={() => setShown(undefined)}
-        />
-      ) : null}
+      )}
+    </div>
+  )
+}
+
+function Band({ title, rows, empty, waiting, folded, now, select }: {
+  title: string; rows: Row[]; empty?: string; waiting?: boolean; folded?: boolean; now: number; select: Selection['select']
+}) {
+  const [open, setOpen] = useState(!folded)
+  const [first, setFirst] = useState(rows[0]?.id)
+  if (first !== rows[0]?.id) {
+    setFirst(rows[0]?.id)
+    if (title === 'Resolved' && rows.length) setOpen(true)
+  }
+  const reduced = useReducedMotion()
+  return (
+    <section aria-label={title}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-[7px] bg-ink/[0.04] px-2 text-[12.2px] text-ink-2 transition-colors hover:bg-ink/[0.07] dark:bg-ink/[0.06]">
+        <ChevronRight size={12} aria-hidden className={`text-ink-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
+        {waiting && !!rows.length && <span className="size-[5px] rounded-full bg-amber-500" />}
+        <span className="font-medium">{title}</span>
+        <span className="text-[11.8px] text-ink-3 tabular-nums">{rows.length}</span>
+      </button>
+      <Collapse open={open}>
+        <div className="pt-[5px] pb-0.5">
+          <AnimatePresence initial={false}>
+            {rows.map(({ id, title, step, at }) => (
+              <motion.div key={id} initial={{ height: 0, opacity: 0, y: -6 }} animate={{ height: 'auto', opacity: 1, y: 0 }}
+                exit={{ height: 0, opacity: 0 }} transition={{ duration: reduced ? 0 : 0.29, ease: [0.22, 1, 0.36, 1] }}
+                className="group/row overflow-hidden">
+                <button type="button" onClick={() => select(id)} title={title}
+                  className="flex w-full cursor-pointer flex-col gap-0.5 border-b border-ink/[0.065] p-[9px] text-left transition-[background-color,border-radius] duration-150 group-last/row:border-transparent hover:rounded-lg hover:border-transparent hover:bg-list-hover focus-visible:-outline-offset-2">
+                  <span className="flex w-full items-baseline justify-between gap-2">
+                    <span className="truncate text-[13.3px] font-medium tracking-[-0.01em]">{title}</span>
+                    {at && <time dateTime={at} className="shrink-0 text-[11.5px] text-ink-3 tabular-nums">{relativeTime(at, now)}</time>}
+                  </span>
+                  <span className="w-full truncate text-[12.1px] leading-[1.35] text-ink-2">{step}</span>
+                  {waiting && <span className="mt-1 -ml-[7px] rounded-md px-[7px] py-0.5 text-[11.8px] font-medium text-ink-2 hover:bg-list-hover hover:text-ink">Reply in chat ↗</span>}
+                </button>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+          {!rows.length && <p className="px-[9px] pt-2.5 pb-1.5 text-[12.2px] text-ink-3">{empty}</p>}
+        </div>
+      </Collapse>
+    </section>
+  )
+}
+
+function TaskChat({ bot, row, events, onBack, children }: {
+  bot: Bot; row?: Row; events: SessionEvent[]; onBack: () => void; children: ReactNode
+}) {
+  const viewer = useIsCloudViewer()
+  const task = row?.task
+  const workers = task?.threads?.filter((thread) => !thread.parent_id || thread.parent_id === bot.id)
+  const messages = task ? events.flatMap(({ room_message: room }) => room?.task?.ids.includes(task.id) ? [room.text] : []) : []
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={(event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      onBack()
+    }}>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4 text-[13px]">
+        <button type="button" onClick={onBack} className="flex cursor-pointer items-center gap-1 text-ink-2 hover:text-ink">
+          <ArrowLeft size={14} aria-hidden /> Tasks
+        </button>
+        <ChevronRight size={12} aria-hidden className="shrink-0 text-ink-3" />
+        <span className="min-w-0 flex-1 truncate font-medium" title={row?.title}>{row?.title ?? 'Answered'}</span>
+        {workers?.length === 1 && (
+          <Link to="/sessions/$sessionId" params={{ sessionId: workers[0].id }} className="shrink-0 text-[12px] text-ink-2 hover:text-ink">Open full ↗</Link>
+        )}
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-[18px] text-[13px] leading-5 wrap-anywhere">
+        {task && <p className="max-w-[90%] self-end rounded-2xl bg-surface px-3.5 py-2.5 whitespace-pre-wrap">{task.request}</p>}
+        {messages.map((text, i) => <RenderedMarkdown key={i} text={text} />)}
+        {row && !row.form && !messages.includes(row.step) && row.step !== task?.request && <RenderedMarkdown text={row.step} />}
+        {!row && <p role="status" className="text-ink-2">This question is no longer open.</p>}
+        {row?.form && (!viewer || row.form.permission?.status !== 'pending') && <QuestionPermissionCard key={row.form.permission?.id} event={row.form} />}
+        <div>{children}</div>
+      </div>
+      {task && !viewer && row?.form?.permission?.status !== 'pending' && <TaskReply bot={bot} task={task} />}
+    </div>
+  )
+}
+
+function TaskReply({ bot, task }: { bot: Bot; task: BotOwed }) {
+  const client = useQueryClient()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+  const send = async () => {
+    if (busy || !text.trim()) return
+    setBusy(true)
+    setError('')
+    try {
+      const question = task.question_seq && task.question
+      await submitThreadTurn(bot.id, {
+        client_request_id: newThreadRequestID(),
+        text: question ? text.trim() : `Re: ${taskName(task)} (#${task.id})\n\n${text.trim()}`,
+        contexts: question ? [{ type: 'reply', role: 'assistant', id: `e${bot.id}:${task.question_seq}`, text: replyExcerpt(question) }] : undefined,
+      })
+      setSent(true)
+      setText('')
+      void client.invalidateQueries({ queryKey: keys.sessionMessages(bot.id) })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t send reply.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="m-3 rounded-2xl border border-border bg-surface p-2">
+      <div className="flex items-end gap-1">
+        <textarea rows={2} aria-label="Reply in chat" placeholder={`Reply to ${bot.name}…`} value={text} disabled={busy}
+          onChange={(event) => {
+            setSent(false)
+            setText(event.target.value)
+          }} className="min-w-0 flex-1 resize-none p-1 text-[13px] outline-none"
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            void send()
+          }} />
+        <button type="button" onClick={send} disabled={!text.trim() || busy} aria-label="Send reply"
+          className="grid size-7 cursor-pointer place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40">
+          <ArrowUp size={16} />
+        </button>
+      </div>
+      {sent && <p role="status" className="px-1 text-xs text-ink-3">Reply sent</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
     </div>
   )
 }
@@ -117,87 +238,6 @@ function ThreadHistory({ threads, now }: { threads: BotThreadActivity[]; now: nu
           </ul>
         </section>
       ))}
-    </section>
-  )
-}
-
-// A task at a glance: its name and state, its latest note or what was asked
-// in a couple of lines, its question in the chat when it waits on you, and
-// its threads to open. Text that says more stays behind Full details.
-function TaskModal({
-  botId,
-  task,
-  threads,
-  now,
-  onClose,
-}: {
-  botId: string
-  task: BotOwed
-  threads: ConnectedTaskThread[]
-  now: number
-  onClose: () => void
-}) {
-  const name = taskName(task)
-  const [label, group] = taskState(task)
-  const request = task.request.trim()
-  const note = task.next?.trim() ?? ''
-  const brief = taskBrief(note || request)
-  const noteLabel = group === 'Stopped' ? 'Reason' : 'Next step'
-  const details = [['Request', request], [noteLabel, note]].filter(([, text]) => text && text !== brief && text !== name)
-  // The chat jumps to a message once per link, so a repeated click scrolls itself.
-  const toMessage = (event: MouseEvent<HTMLAnchorElement>) => {
-    onClose()
-    document.getElementById(event.currentTarget.hash.slice(1))?.scrollIntoView({ block: 'center' })
-  }
-  return (
-    <Modal open onClose={onClose} title={name} size="sm" chromeless>
-      <div className="flex flex-col gap-4 p-5 text-[13px] leading-[19px]">
-        <header className="flex flex-col gap-1 pr-7">
-          <h2 className="text-[16px] font-semibold leading-[22px] text-balance wrap-break-word text-ink">{name}</h2>
-          <p className={`text-[12px] ${group === 'Blocked' ? 'font-medium text-accent-strong' : 'text-ink-3'}`}>{label}</p>
-        </header>
-        {brief && brief !== name ? <p className="text-pretty wrap-break-word text-ink-2">{brief}</p> : null}
-        {task.status === 'waiting_for_user' && task.question_seq ? (
-          <Link to="/bots/$botId" params={{ botId }} search={{ message: task.question_seq }} hash={`message-${task.question_seq}`} onClick={toMessage} className="inline-flex h-8 items-center self-start rounded-full bg-primary px-3 font-medium text-on-primary transition-colors duration-150 hover:bg-primary-strong">Answer in chat</Link>
-        ) : null}
-        {threads.length ? (
-          <section aria-label="Threads" className="flex flex-col">
-            <Heading count={threads.length}>Threads</Heading>
-            <ul className="flex flex-col">
-              {threads.map((entry) => (
-                <li key={entry.id}>
-                  <ThreadLink line={connectedThreadLine(entry, now)} depth={entry.depth} onClick={onClose}>
-                    <ChevronRight size={14} aria-hidden className="-mr-1 shrink-0 text-ink-3" />
-                  </ThreadLink>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        {details.length ? (
-          <TaskDetails>
-            {details.map(([heading, text]) => (
-              <section key={heading} aria-label={heading} className="flex flex-col pt-3">
-                <Heading>{heading}</Heading>
-                <p className="whitespace-pre-wrap wrap-break-word text-ink-2">{text}</p>
-              </section>
-            ))}
-          </TaskDetails>
-        ) : null}
-      </div>
-    </Modal>
-  )
-}
-
-function TaskDetails({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <section className="flex flex-col">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1 self-start text-[12px] text-ink-3 transition-colors duration-150 hover:text-ink-2">
-        <ChevronRight size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
-        Full details
-      </button>
-      <Collapse open={open}>{children}</Collapse>
     </section>
   )
 }

@@ -196,7 +196,7 @@ func TestManagerSteerInternalLeavesAPendingQuestionToTheUser(t *testing.T) {
 	}
 }
 
-func TestUserSteerCancelsPendingQuestion(t *testing.T) {
+func TestUserSteerDetachesPendingQuestion(t *testing.T) {
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -231,8 +231,8 @@ func TestUserSteerCancelsPendingQuestion(t *testing.T) {
 	if job.State != acp.StateIdle || job.Assistant != "hello from fake agent" {
 		t.Fatalf("steered job state=%s stop=%q assistant=%q error=%q", job.State, job.StopReason, job.Assistant, job.Error)
 	}
-	if manager.AwaitsAnswer(spawned.SessionID) {
-		t.Fatal("ordinary user input kept the superseded question")
+	if !manager.AwaitsAnswer(spawned.SessionID) {
+		t.Fatal("ordinary user input dismissed the open question")
 	}
 	messages, err := store.LoadMessages(spawned.SessionID)
 	if err != nil {

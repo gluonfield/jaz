@@ -70,7 +70,7 @@ export function QuestionPermissionCard({
                 </ul>
               ) : (
                 <p className="mt-1 text-[13px] text-ink-3">
-                  {cancelled ? 'Cancelled' : saved || localAnswered ? 'Skipped' : 'Answered'}
+                  {cancelled ? 'Cancelled' : (resolution ?? permission).origin === 'chat' ? 'Answered in chat' : saved || localAnswered ? 'Skipped' : 'Answered'}
                 </p>
               )}
             </div>
@@ -123,6 +123,7 @@ export function QuestionPermissionCard({
         ),
       })
       setLocalAnswered(true)
+      void queryClient.invalidateQueries({ queryKey: keys.botActivity(event.session_id) })
       await queryClient.invalidateQueries({ queryKey: keys.sessionMessages(event.session_id) })
       queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
     } catch (err) {

@@ -90,6 +90,10 @@ export function threadPanelItems({ session, messages, events, apps, canvas }: {
     if (event.artifact?.kind === 'canvas' && canvasAvailable && canvas?.pages.length) {
       add({ id: 'canvas', kind: 'canvas' }, 'Canvas')
     }
+    if (event.room_message?.speaker === 'bot') addMarkdown(event.room_message.text)
+    if (event.artifact?.kind === 'app' && event.artifact.presented) {
+      add(publishedAppTab(event.artifact.app), event.artifact.app.title)
+    }
     addMarkdown(event.type === 'acp_message' ? event.content : event.acp?.assistant)
     for (const call of event.acp?.tool_calls ?? []) addTool(call)
   }

@@ -107,7 +107,7 @@ document.querySelector('button').addEventListener('click', (event) => {
 const electron = process.env.JAZ_ELECTRON_BINARY || createRequire(import.meta.url)('electron') as string
 console.log(`Browser smoke artifacts: ${output}`)
 const tests = process.argv.includes('--send-appear') ? 'TestBotSendElectron'
-  : ['--browser-close', '--inline-widget', '--inline-widget-web'].some((flag) => process.argv.includes(flag)) ? 'TestDesktopElectron' : 'TestDesktopElectron|TestBotListElectron|TestBotSendElectron'
+  : ['--bot-panel', '--bot-chat', '--browser-close', '--inline-widget', '--inline-widget-web'].some((flag) => process.argv.includes(flag)) ? 'TestDesktopElectron' : 'TestDesktopElectron|TestBotListElectron|TestBotSendElectron'
 const suite = ['inline-widget', 'inline-widget-web', 'browser-close', 'browser-identity', 'cloud-thread-history', 'browser-startup', 'repo-status', 'claude-voice', 'connection-security', 'browser-visibility', 'chat-history', 'bot-chat', 'appearance', 'welcome', 'bots-live', 'send-appear', 'bot-panel', 'model-picker', 'session-config', 'side-panel', 'marketplace', 'environment-publish', 'plugin-views', 'address-bar', 'google-passkeys', 'linkedin', 'composer', 'tool-label-reveal', 'app-navigation', 'canvas', 'images', 'markdown-documents', 'word-documents', 'layout'].find(name => process.argv.includes(`--${name}`))
 const suites = suite === 'inline-widget' ? [suite, 'inline-widget-web'] : suite ? [suite] : ['', 'google-passkeys']
 if (process.platform === 'darwin' && suites.includes('google-passkeys')) suites.push('hybrid-passkeys')

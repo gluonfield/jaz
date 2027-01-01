@@ -109,9 +109,11 @@ export function useHistoryWindow({
     const first = history.firstElementChild
     if (!first) return
     const previous = anchor.current
-    if (previous && previous.element !== first) restoreReadingAnchor(viewport, previous, 'prepend')
+    // Prepending a page can add a timestamp to the retained first row
+    // before the newly loaded rows become visible.
+    if (previous) restoreReadingAnchor(viewport, previous, 'prepend')
     anchor.current = isNearBottom(viewport) ? null : captureReadingAnchor(viewport, history)
-  }, [firstKey, scrollRef])
+  }, [firstKey, start, scrollRef])
 
   useEffect(() => {
     const viewport = scrollRef.current

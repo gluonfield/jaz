@@ -117,6 +117,9 @@ export function useSessionEvents(
       }
       if (event.seq && event.seq <= (cachedHistory()?.replay_cursor ?? 0)) return
       notify(event, live)
+      if (cloud && bot && (event.type === 'permission_request' || event.type === 'permission_response')) {
+        void queryClient.invalidateQueries({ queryKey: keys.botActivity(sessionId) })
+      }
       if (event.artifact?.kind === 'plugin-view') {
         void queryClient.invalidateQueries({ queryKey: keys.threadPluginViews(sessionId) })
       }

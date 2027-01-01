@@ -1,6 +1,7 @@
-import { Fingerprint, List, Pencil, Repeat } from 'lucide-react'
+import { Fingerprint, LayoutGrid, List, Pencil, Repeat } from 'lucide-react'
 import { useId, useState } from 'react'
 import { BotActivity } from '@/components/bots/BotActivity'
+import { BotArtifacts } from '@/components/bots/BotArtifacts'
 import { BotAgentSettings } from '@/components/bots/BotAgentSettings'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { BotFiles } from '@/components/bots/BotFiles'
@@ -14,15 +15,16 @@ import type { Bot, BotColor } from '@/lib/api/types'
 import { BOT_COLORS, BOT_SHAPES, botMood } from '@/lib/bots'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 
-const TABS = { Activity: List, Routines: Repeat, Identity: Fingerprint }
+const TABS = { Tasks: List, Artifacts: LayoutGrid, Routines: Repeat, Identity: Fingerprint }
 const NAMES = Object.keys(TABS) as (keyof typeof TABS)[]
 
-export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot; focusName: boolean } & ThreadDetailsView) {
-  const [tab, setTab] = useState<keyof typeof TABS>('Activity')
+export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: boolean } & ThreadDetailsView) {
+  const [tab, setTab] = useState<keyof typeof TABS>(focusName ? 'Identity' : 'Tasks')
+  const [selected, select] = useState<string>()
   const id = useId()
   return (
     <SidePanelShell className="@container">
-      <header className="flex shrink-0 flex-col items-center gap-1.5 px-5 pt-5 pb-4 text-center">
+      <header hidden={!!selected} className="flex shrink-0 flex-col items-center gap-1.5 px-5 pt-5 pb-3 text-center">
         <AvatarEditor bot={bot} />
         <BotNameInput
           key={bot.id}
@@ -33,6 +35,7 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
       </header>
       <div
         role="tablist"
+        hidden={!!selected}
         aria-label="Bot details"
         className="mx-4 flex shrink-0 self-center rounded-full bg-surface p-[3px]"
         onKeyDown={(event) => {
@@ -59,12 +62,12 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
               aria-controls={id}
               tabIndex={name === tab ? 0 : -1}
               onClick={() => setTab(name)}
-              className="group relative flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 text-ink-2 before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-ink aria-selected:bg-bg aria-selected:text-ink aria-selected:shadow-xs transition-[color,background-color] duration-150 dark:aria-selected:bg-surface-2"
+              className="group relative flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 @min-[390px]:px-2.5 text-ink-2 before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-ink aria-selected:bg-bg aria-selected:text-ink aria-selected:shadow-xs transition-[color,background-color] duration-150 dark:aria-selected:bg-surface-2"
             >
-              <Icon size={14} aria-hidden className="shrink-0" />
+              <Icon size={13} aria-hidden className="shrink-0 @max-[365px]:hidden @max-[285px]:block" />
               <span
                 aria-hidden
-                className="text-[12px] font-medium @max-[270px]:hidden @max-[270px]:group-aria-selected:inline"
+                className="text-[12px] font-medium @max-[285px]:hidden @max-[285px]:group-aria-selected:inline"
               >
                 {name}
               </span>
@@ -77,16 +80,18 @@ export function BotDetails({ bot, focusName, agentSession, working }: { bot: Bot
         role="tabpanel"
         id={id}
         aria-labelledby={id + tab}
-        className={`min-h-0 flex-1 overflow-y-auto pt-6 pb-7 ${tab === 'Identity' ? 'px-[clamp(16px,5.5cqw,20px)]' : 'px-[22px]'}`}
+        className={`min-h-0 flex-1 ${selected ? 'flex flex-col' : 'overflow-y-auto px-[18px] pt-3.5 pb-5'}`}
       >
-        {tab === 'Activity' ? (
-          <BotActivity bot={bot} />
+        {tab === 'Tasks' ? (
+          <BotActivity bot={bot} events={view.events} selected={selected} select={select} />
+        ) : tab === 'Artifacts' ? (
+          <BotArtifacts {...view} />
         ) : tab === 'Routines' ? (
           <BotRoutines bot={bot} />
         ) : (
           <div className="flex flex-col gap-[18px]">
             <BotFiles bot={bot} />
-            <BotAgentSettings bot={bot} agentSession={agentSession} working={working} />
+            <BotAgentSettings bot={bot} agentSession={view.agentSession} working={view.working} />
           </div>
         )}
       </div>

@@ -752,3 +752,54 @@ func TestCreationPromptIsEditableInstructions(t *testing.T) {
 		}
 	}
 }
+
+func TestBotChatReplyResumesOnlyTheNamedForm(t *testing.T) {
+	service, store, _ := newHomeService(t)
+	ctx := t.Context()
+	bot, err := service.Create(ctx, CreateBot{Name: "Research"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(id string) (int64, int64) {
+		t.Helper()
+		task, err := store.OpenCommitment(storage.Commitment{BotID: bot.ID, Request: "Choose " + id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		form, err := (acp.AskUserInput{Task: task.ID, Questions: []acp.UserQuestion{{ID: "choice", Question: "Which " + id + "?", Options: []string{"One", "Two"}, MultiSelect: true}}}).Permission(bot.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		event, err := store.AskCommitment(task, sessionevents.Event{SessionID: bot.ID, Type: "permission_request", Permission: &form})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task.ID, event.Seq
+	}
+	first, seq := ask("supplier")
+	_, other := ask("region")
+	if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", FromUser: true, Content: "What's the weather?"}); err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.Activity(ctx, bot.ID)
+	if err != nil || len(view.Questions) != 2 || len(view.Owed) != 2 || view.Owed[0].Question != "Which supplier?" || !view.Questions[0].Permission.Questions[0].MultiSelect {
+		t.Fatalf("activity after unrelated input: %+v, %v", view, err)
+	}
+	if _, err = service.Commit(bot.ID, Commit{ID: first, Status: storage.CommitmentPending, AnsweredQuestion: other}); err == nil {
+		t.Fatal("resumed with the wrong question")
+	}
+	if err := store.AppendMessageRecords(bot.ID, storage.Message{Role: "user", FromUser: true, Content: "Use the second supplier"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Commit(bot.ID, Commit{ID: first, Status: storage.CommitmentPending, AnsweredQuestion: seq}); err != nil {
+		t.Fatal(err)
+	}
+	view, err = service.Activity(ctx, bot.ID)
+	if err != nil || len(view.Questions) != 1 || view.Questions[0].Seq != other || view.Owed[0].Status != storage.CommitmentPending {
+		t.Fatalf("activity after chat answer: %+v, %v", view, err)
+	}
+	events, err := store.LoadSessionQuestionEvents(bot.ID)
+	if err != nil || len(events) != 3 || events[2].Permission.Origin != "chat" || events[2].Permission.ID != "supplier" {
+		t.Fatalf("saved responses: %+v, %v", events, err)
+	}
+}

@@ -267,7 +267,7 @@ function Fixture() {
       if (suite === 'bot-panel') {
         progress('bot sidebar tasks, activity, routines and identity')
         await exerciseBotPanel()
-        window.smoke.result({ ok: true, checks: ['Activity default; compact inline tasks; live details, worker links, completion refresh; desktop and phone; routines and identity'] })
+        window.smoke.result({ ok: true, checks: ['Local and Cloud task drill-in, replies without scrolling, artifacts, routines and identity'] })
         return
       }
       if (!suite || suite === 'address-bar') {

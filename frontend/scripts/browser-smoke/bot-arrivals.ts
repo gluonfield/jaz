@@ -45,7 +45,13 @@ export async function exerciseBotArrivals(
       return new Response(null, { status: 202 })
     }
     if (pathname === `/v1/threads/${id}/messages`) return Response.json(history)
-    if (pathname === `/v1/threads/${id}/events`) return new Response('', { headers: { 'content-type': 'text/event-stream' } })
+    if (pathname === `/v1/threads/${id}/events`) {
+      const stream = new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(': live\n\n'))
+        init?.signal?.addEventListener('abort', () => controller.close(), { once: true })
+      } })
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    }
     return original(input, init)
   }
   try {
@@ -55,8 +61,8 @@ export async function exerciseBotArrivals(
     await until('group history did not reopen', () => Boolean(row(12)))
     const view = row(12)!.closest('.overflow-y-auto')!
     const pinned = () => view.scrollHeight - view.clientHeight - view.scrollTop < 2
-    const gap = view.getBoundingClientRect().bottom - row(12)!.getBoundingClientRect().bottom
-    if (row(12)!.getAnimations().length || gap < 0 || gap > 32) throw new Error(`Group history moved or floated above the composer (gap ${gap})`)
+    const gap = view.getBoundingClientRect().bottom - view.querySelector('[data-thread-status]')!.getBoundingClientRect().bottom
+    if (!pinned() || row(12)!.getAnimations().length || gap < 0 || gap > 32) throw new Error(`Group history moved or floated above the composer (gap ${gap})`)
     await captureBubble('group-reopened', bubble(12), opened)
     const input = document.querySelector<HTMLTextAreaElement>(`textarea[placeholder="Message ${group.name}"]`)!
     const text = 'Check the production schedule'
@@ -96,7 +102,7 @@ export async function exerciseBotArrivals(
     const arrival = row(14)!.getAnimations()[0]
     if (!arrival || bubble(14).textContent !== reply) throw new Error('A slow clock prevented a complete bubble from arriving')
     await arrival.finished
-    if (!pinned() || row(14)!.offsetHeight <= view.clientHeight || row(14)!.getBoundingClientRect().bottom < view.getBoundingClientRect().bottom - 32) throw new Error('A tall reply broke bottom following')
+    if (!pinned() || row(14)!.offsetHeight <= view.clientHeight || view.querySelector('[data-thread-status]')!.getBoundingClientRect().bottom < view.getBoundingClientRect().bottom - 32) throw new Error('A tall reply broke bottom following')
     await captureBubble('group-large-reply', bubble(14), received)
     await window.smoke.reducedMotion(true)
     await until('reduced motion was not enabled', () => matchMedia('(prefers-reduced-motion: reduce)').matches)

@@ -4,7 +4,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
 import type { PreparedSendMessage } from '@/lib/sendMessage'
 import { ApiError, apiWorkspaceSignal, del, get, patch, post, put } from './client'
-import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity } from './types'
+import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity, SessionEvent } from './types'
 
 export type BotListEntry = Bot & { celebrate?: string }
 
@@ -90,6 +90,7 @@ export const botActivityQuery = (botId: string) =>
       const activity = await get<{
         items: { kind: string; thread_id?: string; task?: BotOwed }[] | null
         owed: BotOwed[] | null
+        questions?: SessionEvent[]
         started?: Record<string, { kind: string; thread_id?: string }[] | null> | null
       }>(`/v1/bots/${botId}/activity`, { signal })
       const started: Record<string, BotThreadActivity[]> = {}
@@ -102,6 +103,7 @@ export const botActivityQuery = (botId: string) =>
           item.kind === 'task' ? Boolean(item.task) : isThreadActivity(item),
         ),
         owed: activity.owed ?? [],
+        questions: activity.questions ?? [],
         started,
       }
     },

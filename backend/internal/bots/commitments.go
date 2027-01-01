@@ -8,6 +8,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
@@ -16,7 +17,7 @@ import (
 // turn's delivery.
 type CommitmentStore interface {
 	OpenCommitment(storage.Commitment) (storage.Commitment, error)
-	UpdateCommitment(storage.Commitment) error
+	UpdateCommitment(storage.Commitment, ...sessionevents.Event) error
 	DropCommitment(id int64, why string, at time.Time) error
 	LoadCommitment(id int64) (storage.Commitment, error)
 	ListOpenCommitments(ctx context.Context, botID string) ([]storage.Commitment, error)
@@ -91,6 +92,24 @@ func (s *Service) Commit(threadID string, change Commit) (int64, error) {
 			s.events.Publish(event)
 		}
 		return task.ID, err
+	}
+	if change.AnsweredQuestion != 0 && state.Status == storage.CommitmentWaitingForUser && (change.Status == storage.CommitmentPending || change.Status == storage.CommitmentInProgress) {
+		events, err := s.store.LoadSessionQuestionEvents(threadID)
+		if err != nil {
+			return 0, err
+		}
+		for _, event := range protocol.BotQuestions(events, threadID, nil) {
+			if event.Seq != change.AnsweredQuestion {
+				continue
+			}
+			answer := event.Permission.ChatAnswer()
+			responses := []sessionevents.Event{{SessionID: threadID, Type: "permission_response", Permission: &answer}}
+			if err := s.store.UpdateCommitment(task, responses...); err != nil {
+				return 0, err
+			}
+			s.events.Publish(responses[0])
+			return task.ID, nil
+		}
 	}
 	return withoutMessage(task.ID, s.store.UpdateCommitment(task))
 }

@@ -668,6 +668,10 @@ export async function answerSessionInteractiveResponse(
     await post(`/v1/sessions/${id}/interactive-response`, input)
     return
   }
+  if (input.request_id && input.answers) {
+    await post(threadPath(id, '/interactive-response'), input)
+    return
+  }
   const text = input.text?.trim()
   if (!text || input.request_id != null || input.option_id != null || input.answers != null) {
     throw new Error('This server only accepts text replies to an active turn.')

@@ -38,6 +38,8 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
   const selectValue = catalog.agent
   const selectOptions = catalog.agentOptions
   const unavailable = !catalog.usingCloud && unavailableModelMessage(agent, catalog.model, catalog.modelSuggestions)
+  const effortOptions = pickerEffortOptions(catalog.effortOptions)
+  const effort = unavailable ? shown.effort || catalog.effort : catalog.effort
   const inheritsAll = bot.plugins === undefined
   const selectedPlugins = new Set(bot.plugins ?? [])
   const pluginsLabel = inheritsAll
@@ -81,9 +83,10 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
           <ModelSelect
             key={selectValue}
             value={catalog.model}
-            effort={unavailable ? shown.effort || catalog.effort : catalog.effort}
+            effort={effort}
             suggestions={catalog.modelSuggestions}
-            effortOptions={pickerEffortOptions(catalog.effortOptions)}
+            effortOptions={[]}
+            modelOnly
             loading={catalog.loading}
             disabled={locked}
             placement="below"
@@ -97,6 +100,19 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
           {unavailable}
         </p>
       ) : null}
+      <Row label="Effort">
+        {effortOptions.length ? (
+          <Select
+            aria-label="Effort"
+            variant="plain"
+            className="h-10"
+            value={effort}
+            options={effortOptions}
+            disabled={disabled || !!unavailable || effortOptions.length < 2}
+            onChange={(next) => pickModel({ model: catalog.model, effort: next })}
+          />
+        ) : <span className="ml-auto text-[13px] text-ink-3">{effort || 'Default'}</span>}
+      </Row>
       <Row label="Plugins">
         <div className="flex min-w-0 flex-1 justify-end">
           <Popover

@@ -235,7 +235,7 @@ func TestAskUserWaiterEndKeepsQuestionOpen(t *testing.T) {
 			request := <-events
 			if origin == "context" {
 				cancel()
-			} else if origin == "user_input" || origin == "user_stop" {
+			} else if origin == "user_stop" {
 				if err := manager.cancelQuestions(session.ID, origin); err != nil {
 					t.Fatal(err)
 				}
@@ -255,7 +255,7 @@ func TestAskUserWaiterEndKeepsQuestionOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			questions := sessionevents.Questions(saved)
-			open := origin == "context" || origin == "turn_cleanup"
+			open := origin != "user_stop"
 			if len(questions) != 1 || sessionevents.QuestionOpen(questions[0]) != open || manager.AwaitsAnswer(session.ID) != open {
 				t.Fatalf("saved questions = %+v", questions)
 			}
@@ -442,5 +442,51 @@ func TestAskUserPublishesRequestBeforeCancellation(t *testing.T) {
 	<-cancelled
 	if len(manager.jobByID(session.ID).Permissions) != 0 || !manager.AwaitsAnswer(session.ID) {
 		t.Fatal("unanswered question disappeared")
+	}
+}
+
+type failingQuestionStore struct {
+	Store
+	fail string
+}
+
+func (s *failingQuestionStore) AppendSessionEvents(id string, events ...sessionevents.Event) error {
+	if len(events) > 0 && events[0].Type == s.fail {
+		return context.DeadlineExceeded
+	}
+	return s.Store.AppendSessionEvents(id, events...)
+}
+
+func TestAskUserRequiresDurableRequestAndResponse(t *testing.T) {
+	manager, store, session, ctx := askUserFixture(t)
+	failing := &failingQuestionStore{Store: store, fail: "permission_request"}
+	manager.store = failing
+	input := AskUserInput{Questions: []UserQuestion{{ID: "choice", Question: "Which supplier?"}}}
+	if _, err := manager.AskUser(ctx, session.ID, input); err == nil || manager.AwaitsAnswer(session.ID) {
+		t.Fatal("failed write left a question waiting")
+	}
+	failing.fail = "permission_response"
+	events := manager.Events.Subscribe(ctx, session.ID)
+	done := make(chan AskUserOutput, 1)
+	go func() {
+		out, _ := manager.AskUser(ctx, session.ID, input)
+		done <- out
+	}()
+	event := <-events
+	answer := InteractiveAnswer{Session: session.ID, RequestID: event.Permission.ID, Answers: map[string]InteractiveAnswerValue{"choice": {Answers: []string{"Second"}}}}
+	if err := manager.AnswerInteractive(ctx, answer); err == nil || !manager.AwaitsAnswer(session.ID) {
+		t.Fatal("failed response lost the live question")
+	}
+	failing.fail = ""
+	if err := manager.AnswerInteractive(ctx, answer); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-done:
+		if result.Cancelled || result.Answers["choice"].Answers[0] != "Second" {
+			t.Fatalf("retry: %+v", result)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }

@@ -482,6 +482,7 @@ export interface BotOwed {
   next?: string
   status: 'pending' | 'in_progress' | 'waiting_for_user' | 'stopped' | 'completed' | 'cancelled'
   check_at?: string
+  question?: string
   question_seq?: number
   opening_seq?: number
   depends_on?: number[]

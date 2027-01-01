@@ -3,26 +3,20 @@ package acp
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
+	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 )
 
-type AskUserInput struct {
-	Questions []UserQuestion `json:"questions" jsonschema:"One or more questions in display order."`
-}
-
-type UserQuestion struct {
-	ID          string   `json:"id" jsonschema:"Unique identifier used to return this question's answer."`
-	Question    string   `json:"question" jsonschema:"Complete self-contained question."`
-	Options     []string `json:"options,omitempty" jsonschema:"Short plain-text answer choices. Provide them whenever useful so the user can select rather than type. The user can always type another answer."`
-	MultiSelect bool     `json:"multi_select,omitempty" jsonschema:"Allow several choices, shown as checkboxes. Requires options. Otherwise choices are single-select radio buttons."`
-}
+type AskUserInput = protocol.AskUserInput
+type UserQuestion = protocol.UserQuestion
 
 type AskUserOutput struct {
-	Answers   map[string]InteractiveAnswerValue `json:"answers"`
-	Cancelled bool                              `json:"cancelled,omitempty"`
+	Answers     map[string]InteractiveAnswerValue `json:"answers"`
+	QuestionSeq int64                             `json:"question_seq,omitempty"`
+	Cancelled   bool                              `json:"cancelled,omitempty"`
 }
 
 func (m *Manager) AskUser(ctx context.Context, sessionID string, input AskUserInput) (AskUserOutput, error) {
@@ -33,40 +27,34 @@ func (m *Manager) AskUser(ctx context.Context, sessionID string, input AskUserIn
 	if job == nil {
 		return AskUserOutput{}, fmt.Errorf("current Jaz thread is not active")
 	}
-	if len(input.Questions) == 0 {
-		return AskUserOutput{}, fmt.Errorf("at least one question is required")
+	permission, err := input.Permission(sessionID, newPermissionID())
+	if err != nil {
+		return AskUserOutput{}, err
 	}
-	questions := make([]sessionevents.ACPQuestion, 0, len(input.Questions))
-	multiSelectByID := make(map[string]bool, len(input.Questions))
-	for _, question := range input.Questions {
-		id := strings.TrimSpace(question.ID)
-		text := strings.TrimSpace(question.Question)
-		_, duplicate := multiSelectByID[id]
-		if id == "" || text == "" || duplicate {
-			return AskUserOutput{}, fmt.Errorf("questions require unique nonempty ids and nonempty text")
-		}
-		multiSelectByID[id] = question.MultiSelect
-		if question.MultiSelect && len(question.Options) == 0 {
-			return AskUserOutput{}, fmt.Errorf("question %s requires options for multiple selection", id)
-		}
-		options := make([]sessionevents.ACPQuestionOption, 0, len(question.Options))
-		for _, label := range question.Options {
-			option := sessionevents.ACPQuestionOption{Label: strings.TrimSpace(label)}
-			if option.Label == "" || slices.Contains(options, option) {
-				return AskUserOutput{}, fmt.Errorf("question %s requires unique nonempty options", id)
-			}
-			options = append(options, option)
-		}
-		questions = append(questions, sessionevents.ACPQuestion{
-			ID: id, Question: text, IsOther: true, Options: options, MultiSelect: question.MultiSelect,
+	if input.Task != 0 {
+		store, ok := m.store.(interface {
+			AskCommitment(storage.Commitment, sessionevents.Event) (sessionevents.Event, error)
 		})
+		if !ok {
+			return AskUserOutput{}, fmt.Errorf("task questions require a bot")
+		}
+		event, err := store.AskCommitment(storage.Commitment{ID: input.Task, BotID: sessionID}, sessionevents.Event{SessionID: sessionID, At: time.Now().UTC(), Type: "permission_request", Permission: &permission})
+		if err != nil {
+			return AskUserOutput{}, err
+		}
+		m.touchJobAttention(job)
+		if m.Events != nil {
+			m.Events.Publish(event)
+		}
+		return AskUserOutput{QuestionSeq: event.Seq}, nil
 	}
 	prepare := func(answers map[string]InteractiveAnswerValue) (map[string]InteractiveAnswerValue, error) {
-		return questionAnswers(questions, answers)
+		return protocol.QuestionAnswers(permission.Questions, answers)
 	}
-	answer := m.awaitPermissionAnswer(ctx, job, sessionevents.ACPPermission{
-		ID: newPermissionID(), Title: "Questions", Questions: questions, Status: "pending",
-	}, prepare)
+	answer := m.awaitPermissionAnswer(ctx, job, permission, prepare)
+	if answer.err != nil {
+		return AskUserOutput{}, answer.err
+	}
 	out := AskUserOutput{Answers: answer.Answers, Cancelled: answer.Answers == nil}
 	if out.Cancelled {
 		out.Answers = map[string]InteractiveAnswerValue{}

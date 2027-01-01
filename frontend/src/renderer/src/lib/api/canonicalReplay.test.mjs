@@ -189,6 +189,9 @@ test.each(['cloud', 'attached', 'local'])('%s replies keep native questions loca
     requests.push([new URL(url).pathname, JSON.parse(init.body)])
     return Response.json({})
   })
+  const form = { request_id: 'question', answers: { regions: { answers: ['South', 'Another region'] } } }
+  await api.answerSessionInteractiveResponse('bot', form)
+  expect(requests.splice(0)).toEqual([[`/v1/${mode === 'local' ? 'sessions' : 'threads'}/bot/interactive-response`, form]])
   const reply = { request_id: 'question', text: 'yes' }
   if (mode === 'local') {
     await api.answerSessionInteractiveResponse('child', reply)

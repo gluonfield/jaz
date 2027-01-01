@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
@@ -33,7 +34,7 @@ func (s *Store) OpenedTask(botID string, turn time.Time) (bool, error) {
 }
 
 // Empty text/status and nil dependencies preserve their current values.
-func (s *Store) UpdateCommitment(commitment storage.Commitment) error {
+func (s *Store) UpdateCommitment(commitment storage.Commitment, responses ...sessionevents.Event) error {
 	ctx := context.Background()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -44,6 +45,11 @@ func (s *Store) UpdateCommitment(commitment storage.Commitment) error {
 	defer tx.Rollback()
 	if err := updateCommitment(ctx, tx, commitment, 0); err != nil {
 		return err
+	}
+	if len(responses) > 0 {
+		if _, err := appendSessionEventsIn(ctx, tx, commitment.BotID, time.Now().UTC(), false, "", responses, nil, nil); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

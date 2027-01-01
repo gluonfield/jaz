@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestQuestionAnswerSurvivesStartupAndAdmissionRetry(t *testing.T) {
 	}
 }
 
-func TestExplicitUserActionsCancelLiveAndRestoredQuestions(t *testing.T) {
+func TestOnlyStopCancelsLiveAndRestoredQuestions(t *testing.T) {
 	for _, action := range []string{"user_input", "user_stop"} {
 		for _, restored := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/restored=%v", action, restored), func(t *testing.T) {
@@ -172,11 +173,17 @@ func TestExplicitUserActionsCancelLiveAndRestoredQuestions(t *testing.T) {
 						t.Fatal(ctx.Err())
 					}
 				}
-				if jaz.manager.AwaitsAnswer(thread.SessionID) {
-					t.Fatal("superseded question remained open")
+				if jaz.manager.AwaitsAnswer(thread.SessionID) != (action == "user_input") {
+					t.Fatal("unexpected question state")
 				}
 				saved, err := store.LoadSessionQuestionEvents(thread.SessionID)
 				questions := sessionevents.Questions(saved)
+				if action == "user_input" {
+					if err != nil || len(questions) != 1 || !sessionevents.QuestionOpen(questions[0]) {
+						t.Fatalf("unrelated input closed question: %+v, %v", questions, err)
+					}
+					return
+				}
 				if err != nil || len(questions) != 1 || questions[0].Status != "cancelled" || questions[0].Origin != action {
 					t.Fatalf("resolution=%+v, %v", questions, err)
 				}
@@ -185,5 +192,49 @@ func TestExplicitUserActionsCancelLiveAndRestoredQuestions(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBotAskUserPostsOneTaskFormAndResumesAfterRestart(t *testing.T) {
+	store, root := newTestStore(t)
+	ctx := testContext(t)
+	jaz := startJaz(t, ctx, store, root, map[string]string{})
+	thread, err := jaz.manager.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentCodex, Slug: "task-question", SourceType: storage.SourceBot, Directory: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jaz.release()
+	if _, err := jaz.manager.Send(ctx, acp.SendRequest{Session: thread.SessionID, Message: "Compare the options", FromUser: true}); err != nil {
+		t.Fatal(err)
+	}
+	jaz.idle(thread.SessionID)
+	task, err := store.OpenCommitment(storage.Commitment{BotID: thread.SessionID, Request: "Decide which regions to include"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := acp.AskUserInput{Task: task.ID, Questions: []acp.UserQuestion{{ID: "regions", Question: "Which regions?", Options: []string{"North", "South"}, MultiSelect: true}}}
+	out, err := jaz.manager.AskUser(ctx, thread.SessionID, input)
+	if err != nil || out.QuestionSeq <= 0 || out.Cancelled {
+		t.Fatalf("post = %+v, %v", out, err)
+	}
+	jaz = jaz.restart(nil)
+	saved, err := store.LoadSessionQuestionEvents(thread.SessionID)
+	if err != nil || len(saved) != 1 || saved[0].Seq != out.QuestionSeq || !saved[0].Permission.Questions[0].MultiSelect {
+		t.Fatalf("saved form = %+v, %v", saved, err)
+	}
+	if err := jaz.manager.AnswerInteractive(ctx, acp.InteractiveAnswer{Session: thread.SessionID, RequestID: saved[0].Permission.ID, Answers: map[string]acp.InteractiveAnswerValue{"regions": {Answers: []string{"South", "Another region"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	jaz.idle(thread.SessionID)
+	updated, err := store.LoadCommitment(task.ID)
+	if err != nil || updated.Status != storage.CommitmentWaitingForUser || updated.QuestionSeq != out.QuestionSeq || updated.ReplySeq == 0 || jaz.manager.AwaitsAnswer(thread.SessionID) {
+		t.Fatalf("task after answer = %+v, %v", updated, err)
+	}
+	saved, err = store.LoadSessionQuestionEvents(thread.SessionID)
+	if err != nil || len(saved) != 2 || !slices.Equal(saved[1].Permission.Answers["regions"], []string{"South", "Another region"}) {
+		t.Fatalf("saved answer = %+v, %v", saved, err)
+	}
+	if jaz.promptsContaining(`South\nAnother region`) != 1 {
+		t.Fatal("expected exactly one answer delivered to the bot")
 	}
 }

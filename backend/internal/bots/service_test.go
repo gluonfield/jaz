@@ -199,6 +199,10 @@ func (w *fakeWorld) SetThreadUnread(id string, unread bool) error {
 	return nil
 }
 
+func (w *fakeWorld) LoadSessionQuestionEvents(id string) ([]sessionevents.Event, error) {
+	return w.LoadSessionEvents(id)
+}
+
 func (w *fakeWorld) LoadSessionEvents(id string) ([]sessionevents.Event, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

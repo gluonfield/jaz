@@ -11,12 +11,11 @@ import (
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/google/uuid"
 )
 
-type InteractiveAnswerValue struct {
-	Answers []string `json:"answers"`
-}
+type InteractiveAnswerValue = protocol.InteractiveAnswerValue
 
 func (m *Manager) awaitPermission(ctx context.Context, job *jobState, req acpschema.RequestPermissionRequest) (json.RawMessage, *jsonrpc.Error) {
 	if ctx.Err() != nil || job.hasQueuedPromptSuccessor() {
@@ -97,10 +96,11 @@ func (m *Manager) AnswerInteractive(ctx context.Context, req InteractiveAnswer) 
 				return err
 			}
 		}
-		delete(m.pendingPermission, req.RequestID)
 		m.permissionMu.Unlock()
 		<-pending.published
-
+		if pending.err != nil {
+			return pending.err
+		}
 		resolved := pending.request
 		resolved.Status = "selected"
 		resolved.SelectedOptionID = "answered"
@@ -108,9 +108,18 @@ func (m *Manager) AnswerInteractive(ctx context.Context, req InteractiveAnswer) 
 		for _, question := range resolved.Questions {
 			resolved.Answers[question.ID] = trimmedAnswers(answers[question.ID].Answers)
 		}
+		m.permissionMu.Lock()
+		if m.pendingPermission[req.RequestID] != pending {
+			m.permissionMu.Unlock()
+			return m.answerSavedQuestion(ctx, req)
+		}
+		if err := m.publishPermission(job, resolved, "permission_response"); err != nil {
+			m.permissionMu.Unlock()
+			return err
+		}
+		delete(m.pendingPermission, req.RequestID)
+		m.permissionMu.Unlock()
 		m.removeJobPermission(job, req.RequestID)
-		m.publishPermission(job, resolved, "permission_response")
-
 		pending.answer <- permissionAnswer{Answers: answers}
 		return nil
 	}
@@ -233,15 +242,7 @@ func permissionOption(options []sessionevents.ACPPermissionOption, optionID stri
 	return sessionevents.ACPPermissionOption{}, false
 }
 
-func trimmedAnswers(values []string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
-}
+var trimmedAnswers = protocol.TrimmedAnswers
 
 func (m *Manager) setJobPermission(job *jobState, permission sessionevents.ACPPermission) {
 	job.mu.Lock()
@@ -274,7 +275,7 @@ func (m *Manager) removeJobPermission(job *jobState, requestID string) {
 	}
 }
 
-func (m *Manager) publishPermission(job *jobState, permission sessionevents.ACPPermission, eventType string) {
+func (m *Manager) publishPermission(job *jobState, permission sessionevents.ACPPermission, eventType string) error {
 	snapshot := job.eventView()
 	if eventType == "permission_request" {
 		m.touchJobAttention(job)
@@ -288,7 +289,7 @@ func (m *Manager) publishPermission(job *jobState, permission sessionevents.ACPP
 			At:         time.Now().UTC(),
 		})
 	}
-	m.publishOrderedACPEvents(snapshot, events...)
+	return m.publishOrderedACPEvents(snapshot, events...)
 }
 
 func newPermissionID() string {

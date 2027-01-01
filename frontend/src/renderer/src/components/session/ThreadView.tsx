@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, Play } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BottomDock } from '@/components/session/BottomDock'
 import { Composer, PlanDecisionCard } from '@/components/session/Composer'
@@ -132,7 +132,7 @@ export interface ThreadChatView {
   jumpToReply: (id: string) => void
 }
 
-export interface ThreadDetailsView {
+export interface ThreadDetailsView extends Pick<ComponentProps<typeof NewTabPage>, 'session' | 'events' | 'onAdd' | 'onOpenFile'> {
   agentSession?: AgentSessionState
   working: boolean
   threads: SpawnedThreadView[]
@@ -554,7 +554,7 @@ export function ThreadView({
         asking={hasBlockingPendingPermission}
         panel={sidePanel}
         sideChatEvents={sideChatEvents}
-        overview={details?.({ agentSession: derived.agentSession, working: sessionRunning, threads: spawnedThreads, subagents: providerSubagents })}
+        overview={details?.({ session, events: displayEvents, onOpenFile: sidePanel.openFile, onAdd: sidePanel.addTab, agentSession: derived.agentSession, working: sessionRunning, threads: spawnedThreads, subagents: providerSubagents })}
         overviewLabel={overviewLabel}
         onAddBrowserAnnotation={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
         onUploadAttachment={isReadOnly ? undefined : uploadAttachment}

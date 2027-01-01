@@ -10,6 +10,7 @@ import (
 )
 
 type permissionAnswer struct {
+	err      error
 	OptionID string
 	Answers  map[string]InteractiveAnswerValue
 }
@@ -20,6 +21,7 @@ type pendingPermission struct {
 	prepareAnswers answerPreparer
 	answer         chan permissionAnswer
 	published      chan struct{}
+	err            error
 }
 
 type answerPreparer func(map[string]InteractiveAnswerValue) (map[string]InteractiveAnswerValue, error)
@@ -55,8 +57,15 @@ func (m *Manager) awaitPermissionAnswer(ctx context.Context, job *jobState, perm
 	m.pendingPermission[permission.ID] = pending
 	m.permissionMu.Unlock()
 	m.setJobPermission(job, permission)
-	m.publishPermission(job, permission, "permission_request")
+	pending.err = m.publishPermission(job, permission, "permission_request")
 	close(pending.published)
+	if pending.err != nil {
+		m.permissionMu.Lock()
+		delete(m.pendingPermission, permission.ID)
+		m.permissionMu.Unlock()
+		m.removeJobPermission(job, permission.ID)
+		return permissionAnswer{err: pending.err}
+	}
 
 	select {
 	case answer := <-pending.answer:

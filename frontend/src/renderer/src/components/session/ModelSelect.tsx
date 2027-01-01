@@ -74,6 +74,7 @@ export function ModelSelect({
   effort,
   suggestions,
   effortOptions,
+  modelOnly = false,
   agent,
   loading,
   modelError,
@@ -87,6 +88,7 @@ export function ModelSelect({
   effort: string
   suggestions: ModelPickerOption[]
   effortOptions: ReasoningEffortOption[]
+  modelOnly?: boolean
   // Puts the agent's logo on the button and, with several options, agent tabs in the picker.
   agent?: AgentChoice
   modelError?: string
@@ -111,7 +113,7 @@ export function ModelSelect({
   const unset = effort === 'none' && !selected?.reasoning?.efforts?.includes('none')
   const effortValue = (unset ? '' : effort) || selected?.reasoning?.default_effort || ''
   const label = value ? modelSuggestionLabel(suggestions, value) : activeAgentLabel || 'Model'
-  const automatic = selected?.reasoning?.automatic && effortOptions.length === 0
+  const automatic = !modelOnly && selected?.reasoning?.automatic && effortOptions.length === 0
   const effortLabel = automatic
     ? 'Thinking'
     : effortOptions.length ? reasoningEffortLabel(effortValue, effortOptions) : ''
@@ -166,7 +168,7 @@ export function ModelSelect({
         <div
           ref={focusSelection}
           role="dialog"
-          aria-label="Model and effort"
+          aria-label={modelOnly ? 'Model' : 'Model and effort'}
           onWheel={swipeAgent}
           className="model-picker max-w-[calc(100vw-32px)]"
           style={{ width: Math.max(256, tabs ? agentTabsWidth(tabs.options.length) : 0) }}
@@ -190,7 +192,7 @@ export function ModelSelect({
               <p role="status" className="max-h-full overflow-y-auto px-2.5 py-2 text-[12px] leading-relaxed wrap-anywhere text-ink-2">
                 {modelError}
               </p>
-            ) : selected || adjustable || fastMode ? (
+            ) : !modelOnly && (selected || adjustable || fastMode) ? (
               <div className="px-1 pt-1">
                 <div className="flex h-6 items-center px-1.5 text-[12px] font-medium">
                   <Roll value={effortLabel || 'No effort levels'} direction={effortDirection} className={effortClass || (effortLabel ? 'text-ink' : 'font-normal text-ink-3')} />

@@ -9,6 +9,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/visualize"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -31,9 +32,11 @@ func NewMCPTools(service MCPService) *MCPTools {
 }
 
 func (t *MCPTools) AddTo(server *mcp.Server) {
+	ask := protocol.BuiltinTools()["ask_user"]
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "ask_user",
-		Description: "Ask one or more questions in the current thread's UI and wait for the user's answers. Use for missing information, preferences, or decisions that change what you do next. Works outside plan mode. Provide short concrete options whenever useful. Ask only what is needed and do not request confirmation already given. Users may skip questions; returns only answered questions keyed by id, or cancelled when interrupted, including when the user writes in the chat instead: then act on what they wrote rather than asking again.",
+		Name:        ask.Name,
+		InputSchema: ask.InputSchema,
+		Description: "Ask one or more questions in this thread. Provide short choices when useful. Users can type or skip. For a bot task pass task to post once and return immediately with question_seq. Otherwise wait for answers keyed by question id. Interruption releases the call while leaving the question open. Act on a relevant chat reply without repeating the question.",
 	}, t.AskUser)
 	mcp.AddTool(server, t.CreateDefinition(), t.Create)
 	mcp.AddTool(server, &mcp.Tool{

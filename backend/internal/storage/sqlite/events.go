@@ -125,7 +125,9 @@ func (s *Store) DeliverMessage(event sessionevents.Event, closes []int64) (sessi
 }
 
 func (s *Store) AskCommitment(commitment storage.Commitment, event sessionevents.Event) (sessionevents.Event, error) {
-	if event.SessionID != commitment.BotID || event.Type != sessionevents.TypeRoomMessage || event.RoomMessage == nil || event.RoomMessage.Speaker != "bot" || event.RoomMessage.Text == "" {
+	message := event.Type == sessionevents.TypeRoomMessage && event.RoomMessage != nil && event.RoomMessage.Speaker == "bot" && event.RoomMessage.Text != ""
+	form := event.Type == "permission_request" && event.Permission != nil && event.Permission.SessionID == commitment.BotID && sessionevents.QuestionOpen(*event.Permission)
+	if event.SessionID != commitment.BotID || !(message || form) {
 		return sessionevents.Event{}, errors.New("a task question must be delivered in its bot's chat")
 	}
 	commitment.Status = storage.CommitmentWaitingForUser

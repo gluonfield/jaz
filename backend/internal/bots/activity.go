@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/loops"
+	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
 	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
@@ -45,9 +47,10 @@ type OwedThread = botcommitment.Worker
 // did. Started lists the side chats its side chats started, oldest first, by
 // the one that started them.
 type ActivityView struct {
-	Items   []Activity            `json:"items"`
-	Owed    []Owed                `json:"owed"`
-	Started map[string][]Activity `json:"started"`
+	Questions []sessionevents.Event `json:"questions,omitempty"`
+	Items     []Activity            `json:"items"`
+	Owed      []Owed                `json:"owed"`
+	Started   map[string][]Activity `json:"started"`
 }
 
 // Activity lists what a bot owes, then the newest activityShown things it is
@@ -69,6 +72,11 @@ func (s *Service) Activity(ctx context.Context, botID string) (ActivityView, err
 		return ActivityView{}, err
 	}
 	view := ActivityView{Owed: make([]Owed, 0, len(open)), Started: map[string][]Activity{}}
+	events, err := s.store.LoadSessionQuestionEvents(botID)
+	if err != nil {
+		return ActivityView{}, err
+	}
+	linked := make(map[int64]bool)
 	tasked := map[string]bool{}
 	shownCommitments := make([]storage.Commitment, 0, len(open))
 	for _, commitment := range open {
@@ -79,9 +87,11 @@ func (s *Service) Activity(ctx context.Context, botID string) (ActivityView, err
 		for _, thread := range commitment.Threads {
 			tasked[thread.ID] = true
 		}
+		linked[owed.QuestionSeq] = true
 		view.Owed = append(view.Owed, owed)
 		shownCommitments = append(shownCommitments, commitment)
 	}
+	view.Questions = protocol.BotQuestions(events, botID, linked)
 	closed, err := s.store.ListClosedCommitments(ctx, botID, since)
 	if err != nil {
 		return ActivityView{}, err

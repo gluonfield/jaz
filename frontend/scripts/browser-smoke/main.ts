@@ -66,7 +66,7 @@ const inlineWidget = ['inline-widget', 'inline-widget-web'].includes(process.env
 const environmentPublish = process.env.JAZ_BROWSER_SMOKE_SUITE === 'environment-publish'
 const wordDocuments = process.env.JAZ_BROWSER_SMOKE_SUITE === 'word-documents'
 const enforceHidden = inlineWidget || marketplace || wordDocuments || environmentPublish || googlePasskeys ||
-  ['markdown-documents', 'browser-visibility', 'browser-close', 'side-panel', 'address-bar', 'canvas', 'app-navigation', 'layout', 'session-config', 'model-picker'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
+  ['bot-panel', 'bot-chat', 'markdown-documents', 'browser-visibility', 'browser-close', 'side-panel', 'address-bar', 'canvas', 'app-navigation', 'layout', 'session-config', 'model-picker'].includes(process.env.JAZ_BROWSER_SMOKE_SUITE ?? '')
 if (enforceHidden) {
   app.on('browser-window-created', (_, window) => {
     window.on('show', () => {
@@ -509,8 +509,8 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     return folder
   })
   ipcMain.on('smoke:result', (_event, result) => {
-    if (inlineWidget && BrowserWindow.getAllWindows().some((window) => window.isVisible() || window.isFocused())) {
-      throw new Error('Widget test showed or focused a window')
+    if (enforceHidden && BrowserWindow.getAllWindows().some((window) => window.isVisible() || window.isFocused())) {
+      throw new Error('Hidden smoke test showed or focused a window')
     }
     console.log(JSON.stringify(result))
     server.close()

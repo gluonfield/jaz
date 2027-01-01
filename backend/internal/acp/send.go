@@ -180,9 +180,7 @@ func (m *Manager) sendOnce(ctx context.Context, req SendRequest, opts sendOption
 	}
 	job.sendMu.Unlock()
 	if req.FromUser && req.questionAnswer == "" && opts.transcript == sendTranscriptUserMessage {
-		if err := m.cancelQuestions(job.ID, "user_input"); err != nil {
-			return Job{}, err
-		}
+		m.cancelPendingPermissions(job.ID, "user_input")
 	}
 	job, err = m.acquireSessionProcess(ctx, job, nil)
 	if err != nil {
@@ -419,12 +417,6 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 	var handoff <-chan struct{}
 	if req.transcript == sendTranscriptUserMessage {
 		handoff = m.cancelPendingPermissionsForSteer(job, slot.done, req.questionAnswer)
-		if req.FromUser && req.questionAnswer == "" {
-			if err := m.cancelQuestions(job.ID, "user_input"); err != nil {
-				go m.failPromptCall(slot.done, job, err)
-				return Job{}, err
-			}
-		}
 		m.touchJobAttention(job)
 	} else {
 		handoff = job.currentPromptHandoff(slot.done)

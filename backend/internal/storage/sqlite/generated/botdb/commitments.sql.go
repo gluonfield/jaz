@@ -484,10 +484,10 @@ func (q *Queries) ListCommitmentOpeningMessages(ctx context.Context, ids []int64
 }
 
 const listCommitmentQuestions = `-- name: ListCommitmentQuestions :many
-SELECT c.id, CAST(coalesce(json_extract(e.content, '$.text'), '') AS TEXT) AS question
+SELECT c.id, CAST(CASE WHEN e.type = 'permission_request' THEN json_extract(e.permission, '$.questions[0].question') ELSE coalesce(json_extract(e.content, '$.text'), '') END AS TEXT) AS question
 FROM bot_commitments c JOIN session_events e ON e.thread_id = c.bot_id AND e.seq = c.question_seq
-WHERE c.id IN (/*SLICE:ids*/?) AND e.type = 'room_message'
-  AND json_valid(e.content) AND json_extract(e.content, '$.speaker') = 'bot'
+WHERE c.id IN (/*SLICE:ids*/?) AND (e.type = 'permission_request' OR
+  (e.type = 'room_message' AND json_valid(e.content) AND json_extract(e.content, '$.speaker') = 'bot'))
 `
 
 type ListCommitmentQuestionsRow struct {

@@ -111,7 +111,8 @@ export async function exerciseBotChat() {
     // The first animation frame precedes the ResizeObserver that pins the new content.
     await new Promise(requestAnimationFrame)
     const initial = await painted('Bot response 19', 'bot-chat-initial', openedAt)
-    if (dockTop() - initial.bounds.bottom > 32) throw new Error('The latest reply floated above the composer')
+    const log = viewport()
+    if (log.scrollHeight - log.scrollTop - log.clientHeight > 1) throw new Error('The initial chat did not pin to the end')
     const initialReads = await fetch(backend + '/exercise-bot-chat-reads').then((response) => response.json()) as number[]
     if (element.textContent?.includes('Private worker coordination')) throw new Error('Bot chat: internal authorship leaked')
     const history = bubbles()
@@ -140,6 +141,11 @@ export async function exerciseBotChat() {
     if (!first.isConnected || Math.abs(first.getBoundingClientRect().bottom - bottom) > 1) {
       throw new Error(`Bot chat: loading earlier history moved ${first.textContent} from ${bottom} to ${first.getBoundingClientRect().bottom}, connected=${first.isConnected}, scroll=${viewport().scrollTop}`)
     }
+    const earlierAnchorAfter = first.getBoundingClientRect().bottom
+    const earlierAnchorDelta = earlierAnchorAfter - bottom
+    // A batch can end before the first loaded exchange is rendered.
+    viewport().scrollTop = 0
+    await until('first loaded exchange was not rendered', () => !!paragraph('Bot response 00'))
     if (Array.from({ length: 20 }, (_, index) => `Bot response ${String(index).padStart(2, '0')}`).some((text) => !paragraph(text)) || page()!.messages.some((message) => !message.from_user)) {
       throw new Error('Bot chat: paging lost replies or human authorship')
     }
@@ -149,8 +155,6 @@ export async function exerciseBotChat() {
         throw new Error('Bot chat: history was duplicated or reclassified: ' + text)
       }
     }
-    const earlierAnchorAfter = first.getBoundingClientRect().bottom
-    const earlierAnchorDelta = earlierAnchorAfter - bottom
     flushSync(() => root.render(null))
     const reopenedAt = Date.now()
     mount()
@@ -165,7 +169,7 @@ export async function exerciseBotChat() {
     flushSync(() => root.render(null))
     client.removeQueries({ queryKey: keys.sessionMessages(id) })
     client.removeQueries({ queryKey: keys.sessionEvents(id) })
-    client.setQueryData(botActivityQuery(id).queryKey, { owed: [{ id: 1, request: 'Revisit the saved question', status: 'waiting_for_user', question_seq: target }], items: [] })
+    client.setQueryData(botActivityQuery(id).queryKey, { owed: [{ id: 1, request: 'Revisit the saved question', status: 'waiting_for_user', question_seq: target, question: 'Which option should we use?' }], items: [], started: {}, questions: [] })
     openDetails = true
     await router.navigate({ to: '/bots/$botId', params: { botId: id }, search: { message: target }, hash: `message-${target}` })
     mount()
@@ -186,15 +190,22 @@ export async function exerciseBotChat() {
       await window.smoke.pointer('mouseDown', x, y)
       await window.smoke.pointer('mouseUp', x, y)
     }
+    viewport().scrollTop -= 300
+    await sleep(150)
+    const before = viewport().scrollTop
+    const count = () => { scrolls++ }
+    let scrolls = 0
+    viewport().addEventListener('scroll', count)
     await click('Revisit the saved question')
-    await click('Answer in chat')
-    await sleep(450)
-    await painted('Bot response 05', 'bot-chat-repeated-deep-link')
-    const linkedTop = viewport().scrollTop
+    await until('reply was not in the right pane', () => Boolean(element.querySelector('aside textarea[aria-label="Reply in chat"]')))
+    await window.smoke.capture('bot-chat-task-detail')
     await emit('A later response while reading the saved question')
-    await sleep(100)
-    if (Math.abs(viewport().scrollTop - linkedTop) > 1) throw new Error('Bot chat: a stream update repeated the saved-question jump')
-    console.warn(JSON.stringify({ botChatDeepLink: { target, linked, coldPaged: true, repeatedNavigation: true } }))
+    await sleep(350)
+    await click('Tasks')
+    await sleep(350)
+    viewport().removeEventListener('scroll', count)
+    if (scrolls || viewport().scrollTop !== before) throw new Error('Bot chat: task drill-in moved the conversation')
+    console.warn(JSON.stringify({ botChatDeepLink: { target, linked, coldPaged: true, scrolls } }))
     const human = page()!.messages.find((message) => message.content === 'Human request 05')!
     flushSync(() => root.render(null))
     chatEnabled = false
@@ -228,7 +239,7 @@ export async function exerciseBotChat() {
     const group: Bot = { ...bot, id: 'paint-room', kind: 'group', name: 'Paint Room', members: [id] }
     content.style.display = 'flex'
     client.setQueryData(botsQuery.queryKey, [bot, group])
-    client.setQueryData(botActivityQuery(id).queryKey, { owed: [], items: [], started: {} })
+    client.setQueryData(botActivityQuery(id).queryKey, { owed: [], items: [], started: {}, questions: [] })
     const shell = createRootRoute({
       component: () => <TitlebarProvider>
         <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] sm:[--titlebar-height:2.5rem]">
