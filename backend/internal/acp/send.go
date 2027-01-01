@@ -416,7 +416,7 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 	}
 	var handoff <-chan struct{}
 	if req.transcript == sendTranscriptUserMessage {
-		handoff = m.cancelPendingPermissionsForSteer(job, slot.done, req.questionAnswer)
+		handoff = m.cancelPendingPermissionsForSteer(job, slot, req.questionAnswer)
 		m.touchJobAttention(job)
 	} else {
 		handoff = job.currentPromptHandoff(slot.done)

@@ -3,7 +3,6 @@ package localagent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -29,6 +28,11 @@ type Config struct {
 }
 
 type bridge struct {
+	jsonrpc.MessageConn
+	lifetime  context.Context
+	admitted  chan struct{}
+	sending   sync.Mutex
+	pending   []promptCall
 	cfg       Config
 	peer      *jsonrpc.Peer
 	session   *session
@@ -39,8 +43,9 @@ type bridge struct {
 }
 
 func Open(ctx context.Context, cfg Config) jsonrpc.MessageConn {
+	ctx, cancel := context.WithCancel(ctx)
 	client, conn := jsonrpc.Pipe(64)
-	b := &bridge{cfg: cfg}
+	b := &bridge{MessageConn: client, cfg: cfg, lifetime: ctx, admitted: make(chan struct{})}
 	b.peer = jsonrpc.NewPeer(conn, b)
 	b.workspace = tools.NewWorkspaceToolset(func(context.Context) (executor.Executor, error) {
 		return executor.NewLocal(cfg.Workspace)
@@ -48,9 +53,10 @@ func Open(ctx context.Context, cfg Config) jsonrpc.MessageConn {
 	go func() {
 		defer conn.Close()
 		defer b.workspace.Close()
+		defer cancel()
 		_ = b.peer.Serve(ctx)
 	}()
-	return client
+	return b
 }
 
 func (b *bridge) HandleJSONRPC(ctx context.Context, r jsonrpc.Request) (json.RawMessage, *jsonrpc.Error) {
@@ -60,6 +66,7 @@ func (b *bridge) HandleJSONRPC(ctx context.Context, r jsonrpc.Request) (json.Raw
 			ProtocolVersion: acp.ProtocolVersion(acp.ProtocolVersionNumber),
 			Meta:            map[string]any{protocol.ACPTurnContextMeta: true},
 			AgentCapabilities: &acp.AgentCapabilities{
+				Meta:                map[string]any{"promptQueueing": true},
 				SessionCapabilities: &acp.SessionCapabilities{Resume: &acp.SessionResumeCapabilities{}},
 				MCPCapabilities:     &acp.MCPCapabilities{HTTP: true},
 				PromptCapabilities:  &acp.PromptCapabilities{Image: true},
@@ -92,7 +99,21 @@ func (b *bridge) HandleJSONRPC(ctx context.Context, r jsonrpc.Request) (json.Raw
 		b.servers = req.Servers
 		return jsonrpc.EncodeResult(acp.NewSessionResponse{SessionID: acp.SessionID(s.id)})
 	case acp.AgentMethodSessionPrompt:
-		return b.prompt(ctx, r.Params)
+		reply, err := b.submit(r.Params)
+		select {
+		case b.admitted <- struct{}{}:
+		case <-b.lifetime.Done():
+			return nil, jsonrpc.InternalError("Jaz session closed", nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case result := <-reply:
+			return result.raw, result.err
+		case <-ctx.Done():
+			return nil, jsonrpc.InternalError(ctx.Err().Error(), nil)
+		}
 	case acp.AgentMethodSessionCancel:
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -103,42 +124,6 @@ func (b *bridge) HandleJSONRPC(ctx context.Context, r jsonrpc.Request) (json.Raw
 	default:
 		return nil, jsonrpc.MethodNotFound(r.Method)
 	}
-}
-
-func (b *bridge) prompt(ctx context.Context, raw json.RawMessage) (json.RawMessage, *jsonrpc.Error) {
-	input, err := turnRequest(raw)
-	if err != nil {
-		return nil, jsonrpc.InvalidParams(err.Error(), nil)
-	}
-	b.mu.Lock()
-	if b.session == nil || b.session.id != input.ThreadID || b.cancel != nil {
-		b.mu.Unlock()
-		return nil, jsonrpc.InvalidParams("unknown or busy Jaz session", nil)
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	b.cancel = cancel
-	b.mu.Unlock()
-	defer func() {
-		cancel()
-		b.mu.Lock()
-		b.cancel = nil
-		b.mu.Unlock()
-	}()
-	engine, err := b.engine(ctx)
-	if err != nil {
-		return nil, jsonrpc.InternalError(err.Error(), nil)
-	}
-	result, err := engine.RunTurn(ctx, input)
-	if saveErr := b.session.save(context.WithoutCancel(ctx), b.cfg.StateDir); saveErr != nil {
-		return nil, jsonrpc.InternalError(saveErr.Error(), nil)
-	}
-	if errors.Is(err, context.Canceled) {
-		return jsonrpc.EncodeResult(acp.PromptResponse{StopReason: acp.StopReasonCancelled})
-	}
-	if err != nil {
-		return nil, jsonrpc.InternalError(err.Error(), nil)
-	}
-	return jsonrpc.EncodeResult(map[string]any{"stopReason": acp.StopReasonEndTurn, "usage": result.Usage})
 }
 
 func (b *bridge) engine(ctx context.Context) (*harness.Engine, error) {
