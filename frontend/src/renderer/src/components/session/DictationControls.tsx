@@ -93,10 +93,13 @@ export function DictationControls({
             className={`min-h-0 overflow-y-auto break-words text-ink ${previewText}`}
             aria-live="polite"
           >
-            {reveal.settled ? <span>{reveal.settled}</span> : null}
+            {reveal.settled ? <span className="dictation-word-settled">{reveal.settled}</span> : null}
             {reveal.settled && reveal.fresh ? ' ' : null}
             {reveal.fresh ? (
-              <span key={reveal.seq} className={reducedMotion ? undefined : 'dictation-word-reveal'}>
+              <span
+                key={reveal.seq}
+                className={recording ? 'dictation-word-live' : 'dictation-word-settled'}
+              >
                 {reveal.fresh}
               </span>
             ) : null}
@@ -114,22 +117,18 @@ export function DictationControls({
         >
           <X size={16} />
         </IconButton>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2" role="status" aria-live="polite">
+        <div className="flex min-w-0 flex-1 items-center justify-center" role="status" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             {recording ? (
               <motion.div
                 key="recording"
-                className="flex min-w-0 flex-1 items-center gap-2"
+                className="flex min-w-0 flex-1 items-center"
                 initial={reducedMotion ? false : { opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={reducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
                 transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: EASE }}
               >
                 <span className="sr-only">{labels[phase]}</span>
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full bg-primary dictation-dot-breathe"
-                />
                 <DictationWaveform level={dictation.level} />
               </motion.div>
             ) : (
@@ -149,7 +148,7 @@ export function DictationControls({
         <div className={`flex shrink-0 items-center ${gap}`}>
           <IconButton
             size={buttonSize}
-            className="relative bg-primary-soft text-primary hover:bg-primary-soft/80 disabled:bg-surface-2 disabled:text-ink-3 after:absolute after:-inset-0.5"
+            className="relative dictation-stop after:absolute after:-inset-0.5"
             disabled={!recording}
             aria-label="Finish dictation"
             title="Finish dictation"
@@ -161,7 +160,7 @@ export function DictationControls({
             {recording && canSend && !reducedMotion ? (
               <span
                 aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-full bg-primary/35 dictation-pulse-ring"
+                className="pointer-events-none absolute inset-0 rounded-full dictation-pulse-ring"
               />
             ) : null}
             <SendButton

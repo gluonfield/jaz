@@ -816,19 +816,41 @@ img.chat-prose-link-icon {
   color: var(--live-shimmer-ink, var(--color-ink-3));
 }
 
-@keyframes dictation-word-in {
+/* Dedicated calm dictation blue (matching iOS DictationPreviewText) so live
+ * recording indicators and revisable words stay clearly blue even on neutral
+ * themes such as Graphite. */
+:root {
+  --dictation-blue: rgb(10 87 194);
+  --dictation-blue-soft: rgb(10 87 194 / 0.12);
+  --dictation-blue-ring: rgb(10 87 194 / 0.34);
+  --dictation-blue-hi: rgb(104 166 248);
+}
+
+:root:where(.dark) {
+  --dictation-blue: rgb(107 186 255);
+  --dictation-blue-soft: rgb(107 186 255 / 0.2);
+  --dictation-blue-ring: rgb(107 186 255 / 0.38);
+  --dictation-blue-hi: rgb(214 236 255);
+}
+
+@keyframes dictation-word-fade {
   from {
-    opacity: 0.15;
-    color: var(--color-primary);
+    opacity: 0.2;
   }
   to {
     opacity: 1;
-    color: var(--color-ink);
   }
 }
 
-.dictation-word-reveal {
-  animation: dictation-word-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.dictation-word-live {
+  color: var(--dictation-blue);
+  transition: color 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: dictation-word-fade 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dictation-word-settled {
+  color: var(--color-ink);
+  transition: color 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes dictation-pulse-ring {
@@ -846,43 +868,51 @@ img.chat-prose-link-icon {
   }
 }
 
+.dictation-stop {
+  background-color: var(--dictation-blue-soft);
+  color: var(--dictation-blue);
+}
+
+.dictation-stop:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--dictation-blue-soft), var(--dictation-blue) 8%);
+  color: var(--dictation-blue);
+}
+
+.dictation-stop:disabled {
+  background-color: var(--color-surface-2);
+  color: var(--color-ink-3);
+}
+
 .dictation-pulse-ring {
+  background-color: var(--dictation-blue-ring);
   animation: dictation-pulse-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-@keyframes dictation-dot-breathe {
-  0%, 100% {
-    transform: scale(0.9);
-    opacity: 0.6;
-  }
-  50% {
-    transform: scale(1.15);
-    opacity: 1;
-  }
-}
-
-.dictation-dot-breathe {
-  animation: dictation-dot-breathe 1.8s ease-in-out infinite;
-}
-
 .dictation-shimmer {
-  --live-shimmer-ink: color-mix(in oklab, var(--color-primary) 78%, var(--color-ink-2));
-  --live-shimmer-hi: color-mix(in oklab, var(--color-primary) 28%, white);
+  --live-shimmer-ink: var(--dictation-blue);
+  --live-shimmer-hi: var(--dictation-blue-hi);
   --live-shimmer-duration: 2.2s;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dictation-word-reveal,
-  .dictation-pulse-ring,
-  .dictation-dot-breathe {
+  .dictation-word-live,
+  .dictation-pulse-ring {
     animation: none;
+  }
+  .dictation-word-live,
+  .dictation-word-settled {
+    transition: none;
   }
 }
 
-:root.jaz-no-effects .dictation-word-reveal,
-:root.jaz-no-effects .dictation-pulse-ring,
-:root.jaz-no-effects .dictation-dot-breathe {
+:root.jaz-no-effects .dictation-word-live,
+:root.jaz-no-effects .dictation-pulse-ring {
   animation: none;
+}
+
+:root.jaz-no-effects .dictation-word-live,
+:root.jaz-no-effects .dictation-word-settled {
+  transition: none;
 }
 
 @property --tool-row-edge {

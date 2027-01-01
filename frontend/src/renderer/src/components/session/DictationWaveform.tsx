@@ -69,7 +69,7 @@ export function DictationWaveform({ level }: { level: number }) {
 
   return (
     <svg
-      className="h-4 w-full overflow-hidden text-primary [mask-image:linear-gradient(to_right,transparent,black_10%,black_96%,transparent)]"
+      className="h-4 w-full overflow-hidden text-[var(--dictation-blue)] [mask-image:linear-gradient(to_right,transparent,black_10%,black_96%,transparent)]"
       viewBox="0 0 432 32"
       preserveAspectRatio="none"
       aria-hidden
