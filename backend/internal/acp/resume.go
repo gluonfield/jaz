@@ -152,7 +152,7 @@ func (m *Manager) resumeLocked(ctx context.Context, ref string, auth *cloudLaunc
 		ac.close()
 		return nil, err
 	}
-	acpSessionID, modes, loaded, err := m.restoreACPSession(ctx, ac, agentName, session, cfg, cwd, mcpServerPolicy)
+	acpSessionID, modes, loaded, err := m.restoreACPSession(ctx, ac, agentName, session, cfg, cwd)
 	if err != nil {
 		ac.close()
 		return nil, err
@@ -213,31 +213,19 @@ func (m *Manager) resumeTurnContextExtensions(session storage.Session) (promptmo
 
 // session/resume restores provider state without replaying history. The job is
 // registered after the legacy session/load fallback so its replay is dropped.
-func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentName string, session storage.Session, cfg AgentConfig, cwd, mcpServerPolicy string) (string, ModeState, bool, error) {
+func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentName string, session storage.Session, cfg AgentConfig, cwd string) (string, ModeState, bool, error) {
 	agentName = CanonicalAgentName(agentName)
+	req := m.sessionRequest(ac, cwd, session)
 	storedID := session.RuntimeRef.SessionID
 	restoreMethod := sessionRestoreMethod(ac.initRaw)
 	if storedID != "" {
 		if restoreMethod == "" {
 			return "", ModeState{}, false, fmt.Errorf("agent %q cannot restore stored session %s", agentName, storedID)
 		}
-		meta, err := m.sessionRestoreMeta(ctx, agentName, cfg, session.RuntimeRef.ArtifactSurface, mcpServerPolicy, session.SourceType, ac.startupContext)
-		if err != nil {
-			return "", ModeState{}, false, err
-		}
 		raw, err := ac.peer.Call(ctx, restoreMethod, struct {
-			Meta                  map[string]any      `json:"_meta,omitempty"`
-			Cwd                   string              `json:"cwd"`
-			AdditionalDirectories []string            `json:"additionalDirectories,omitempty"`
-			MCPServers            []json.RawMessage   `json:"mcpServers"`
-			SessionID             acpschema.SessionID `json:"sessionId"`
-		}{
-			Meta:                  meta,
-			Cwd:                   cwd,
-			AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
-			MCPServers:            ac.mcpServers,
-			SessionID:             acpschema.SessionID(storedID),
-		})
+			newSessionRequest
+			SessionID acpschema.SessionID `json:"sessionId"`
+		}{req, acpschema.SessionID(storedID)})
 		if err == nil {
 			var resp acpschema.LoadSessionResponse
 			if err := json.Unmarshal(raw, &resp); err != nil {
@@ -262,7 +250,7 @@ func (m *Manager) restoreACPSession(ctx context.Context, ac *agentConn, agentNam
 		}
 		m.log.Warn("replacing missing agent session without transcript", "agent", agentName, "session", session.ID, "acp_session", storedID)
 	}
-	acpSession, err := m.newACPSession(ctx, ac, agentName, cfg, cwd, session)
+	acpSession, err := m.newACPProtocolSession(ctx, ac, "agent", req)
 	if err != nil {
 		return "", ModeState{}, false, err
 	}

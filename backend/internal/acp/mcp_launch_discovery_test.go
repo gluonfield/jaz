@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +27,6 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 	"github.com/gluonfield/jaz/backend/internal/tools"
-	"github.com/gluonfield/jaz/protocol/prompt"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -89,30 +87,15 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 	proxyURL := host.URL + "/mcp/proxy"
 	requests := filepath.Join(root, "requests.jsonl")
 	starts := filepath.Join(root, "starts")
-	policy := "Jaz platform\n" + strings.Repeat("界", 8000)
-	standing := "AGENTS.md\n" + strings.Repeat("a", 23000)
-	memory := strings.Repeat("b", 15000) + " end of memory"
-	skills := "<available_skills>" + strings.Repeat("fixture:review /fixture/skills/review/SKILL.md\n", 200) + "</available_skills>"
 	env := map[string]string{
-		"JAZ_FAKE_ACP_PROMPT_QUEUEING": "antigravity",
-		"JAZ_FAKE_ACP_TURN_CONTEXT":    "0",
-		"JAZ_FAKE_ACP_MCP_HTTP":        "1",
-		"JAZ_FAKE_ACP_RESUME":          "1",
-		"JAZ_FAKE_ACP_UNIQUE_SESSION":  "1",
-		"JAZ_FAKE_ACP_REQUEST_LOG":     requests,
-		"JAZ_FAKE_ACP_START_LOG":       starts,
+		"JAZ_FAKE_ACP_MCP_HTTP":       "1",
+		"JAZ_FAKE_ACP_RESUME":         "1",
+		"JAZ_FAKE_ACP_UNIQUE_SESSION": "1",
+		"JAZ_FAKE_ACP_REQUEST_LOG":    requests,
+		"JAZ_FAKE_ACP_START_LOG":      starts,
 	}
 	revision := new(catalogRevision)
 	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, env, "", "", func(config *acp.Config) {
-		config.SystemPrompt = staticPrompt(policy)
-		config.TurnContext = func(context.Context, string, string) (prompt.Sections, error) {
-			return prompt.Sections{
-				{Kind: prompt.Instructions, Text: standing},
-				{Kind: prompt.Skills, Text: skills},
-				{Kind: prompt.Memory, Text: memory},
-				{Kind: prompt.Environment, Text: "volatile time"},
-			}, nil
-		}
 		agent := acp.BuiltinAgents()[acp.AgentAntigravity]
 		agent.Env = config.Agents[acp.AgentAntigravity].Env
 		agent.ManagedAdapterArgs = append(agent.ManagedAdapterArgs, "--gemini-dir", profile)
@@ -198,9 +181,6 @@ func testAntigravityDiscovery(t *testing.T, source, profileID string) {
 			continue
 		}
 		attached = append(attached, request.Method)
-		if got := antigravityInstructions(t, request.Params); got != strings.Join([]string{policy, standing, skills, memory}, "\n\n") {
-			t.Fatalf("%s sent an incomplete or unstable system prompt (%d bytes)", request.Method, len(got))
-		}
 		var params struct {
 			SessionID  string            `json:"sessionId"`
 			MCPServers []json.RawMessage `json:"mcpServers"`

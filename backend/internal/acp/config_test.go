@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/managedtool"
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
@@ -121,6 +122,7 @@ func TestAddCommandDirToPath(t *testing.T) {
 // the agent's prompt rather than replacing it (a bare string would replace the
 // preset on claude, and grok ignores systemPrompt entirely).
 func TestSystemPromptMetaPerAgent(t *testing.T) {
+	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz prompt")}}
 	cases := []struct {
 		agent string
 		want  map[string]any
@@ -132,15 +134,16 @@ func TestSystemPromptMetaPerAgent(t *testing.T) {
 		{"unknown-agent", map[string]any{"systemPrompt": "jaz prompt"}},
 	}
 	for _, tc := range cases {
-		if got := systemPromptMeta(tc.agent, "jaz prompt"); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("systemPromptMeta(%q) = %#v, want %#v", tc.agent, got, tc.want)
+		got, err := manager.sessionPromptMeta(t.Context(), tc.agent, "", "", "", acpschema.InitializeResponse{})
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("sessionPromptMeta(%q) = %#v, %v, want %#v", tc.agent, got, err, tc.want)
 		}
 	}
 }
 
 func TestSessionPromptMetaOmitsUnconfiguredPrefix(t *testing.T) {
 	manager := &Manager{}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentKimi, "", "", "")
+	got, err := manager.sessionPromptMeta(t.Context(), AgentKimi, "", "", "", acpschema.InitializeResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +154,7 @@ func TestSessionPromptMetaOmitsUnconfiguredPrefix(t *testing.T) {
 
 func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("launch prompt")}}
-	got, err := manager.sessionPromptMeta(context.Background(), AgentCodex, "", "", "")
+	got, err := manager.sessionPromptMeta(t.Context(), AgentCodex, "", "", "", acpschema.InitializeResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +165,7 @@ func TestCodexSystemPromptIsNotDuplicatedInSessionMeta(t *testing.T) {
 
 func TestSessionMetaSendsGrokModelWithRules(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
-	got, err := manager.sessionMeta(context.Background(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "", "")
+	got, err := manager.sessionMeta(t.Context(), AgentGrok, AgentConfig{Model: "grok-4.6"}, "", "", "", acpschema.InitializeResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}

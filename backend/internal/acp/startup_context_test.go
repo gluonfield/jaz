@@ -82,6 +82,7 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 						{Kind: prompt.Skills, Text: "Skill catalogue fixture"},
 						{Kind: prompt.Memory, Text: "Memory fixture"},
 						{Kind: prompt.Project, Text: "Project fixture"},
+						{Kind: prompt.Environment, Text: "Volatile clock fixture"},
 					}, nil
 				}
 				cfg.RuntimeContext = func(storage.Session, string) (prompt.Sections, error) {
@@ -111,6 +112,9 @@ func TestTurnOneUsesNativeStartupContextAcrossACPAgents(t *testing.T) {
 				t.Fatalf("got %d provider prompts", userTurns)
 			}
 			startup = readStartupInstructions(t, agent, capture, config, startup, session.ID)
+			if strings.Contains(startup, "Volatile clock fixture") {
+				t.Fatal("volatile environment leaked into startup instructions")
+			}
 			for _, marker := range []string{"Base startup policy", "Standing rules fixture", "Skill catalogue fixture", "Memory fixture", "Project fixture", "Bot identity fixture"} {
 				if !strings.Contains(startup, marker) {
 					t.Fatalf("startup instructions omit %q", marker)
@@ -182,16 +186,21 @@ func antigravityInstructions(t *testing.T, raw json.RawMessage) string {
 	return params.Meta.Antigravity.SystemPrompt.Append
 }
 
-func TestAntigravityRejectsMissingPromptAppend(t *testing.T) {
-	store, root := newTestStore(t)
-	manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, map[string]string{
-		"JAZ_FAKE_ACP_TURN_CONTEXT": "0",
-	}, "", "", func(cfg *acp.Config) {
-		cfg.SystemPrompt = staticPrompt("Required policy")
-	})
-	t.Cleanup(manager.Close)
-	_, err := manager.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "missing-append"})
-	if err == nil || !strings.Contains(err.Error(), "systemPrompt.append") {
-		t.Fatalf("expected unsupported system prompt error, got %v", err)
+func TestAntigravityRequiresAppendOnlyForNonemptyPrompt(t *testing.T) {
+	for _, policy := range []string{"", "Required policy"} {
+		store, root := newTestStore(t)
+		manager := newFakeNamedAgentManagerWithOptions(t, store, root, acp.AgentAntigravity, map[string]string{
+			"JAZ_FAKE_ACP_TURN_CONTEXT": "0",
+		}, "", "", func(cfg *acp.Config) {
+			cfg.SystemPrompt = staticPrompt(policy)
+		})
+		t.Cleanup(manager.Close)
+		_, err := manager.Spawn(t.Context(), acp.SpawnRequest{ACPAgent: acp.AgentAntigravity, Slug: "missing-append"})
+		if policy == "" && err != nil {
+			t.Fatal(err)
+		}
+		if policy != "" && (err == nil || !strings.Contains(err.Error(), "systemPrompt.append")) {
+			t.Fatalf("expected unsupported system prompt error, got %v", err)
+		}
 	}
 }

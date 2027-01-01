@@ -71,36 +71,6 @@ type ModelCatalog interface {
 	AgentModels(agent string) []modelcatalog.Model
 }
 
-// systemPromptMeta wraps prompt in the session _meta payload understood by
-// the named agent. ACP has no standard system-prompt field, so each adapter
-// defines its own extension key; every form below appends to the agent's own
-// system prompt rather than replacing it:
-//   - claude-agent-acp reads _meta.systemPrompt; {"append": ...} extends the
-//     Claude Code preset, while a bare string would replace it. Claude Code
-//     records the prompt at a conversation's first request and keeps sending
-//     that record when the session is resumed.
-//   - Antigravity reads _meta.antigravity.systemPrompt.append on both new and
-//     resumed sessions, outside the shared budget for inline rules.
-//   - grok reads _meta.rules and ignores _meta.systemPrompt.
-//   - codex receives developer instructions in its launch config and does not
-//     use this session metadata path.
-//   - kimi (Jaz fork) appends a _meta.systemPrompt string to its native system
-//     prompt without persisting it in conversation history.
-//
-// Unknown agents get the codex-style bare string.
-func systemPromptMeta(agent, prompt string) map[string]any {
-	switch CanonicalAgentName(agent) {
-	case AgentClaude:
-		return map[string]any{"systemPrompt": map[string]any{"append": prompt}}
-	case AgentAntigravity:
-		return map[string]any{AgentAntigravity: map[string]any{"systemPrompt": map[string]any{"append": prompt}}}
-	case AgentGrok:
-		return map[string]any{"rules": prompt}
-	default:
-		return map[string]any{"systemPrompt": prompt}
-	}
-}
-
 type Config struct {
 	ResolveCloudProfile acpcredentials.Resolver `mapstructure:"-"`
 	Budget              *BudgetPolicy

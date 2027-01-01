@@ -289,17 +289,17 @@ func (m *Manager) providers() map[string]provider.ModelProviderConfig {
 
 type agentConn struct {
 	mcpProcess
-	cloudOAuth     cloudOAuthLease
-	state          *connectionState
-	conn           jsonrpc.MessageConn
-	peer           *jsonrpc.Peer
-	cancel         context.CancelFunc
-	closed         <-chan struct{}
-	initRaw        json.RawMessage
-	startupContext string
-	mcpServers     []json.RawMessage
-	stderr         *processStderrTail
-	promptTracker  *promptTrackingConn
+	cloudOAuth    cloudOAuthLease
+	state         *connectionState
+	conn          jsonrpc.MessageConn
+	peer          *jsonrpc.Peer
+	cancel        context.CancelFunc
+	closed        <-chan struct{}
+	initRaw       json.RawMessage
+	sessionMeta   map[string]any
+	mcpServers    []json.RawMessage
+	stderr        *processStderrTail
+	promptTracker *promptTrackingConn
 }
 
 func (c *agentConn) close() {
@@ -374,8 +374,7 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		startupContext = ""
 	}
 	var profile string
-	antigravitySession := tools != nil && CanonicalAgentName(name) == AgentAntigravity
-	if antigravitySession {
+	if tools != nil && CanonicalAgentName(name) == AgentAntigravity {
 		profile, launchAuth, err = m.antigravityLaunchProfile(ctx, cwd, policy, env, &cfg, launchAuth)
 		if err != nil {
 			return nil, err
@@ -450,15 +449,6 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		return nil, fmt.Errorf("unsupported acp protocol version %d", initialized.ProtocolVersion)
 	}
 	state.initialized(initRaw)
-	if antigravitySession && (startupContext != "" || m.cfg.SystemPrompt != nil) && !supportsAntigravityPrompt(initialized.AgentCapabilities) {
-		return nil, errors.New("Antigravity does not advertise systemPrompt.append and would drop Jaz startup instructions")
-	}
-	if !boolMeta(initialized.Meta, protocol.ACPTurnContextMeta) {
-		if startupContext != "" && agentPolicyForAgent(name).systemPromptAtLaunch {
-			return nil, fmt.Errorf("remote ACP agent %q lacks a context field for Jaz startup instructions", name)
-		}
-		ac.startupContext = startupContext
-	}
 	methodID, missingAuth := autoAuthMethod(name, initRaw, env, launchAuth != nil)
 	if methodID != "" {
 		if _, err := peer.Call(ctx, acpschema.AgentMethodAuthenticate, acpschema.AuthenticateRequest{MethodID: methodID}); err != nil {
@@ -472,6 +462,10 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 	}
 	ac.initRaw = initRaw
 	if tools != nil {
+		ac.sessionMeta, err = m.sessionMeta(ctx, name, cfg, artifactSurface, policy, startupContext, initialized)
+		if err != nil {
+			return nil, err
+		}
 		ac.mcpProcess = *tools
 		ac.mcpServers = []json.RawMessage{}
 		if profile == "" {
@@ -481,58 +475,6 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		ac.mcpAttached = fullMCPPolicy(policy) && (profile != "" || m.cfg.MCPServers != nil && supportsHTTPMCP(initRaw))
 	}
 	return ac, nil
-}
-
-// sessionMeta builds the session _meta payload for prompt and agent-specific
-// options.
-func (m *Manager) sessionMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType, startupContext string) (map[string]any, error) {
-	var native []map[string]any
-	if CanonicalAgentName(agent) == AgentClaude && cfg.ManagedAdapter == AgentClaude && m.cfg.ClaudePlugins != nil {
-		selected, err := m.cfg.ClaudePlugins()
-		if err != nil {
-			return nil, err
-		}
-		for _, plugin := range selected {
-			native = append(native, map[string]any{"type": "local", "path": plugin.Path, "skipMcpDiscovery": true})
-		}
-	}
-	meta, err := m.sessionPromptMeta(ctx, agent, artifactSurface, mcpServerPolicy, startupContext)
-	if err != nil {
-		return nil, err
-	}
-	meta = agentPolicyForAgent(agent).mergeSessionMeta(meta, cfg, sourceType)
-	if len(native) > 0 {
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		nestedMap(nestedMap(meta, "claudeCode"), "options")["plugins"] = native
-	}
-	return meta, nil
-}
-
-// An adapter that persists the system prompt in provider history must not
-// receive it again when restoring a session. Restore still carries non-prompt options.
-func (m *Manager) sessionRestoreMeta(ctx context.Context, agent string, cfg AgentConfig, artifactSurface, mcpServerPolicy, sourceType, startupContext string) (map[string]any, error) {
-	policy := agentPolicyForAgent(agent)
-	if policy.promptPersistsOnRestore {
-		return policy.mergeSessionMeta(nil, cfg, sourceType), nil
-	}
-	return m.sessionMeta(ctx, agent, cfg, artifactSurface, mcpServerPolicy, sourceType, startupContext)
-}
-
-func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface, mcpServerPolicy, startupContext string) (map[string]any, error) {
-	if agentPolicyForAgent(agent).systemPromptAtLaunch {
-		return nil, nil
-	}
-	prompt, err := m.systemPrompt(ctx, artifactSurface, mcpServerPolicy)
-	if err != nil {
-		return nil, err
-	}
-	prompt = promptmodule.New(prompt, startupContext).Text()
-	if prompt == "" {
-		return nil, nil
-	}
-	return systemPromptMeta(agent, prompt), nil
 }
 
 // Folder is a further working directory of a session; Worktree runs the
@@ -576,17 +518,13 @@ func withSignInHint(err error) error {
 	return err
 }
 
-func (m *Manager) newACPSession(ctx context.Context, ac *agentConn, agent string, cfg AgentConfig, cwd string, session storage.Session) (acpSessionInfo, error) {
-	meta, err := m.sessionMeta(ctx, agent, cfg, session.RuntimeRef.ArtifactSurface, effectiveMCPServerPolicy(session), session.SourceType, ac.startupContext)
-	if err != nil {
-		return acpSessionInfo{}, err
-	}
-	return m.newACPProtocolSession(ctx, ac, "agent", newSessionRequest{
-		Meta:                  meta,
+func (m *Manager) sessionRequest(ac *agentConn, cwd string, session storage.Session) newSessionRequest {
+	return newSessionRequest{
+		Meta:                  ac.sessionMeta,
 		Cwd:                   cwd,
 		AdditionalDirectories: m.additionalDirectories(ac.initRaw, session),
 		MCPServers:            ac.mcpServers,
-	})
+	}
 }
 
 type createdSession struct {
@@ -731,7 +669,7 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 		ac.close()
 		return nil, err
 	}
-	acpSession, err := m.newACPSession(ctx, ac, req.ACPAgent, cfg, absCwd, session)
+	acpSession, err := m.newACPProtocolSession(ctx, ac, "agent", m.sessionRequest(ac, absCwd, session))
 	if err != nil {
 		ac.close()
 		return nil, err
