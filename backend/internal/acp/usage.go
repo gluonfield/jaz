@@ -264,7 +264,7 @@ func lastTokenUsageDelta(raw json.RawMessage) storage.Usage {
 func usageFromFields(fields map[string]json.RawMessage) (storage.Usage, bool) {
 	var usage storage.Usage
 	usage.InputTokens = firstIntField(fields, "input_tokens", "inputTokens", "input", "prompt_tokens", "promptTokens")
-	inclusive := hasField(fields, "prompt_tokens", "promptTokens")
+	inclusive := hasField(fields, "prompt_tokens", "promptTokens", "cache_creation_tokens")
 	usage.OutputTokens = firstIntField(fields, "output_tokens", "outputTokens", "output", "completion_tokens", "completionTokens")
 	// Disjoint cache-read vocabulary (Anthropic/ACP adapters) first; the
 	// OpenAI family marks the payload as inclusive.
@@ -281,7 +281,7 @@ func usageFromFields(fields map[string]json.RawMessage) (storage.Usage, bool) {
 		}
 	}
 	usage.CachedWriteTokens = firstIntField(fields,
-		"cache_creation_input_tokens", "cacheCreationInputTokens",
+		"cache_creation_tokens", "cache_creation_input_tokens", "cacheCreationInputTokens",
 		"cached_write_tokens", "cachedWriteTokens", "cache_write_tokens", "cacheWriteTokens")
 	usage.ReasoningOutputTokens = firstIntField(fields,
 		"reasoning_output_tokens", "reasoningOutputTokens",

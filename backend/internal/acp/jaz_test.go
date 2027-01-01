@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/modelcatalog"
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/skills"
@@ -42,7 +43,14 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 	agents := BuiltinAgents()
 	m := NewManager(store, Config{
 		Root: root, Workspace: t.TempDir(), ModelCatalog: modelcatalog.NewService(nil),
-		Agents:       AgentCatalog{AgentJaz: agents[AgentJaz], AgentCodex: agents[AgentCodex]},
+		Agents: AgentCatalog{AgentJaz: agents[AgentJaz], AgentCodex: agents[AgentCodex]},
+		MCPServers: staticMCPServerStore{servers: []mcpconfig.Server{{
+			ID: "jaztools", Name: "jaztools", Enabled: true,
+			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/jaztools",
+		}, {
+			ID: "jaz_mcp", Name: "jaz_mcp", Enabled: true,
+			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/proxy",
+		}}},
 		SystemPrompt: testPrompt("stable policy"),
 		TurnContext: func(ctx context.Context, cwd, _ string) (prompt.Sections, error) {
 			index, err := skills.PromptForContext(ctx, cwd, func(cwd string) (skills.Catalog, error) {
@@ -69,7 +77,7 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 	}
 	type request struct {
 		Instructions, Tools, Input json.RawMessage
-		CacheKey                   json.RawMessage `json:"prompt_cache_key"`
+		CacheKey                   string `json:"prompt_cache_key"`
 		Model                      string
 		Reasoning                  struct{ Effort string }
 		token                      string
@@ -78,6 +86,9 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = codexTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.Path, "/mcp/") {
+			return jazTestTools(r)
+		}
 		if !strings.HasSuffix(r.URL.Path, "/responses") || r.Header.Get("chatgpt-account-id") != "account" {
 			t.Error("unexpected request outside the Codex account responses endpoint")
 			return nil, fmt.Errorf("unexpected provider request")
@@ -85,6 +96,9 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 		var req request
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			return nil, err
+		}
+		if req.CacheKey == "" || req.CacheKey != r.Header.Get("session_id") {
+			t.Error("missing or mismatched Codex cache key and session header")
 		}
 		req.token = r.Header.Get("Authorization")
 		select {
@@ -100,13 +114,28 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 data: {"type":"response.completed","response":{"id":"r","status":"completed","usage":{"input_tokens":10,"output_tokens":2},"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}}
 
 `
+		if bytes.Contains(req.Input, []byte("question one")) && !bytes.Contains(req.Input, []byte("function_call_output")) {
+			stream = `data: {"type":"response.output_item.added","item":{"id":"ws","type":"web_search_call"}}
+
+data: {"type":"response.output_item.done","item":{"id":"ws","type":"web_search_call","action":{"type":"search","query":"sample"}}}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","name":"plugins_search","call_id":"lookup","arguments":"{\"query\":\"sample\"}"}}
+
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","name":"ask_user","call_id":"ask","arguments":"{\"questions\":[{\"id\":\"x\",\"question\":\"Which one?\"}]}"}}
+
+data: {"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","name":"call_tool","call_id":"proxy","arguments":"{\"name\":\"jaz_mcp_lookup\",\"arguments\":{}}"}}
+
+data: {"type":"response.completed","response":{"id":"tools","status":"completed","usage":{"input_tokens":8,"input_tokens_details":{"cached_tokens":4},"output_tokens":1}}}
+
+`
+		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(stream)), Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil
 	})
 	spawned, err := m.Spawn(t.Context(), SpawnRequest{ACPAgent: AgentJaz, Model: "gpt-6.3-astra", ReasoningEffort: "high"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	send := func(msg string) request {
+	send := func(msg string) Job {
 		t.Helper()
 		if _, err := m.Send(t.Context(), SendRequest{Session: spawned.SessionID, Message: msg, FromUser: true}); err != nil {
 			t.Fatal(err)
@@ -115,13 +144,34 @@ data: {"type":"response.completed","response":{"id":"r","status":"completed","us
 		if err != nil || done.State != StateIdle || done.Assistant != "answer" {
 			t.Fatalf("state %s, reply %q: %s %v", done.State, done.Assistant, done.Error, err)
 		}
-		if len(requests) != 1 {
-			t.Fatalf("got %d provider calls, want one", len(requests))
-		}
-		return <-requests
+		return done
 	}
 	m.teardown(spawned.SessionID)
-	first := send("question one")
+	done := send("question one")
+	if len(requests) != 2 || len(done.ToolCalls) != 4 {
+		t.Fatalf("got %d requests, tools %+v", len(requests), done.ToolCalls)
+	}
+	first, follow := <-requests, <-requests
+	if bytes.Contains(first.Tools, []byte("jaz_mcp_lookup")) || !bytes.Contains(first.Tools, []byte("ask_user")) || !bytes.Contains(first.Tools, []byte("plugins_search")) {
+		t.Fatal("wrong deferred or built-in tools in provider prefix")
+	}
+	for _, want := range []string{"connected sample", "choice received", "lookup result"} {
+		if !bytes.Contains(follow.Input, []byte(want)) {
+			t.Fatalf("missing tool result %q", want)
+		}
+	}
+	for _, tool := range done.ToolCalls {
+		if tool.ID == "proxy" && (tool.MCP == nil || tool.MCP.ServerID != "jaz_mcp" || tool.MCP.Tool != "lookup" || tool.Title != "lookup") {
+			t.Fatalf("lost deferred tool identity: %+v", tool)
+		}
+		if tool.Status != "completed" || tool.Title == "" {
+			t.Fatalf("incomplete tool activity: %+v", tool)
+		}
+	}
+	events, err := store.UsageEvents(time.Time{}, time.Time{})
+	if err != nil || len(events) != 2 || events[0].Usage.CachedInputTokens != 4 || events[1].Usage.InputTokens != 10 {
+		t.Fatalf("per-request usage: %+v, %v", events, err)
+	}
 	if first.Model != "gpt-6.3-astra" || first.Reasoning.Effort != "high" || first.token != "Bearer first" || string(first.Instructions) != `"stable policy"` || !bytes.Contains(first.Tools, []byte("skills_read")) {
 		t.Fatal("incorrect provider request")
 	}
@@ -135,21 +185,48 @@ data: {"type":"response.completed","response":{"id":"r","status":"completed","us
 			t.Errorf("leaked %q", unexpected)
 		}
 	}
+	title, err := m.RunUtilityPrompt(t.Context(), UtilityPromptRequest{
+		SessionID: spawned.SessionID, ACPAgent: AgentJaz, ModelProvider: AgentJaz,
+		Model: first.Model, ReasoningEffort: "none", Instructions: "write a title", Message: "title only",
+	})
+	if err != nil || title != "answer" || len(requests) != 1 {
+		t.Fatalf("title %q: %v (%d requests)", title, err, len(requests))
+	}
+	utility := <-requests
+	if string(utility.Instructions) != `"write a title"` || len(utility.Tools) != 0 || first.CacheKey == utility.CacheKey ||
+		!bytes.Contains(utility.Input, []byte("title only")) || bytes.Contains(utility.Input, []byte("skill://")) {
+		t.Fatal("utility request was not isolated from the conversation")
+	}
 	login("second")
 	writeJazFile(t, filepath.Join(root, "skills", "delta", "SKILL.md"), "---\nname: delta\ndescription: New skill\n---\nbody")
 	m.teardown(spawned.SessionID)
-	next := send("question two")
+	send("question two")
+	if len(requests) != 1 {
+		t.Fatalf("got %d requests on resume", len(requests))
+	}
+	next := <-requests
 	if next.token != "Bearer second" || !bytes.Contains(next.Input, []byte("question one")) || !bytes.Contains(next.Input, []byte("question two")) || !bytes.Contains(next.Input, []byte("skill://local/delta")) {
 		t.Fatal("lost history, credential or skill update")
 	}
-	if !bytes.Equal(first.Instructions, next.Instructions) || !bytes.Equal(first.Tools, next.Tools) || len(first.CacheKey) == 0 || !bytes.Equal(first.CacheKey, next.CacheKey) {
-		t.Fatal("cache prefix changed on resume")
+	for _, pair := range [][2]request{{first, follow}, {follow, next}} {
+		before, after := pair[0], pair[1]
+		if !bytes.Equal(before.Instructions, after.Instructions) || !bytes.Equal(before.Tools, after.Tools) || before.CacheKey != after.CacheKey {
+			t.Fatal("cache prefix changed during tool execution or resume")
+		}
+		if !bytes.HasPrefix(after.Input, bytes.TrimSuffix(before.Input, []byte("]"))) {
+			t.Fatal("existing input items were rewritten")
+		}
+	}
+	saved, err := store.LoadSession(spawned.SessionID)
+	if err != nil || saved.Usage.InputTokens != 38 || saved.Usage.OutputTokens != 7 || saved.Usage.CachedInputTokens != 4 ||
+		saved.Usage.ContextTokens != 12 || saved.Usage.ContextWindowTokens != 32768 {
+		t.Fatalf("turn and auxiliary usage: %+v, %v", saved.Usage, err)
 	}
 	login("revoked")
 	if _, err := m.Send(t.Context(), SendRequest{Session: spawned.SessionID, Message: "third", FromUser: true}); err != nil {
 		t.Fatal(err)
 	}
-	done, err := m.Wait(t.Context(), WaitRequest{Session: spawned.SessionID, Timeout: 5 * time.Second})
+	done, err = m.Wait(t.Context(), WaitRequest{Session: spawned.SessionID, Timeout: 5 * time.Second})
 	if err != nil || done.State != StateFailed || len(requests) == 0 {
 		t.Fatalf("expected rejected credentials, got %s: %v", done.State, err)
 	}
@@ -162,6 +239,49 @@ data: {"type":"response.completed","response":{"id":"r","status":"completed","us
 	if !ok || token != "revoked" {
 		t.Fatal("the harness changed the CLI login")
 	}
+}
+
+func jazTestTools(r *http.Request) (*http.Response, error) {
+	var rpc struct {
+		ID     int
+		Method string
+		Params struct {
+			Name      string
+			Arguments struct{ Query string }
+		}
+	}
+	if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
+		return nil, err
+	}
+	result := "{}"
+	switch rpc.Method {
+	case "tools/list":
+		result = `{"tools":[{"name":"plugins_search","inputSchema":{"type":"object"}},{"name":"ask_user","inputSchema":{"type":"object"}}]}`
+		if r.URL.Path == "/mcp/proxy" {
+			result = `{"tools":[{"name":"lookup","inputSchema":{"type":"object"}}]}`
+		}
+	case "tools/call":
+		var text string
+		switch rpc.Params.Name {
+		case "plugins_search":
+			text = "connected " + rpc.Params.Arguments.Query
+		case "ask_user":
+			if deadline, ok := r.Context().Deadline(); ok && time.Until(deadline) <= time.Minute {
+				return nil, fmt.Errorf("interactive call has a one-minute deadline")
+			}
+			text = "choice received"
+		case "lookup":
+			if _, ok := r.Context().Deadline(); !ok {
+				return nil, fmt.Errorf("external tool has no timeout")
+			}
+			text = "lookup result"
+		default:
+			return nil, fmt.Errorf("unexpected call: %+v", rpc.Params)
+		}
+		result = fmt.Sprintf(`{"content":[{"type":"text","text":%q}]}`, text)
+	}
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":%s}`, rpc.ID, result)
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": {"application/json"}}}, nil
 }
 
 func writeJazFile(t *testing.T, path, body string) {

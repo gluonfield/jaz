@@ -30,17 +30,34 @@ func (s *session) AppendEvent(ctx context.Context, event schema.SessionEvent) (s
 			update["messageId"] = id
 			update["_meta"] = map[string]any{protocol.ACPAssistantMeta: map[string]any{"phase": p["assistant_phase"], "replace": p["projection_op"] == "replace"}}
 		}
-	case schema.EventToolCallStarted, schema.EventToolCallResult:
+	case schema.EventUsageUpdated:
+		// ACP consumes cumulative snapshots. The harness emits one delta per request.
+		for key, value := range p {
+			if n, ok := value.(int64); ok {
+				s.usage[key] += n
+			}
+		}
+		input, _ := p["input_tokens"].(int64)
+		output, _ := p["output_tokens"].(int64)
+		update["sessionUpdate"] = "usage_update"
+		update["used"] = input + output
+		update["size"] = s.window
+		update["_meta"] = map[string]any{"usage": s.usage}
+	case schema.EventToolCallStarted, schema.EventToolCallResult, schema.EventHostedToolActivity:
 		update["toolCallId"] = p["call_id"]
-		update["title"] = p["tool"]
-		if event.Type == schema.EventToolCallStarted {
+		if p["status"] == "running" {
 			update["sessionUpdate"] = acp.SessionUpdateToolCall
 			update["status"] = acp.ToolCallStatusInProgress
-			update["rawInput"] = p["arguments"]
+			name, _ := p["tool"].(string)
+			update["title"], update["rawInput"] = toolInput(name, p["arguments"])
 		} else {
 			update["sessionUpdate"] = acp.SessionUpdateToolCallUpdate
 			update["status"] = p["status"]
 			update["rawOutput"] = p["output"]
+			if event.Type == schema.EventHostedToolActivity {
+				update["title"] = p["tool"]
+				update["rawOutput"] = p["detail"]
+			}
 		}
 	default:
 		return event, nil

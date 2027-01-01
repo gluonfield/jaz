@@ -16,7 +16,7 @@ type sessionTitleResponse struct {
 	Title string `json:"title"`
 }
 
-// A title costs a whole agent spawn: adapter boot, MCP-loaded session/new, then
+// External agents require adapter boot, MCP-loaded session/new, then
 // one prompt on the thread's own model. The 30s server-action budget does not
 // cover that, and a miss is permanent because titling only runs once.
 const titleGenerationTimeout = 2 * time.Minute
@@ -97,7 +97,8 @@ func (s *Server) generateSessionTitle(ctx context.Context, session storage.Sessi
 		SessionID:       session.ID,
 		ACPAgent:        sessionACPAgent(session),
 		Directory:       sessionDirectory(session),
-		Message:         titlePrompt(message),
+		Instructions:    titleInstructions,
+		Message:         strings.TrimSpace(message),
 		ModelProvider:   session.ModelProvider,
 		Model:           session.Model,
 		ReasoningEffort: "none",
@@ -129,9 +130,9 @@ func sessionDirectory(session storage.Session) string {
 	return firstNonEmpty(session.RuntimeRef.Cwd, session.RuntimeRef.ProjectPath, ".")
 }
 
-func titlePrompt(message string) string {
-	return "Write a concise 2-6 word display title for this coding-assistant thread. Preserve important proper nouns. Return exactly JSON in this shape and no other text: {\"title\":\"...\"}\n\nFirst user message:\n\n" + strings.TrimSpace(message)
-}
+const titleInstructions = `Write a concise 2-6 word display title for this coding-assistant thread. Preserve important proper nouns. Return exactly JSON in this shape and no other text: {"title":"..."}
+
+First user message:`
 
 func parseGeneratedTitle(text string) string {
 	text = strings.TrimSpace(text)

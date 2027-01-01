@@ -12,7 +12,6 @@ import (
 	"github.com/gluonfield/acp-transport/jsonrpc"
 	"github.com/gluonfield/jaz-harness/executor"
 	"github.com/gluonfield/jaz-harness/harness"
-	"github.com/gluonfield/jaz-harness/mcp"
 	"github.com/gluonfield/jaz-harness/provider"
 	"github.com/gluonfield/jaz-harness/schema"
 	"github.com/gluonfield/jaz-harness/skills"
@@ -25,7 +24,7 @@ import (
 type Config struct {
 	StateDir, Workspace, SystemPrompt string
 	Model, Effort                     string
-	Provider                          func(context.Context, string) (provider.Provider, error)
+	Provider                          func(context.Context, string) (provider.Provider, int, error)
 	Skills                            func() (*skills.Catalog, error)
 }
 
@@ -143,27 +142,25 @@ func (b *bridge) prompt(ctx context.Context, raw json.RawMessage) (json.RawMessa
 }
 
 func (b *bridge) engine(ctx context.Context) (*harness.Engine, error) {
-	p, err := b.cfg.Provider(ctx, b.cfg.Model)
+	p, window, err := b.cfg.Provider(ctx, b.cfg.Model)
 	if err != nil {
 		return nil, err
 	}
+	b.session.window = window
+	b.session.usage = make(map[string]int64)
 	catalog, err := b.cfg.Skills()
 	if err != nil {
 		return nil, err
 	}
 	cfg := harness.Config{Policy: provider.StablePolicy{Revision: prompt.Revision, Instructions: b.cfg.SystemPrompt},
 		EnableNativeCache: true, DefaultHostedTools: true, AutoCompact: true, NativeServerCompaction: true}
-	engine := harness.New(cfg, b.session, nil, nil, catalog, nil)
+	registry := tools.NewRegistry(catalog, nil)
+	engine := harness.New(cfg, b.session, nil, registry, catalog, nil)
 	engine.Providers().Register(p.ID(), p)
-	b.workspace.RegisterInto(engine.Tools())
+	b.workspace.RegisterInto(registry)
 	for _, entry := range b.servers {
-		headers := map[string]string{}
-		for _, h := range entry.Headers {
-			headers[h.Name] = h.Value
-		}
-		client := mcp.NewHTTPClient(entry.Name, entry.URL, headers, nil)
-		if _, _, err := engine.Tools().RegisterMCPServer(ctx, client); err != nil {
-			return nil, fmt.Errorf("load tools from %s: %w", entry.Name, err)
+		if err := registerMCP(ctx, registry, entry); err != nil {
+			return nil, err
 		}
 	}
 	thread, err := b.session.GetThread(ctx, b.session.id)

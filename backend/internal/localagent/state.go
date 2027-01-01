@@ -77,5 +77,7 @@ func (s *session) save(ctx context.Context, dir string) error {
 type session struct {
 	*store.MemoryStore
 	id     string
+	window int
+	usage  map[string]int64
 	notify func(context.Context, any) error
 }

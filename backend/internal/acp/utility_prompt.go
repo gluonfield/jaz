@@ -16,6 +16,7 @@ type UtilityPromptRequest struct {
 	SessionID       string
 	ACPAgent        string
 	Directory       string
+	Instructions    string
 	Message         string
 	ModelProvider   string
 	Model           string
@@ -32,14 +33,19 @@ func (m *Manager) RunUtilityPrompt(ctx context.Context, req UtilityPromptRequest
 	if strings.TrimSpace(req.Message) == "" {
 		return "", fmt.Errorf("message is required")
 	}
-	spawnReq, cfg, _, err := m.spawnConfig(ctx, SpawnRequest{
+	spawn := SpawnRequest{
 		ACPAgent:        req.ACPAgent,
 		Directory:       req.Directory,
 		ModelProvider:   req.ModelProvider,
 		Model:           req.Model,
 		StoredModel:     true,
 		ReasoningEffort: req.ReasoningEffort,
-	})
+	}
+	if CanonicalAgentName(req.ACPAgent) == AgentJaz && req.ReasoningEffort == "none" {
+		// The provider interprets "none" for utility calls. It isn't a selectable chat effort.
+		spawn.ReasoningEffort = ""
+	}
+	spawnReq, cfg, _, err := m.spawnConfig(ctx, spawn)
 	if err != nil {
 		return "", err
 	}
@@ -49,16 +55,19 @@ func (m *Manager) RunUtilityPrompt(ctx context.Context, req UtilityPromptRequest
 	callCtx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
 
-	cwd, _, err := m.prepareSessionDir(callCtx, spawnReq, cfg, "utility", "", nil)
-	if err != nil {
-		return "", err
-	}
 	var usage usageAccumulator
 	record := func(report usageReport) {
 		if req.SessionID != "" {
 			report.Auxiliary = true
 			m.recordSessionUsage(req.SessionID, &usage, report)
 		}
+	}
+	if spawnReq.ACPAgent == AgentJaz {
+		return m.runJazUtilityPrompt(callCtx, cfg.Model, req, record)
+	}
+	cwd, _, err := m.prepareSessionDir(callCtx, spawnReq, cfg, "utility", "", nil)
+	if err != nil {
+		return "", err
 	}
 	collector := &utilityPromptCollector{record: record}
 	ac, err := m.connectWithHandler(callCtx, spawnReq.ACPAgent, cfg, cwd, "", "", nil, nil, jsonrpc.HandlerFunc(collector.handleJSONRPC))
@@ -74,7 +83,11 @@ func (m *Manager) RunUtilityPrompt(ctx context.Context, req UtilityPromptRequest
 	collector.setSession(string(acpSession.response.SessionID))
 	defer m.closeProtocolSession(ac, acpSession.response.SessionID)
 
-	prompt, err := promptContentBlocks(req.Message, nil, attachmentResourceResolver{})
+	message := req.Message
+	if req.Instructions != "" {
+		message = req.Instructions + "\n\n" + message
+	}
+	prompt, err := promptContentBlocks(message, nil, attachmentResourceResolver{})
 	if err != nil {
 		return "", err
 	}

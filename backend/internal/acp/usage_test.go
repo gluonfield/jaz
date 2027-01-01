@@ -165,6 +165,15 @@ func TestUsageFromRawNormalizesDisjointVocabularyWithoutTotals(t *testing.T) {
 	}
 }
 
+func TestUsageFromRawKeepsHarnessCacheWritesInsideInput(t *testing.T) {
+	usage := usageFromRaw(json.RawMessage(`{
+		"usage": {"input_tokens": 100, "cache_creation_tokens": 50, "output_tokens": 15}
+	}`))
+	if usage.InputTokens != 100 || usage.CachedWriteTokens != 50 || usage.TotalTokens != 115 {
+		t.Fatalf("usage = %#v", usage)
+	}
+}
+
 func TestUsageFromRawNormalizesAnthropicCacheReadInputTokens(t *testing.T) {
 	usage := usageFromRaw(json.RawMessage(`{
 		"usage": {"input_tokens": 100, "cache_read_input_tokens": 50, "output_tokens": 15}
