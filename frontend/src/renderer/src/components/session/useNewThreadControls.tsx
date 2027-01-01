@@ -80,17 +80,18 @@ export function useNewThreadControls(
   const selectionKey = selectionKeyFor(runtime)
   const selection = selections[selectionKey]
   const cloudSelection = activeCloudProfile ? resolveCloudProfileModel(activeCloudProfile, selection) : undefined
-  const selectedModel = cloudSelection?.model ?? selection?.model ?? model.defaultModel
+  const requestedModel = cloudSelection?.model ?? selection?.model ?? model.defaultModel
 
   const localReasoning = useModelReasoningState({
     settings: agentSettings,
     agent: nativeAgent,
-    model: selectedModel,
+    model: requestedModel,
     reasoningEffort: selection?.effort ?? '',
     provider,
   })
 
   const modelSuggestions = cloudSelection?.modelSuggestions ?? localReasoning.modelSuggestions
+  const selectedModel = requestedModel || (modelSuggestions.some((item) => item.group) ? localReasoning.defaultModel ?? '' : '')
   const modelsLoading = !cloudSelection && (savedRuntimeChecking || localReasoning.modelsLoading)
   const effortOptions = cloudSelection?.effortOptions ?? localReasoning.reasoningOptions
   const unavailable = unavailableModelMessage(nativeAgent, selectedModel, modelSuggestions)

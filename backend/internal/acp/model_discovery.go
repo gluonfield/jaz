@@ -18,13 +18,30 @@ type agentMetadataSource interface {
 	MetadataConfig(string) (AgentConfig, bool, error)
 }
 
-func (m *Manager) DiscoverModels(ctx context.Context, agent string) (AgentModelCatalog, error) {
-	agent = CanonicalAgentName(agent)
+func (m *Manager) metadataConfig(agent string) (AgentConfig, bool, error) {
 	lookup := m.agents.AgentConfig
 	if source, ok := m.agents.(agentMetadataSource); ok {
 		lookup = source.MetadataConfig
 	}
-	cfg, ok, err := lookup(agent)
+	return lookup(agent)
+}
+
+func (m *Manager) nativeCatalog(ctx context.Context, agent string, cfg AgentConfig) (AgentModelCatalog, error) {
+	if cfg.cloudCredentialProfileID != "" {
+		return AgentModelCatalog{}, nil
+	}
+	switch agent {
+	case AgentJaz:
+		return m.jazModels(ctx, cfg)
+	case AgentAntigravity:
+		return antigravityModels(ctx, m.probeEnv(agent, cfg))
+	}
+	return AgentModelCatalog{}, nil
+}
+
+func (m *Manager) DiscoverModels(ctx context.Context, agent string) (AgentModelCatalog, error) {
+	agent = CanonicalAgentName(agent)
+	cfg, ok, err := m.metadataConfig(agent)
 	if err != nil {
 		return AgentModelCatalog{}, err
 	}
@@ -34,8 +51,8 @@ func (m *Manager) DiscoverModels(ctx context.Context, agent string) (AgentModelC
 	if cfg.Local {
 		return AgentModelCatalog{}, fmt.Errorf("acp agent %q: %w", agent, errRetiredLocalRuntime)
 	}
-	if agent == AgentAntigravity {
-		return antigravityModels(ctx, m.probeEnv(agent, cfg))
+	if catalog, err := m.nativeCatalog(ctx, agent, cfg); err != nil || catalog.Models != nil {
+		return catalog, err
 	}
 	if agent == AgentKimi {
 		return m.kimiModels(ctx, cfg)

@@ -780,6 +780,8 @@ export interface ModelPricing {
 }
 
 export interface ModelCatalogEntry {
+  group?: string
+  unavailable?: string
   value: string
   label: string
   aliases?: string[]

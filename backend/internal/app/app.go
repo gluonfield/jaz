@@ -418,6 +418,7 @@ func NewACPConfig(cfg Config, store *sqlitestore.Store, workspace Workspace, pro
 	cfg.ACP.ModelCatalog = modelCatalog
 	cfg.ACP.SystemPrompt = prompts
 	cfg.ACP.TurnContext = prompts.TurnContext
+	cfg.ACP.SkillsForWorkspace = prompts.SkillsForWorkspace
 	cfg.ACP.ClaudePlugins = installed.ClaudePlugins
 	cfg.ACP.MCPServers = mcpServers
 	cfg.ACP.MicrosoftCopilot = msCopilot

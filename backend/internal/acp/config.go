@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/plugins"
 	"github.com/gluonfield/jaz/backend/internal/promptmodule"
 	"github.com/gluonfield/jaz/backend/internal/provider"
+	"github.com/gluonfield/jaz/backend/internal/skills"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol/prompt"
 )
@@ -55,9 +56,9 @@ func AgentSupportsCompact(name string) bool {
 	}
 }
 
-// SystemPromptSource supplies the static ACP session extension.
+// SystemPromptSource supplies the static runtime policy.
 type SystemPromptSource interface {
-	ACPPromptForContext(ctx context.Context, surface string) (string, error)
+	PrefixForContext(ctx context.Context, surface string, runtime prompt.Runtime) string
 }
 
 type SessionPromptExtensionResolver func(storage.Session) (promptmodule.Modules, error)
@@ -83,16 +84,17 @@ type Config struct {
 	// Providers is a static snapshot used by the read-time auth/readiness probes
 	// (and tests). ProviderSource, when set, is the live merged registry the
 	// manager reads per spawn so runtime provider changes reach new agents.
-	Providers        map[string]provider.ModelProviderConfig
-	ProviderSource   provider.Source
-	ModelCatalog     ModelCatalog
-	SystemPrompt     SystemPromptSource
-	ClaudePlugins    func() ([]plugins.NativePlugin, error)
-	MCPServers       SessionMCPServers
-	MicrosoftCopilot *m365copilot.AuthService
-	ResumePrompt     SessionPromptExtensionResolver
-	TurnContext      func(context.Context, string, string) (prompt.Sections, error)
-	RuntimeContext   func(storage.Session, string) (prompt.Sections, error)
+	Providers          map[string]provider.ModelProviderConfig
+	ProviderSource     provider.Source
+	ModelCatalog       ModelCatalog
+	SystemPrompt       SystemPromptSource
+	SkillsForWorkspace func(string) (skills.Catalog, error)
+	ClaudePlugins      func() ([]plugins.NativePlugin, error)
+	MCPServers         SessionMCPServers
+	MicrosoftCopilot   *m365copilot.AuthService
+	ResumePrompt       SessionPromptExtensionResolver
+	TurnContext        func(context.Context, string, string) (prompt.Sections, error)
+	RuntimeContext     func(storage.Session, string) (prompt.Sections, error)
 	// TurnNote is context a thread's next turn opens with for its agent alone,
 	// such as a note that a file the agent loaded has changed, and a digest of
 	// what the agent holds of the thread's own prompt and notes once the turn
@@ -243,7 +245,7 @@ func SelectableAgentNames(names []string) []string {
 	seen := map[string]struct{}{}
 	for _, name := range names {
 		name = CanonicalAgentName(name)
-		if name == "" || name == AgentJaz {
+		if name == "" {
 			continue
 		}
 		seen[name] = struct{}{}
@@ -267,7 +269,7 @@ func SelectableAgentNames(names []string) []string {
 func SelectableAgentCatalog(catalog AgentCatalog) AgentCatalog {
 	out := AgentCatalog{}
 	for _, name := range SelectableAgentNames(catalog.Names()) {
-		if cfg, ok := catalog.Agent(name); ok {
+		if cfg, ok := catalog.Agent(name); ok && (name != AgentJaz || cfg.BuiltinBridge) {
 			out[name] = cfg
 		}
 	}
@@ -284,10 +286,12 @@ var builtinAgentOrder = []string{
 	AgentMuse,
 	AgentCopilot,
 	AgentMicrosoftCopilot,
+	AgentJaz,
 }
 
 func BuiltinAgents() AgentCatalog {
 	return AgentCatalog{
+		AgentJaz:   {BuiltinBridge: true},
 		AgentCodex: codexBuiltinAgent(),
 		AgentClaude: {
 			ManagedAdapter:  "claude",

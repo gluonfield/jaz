@@ -67,10 +67,7 @@ func (m *Manager) sessionPromptMeta(ctx context.Context, agent, artifactSurface,
 		}
 		return nil, nil
 	}
-	prefix, err := m.systemPrompt(ctx, artifactSurface, mcpServerPolicy)
-	if err != nil {
-		return nil, err
-	}
+	prefix := m.systemPrompt(ctx, agent, artifactSurface, mcpServerPolicy)
 	prompt := promptmodule.New(prefix, startup).Text()
 	if prompt == "" {
 		return nil, nil

@@ -366,11 +366,8 @@ func (m *Manager) connectWithHandler(ctx context.Context, name string, cfg Agent
 		policy = tools.mcpPolicy
 	}
 	if cfg.URL == "" && agentPolicyForAgent(name).systemPromptAtLaunch {
-		launchPrompt, err = m.systemPrompt(ctx, artifactSurface, policy)
-		if err != nil {
-			return nil, err
-		}
-		launchPrompt = promptmodule.New(launchPrompt, startupContext).Text()
+		prefix := m.systemPrompt(ctx, name, artifactSurface, policy)
+		launchPrompt = promptmodule.New(prefix, startupContext).Text()
 		startupContext = ""
 	}
 	var profile string

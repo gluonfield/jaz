@@ -596,18 +596,24 @@ func explicitAgentAPIKey(name, root string, env map[string]string) (string, bool
 }
 
 func codexAuthFileAvailable(home string) bool {
+	_, _, ok := codexAccountAccess(home)
+	return ok
+}
+
+func codexAccountAccess(home string) (token, account string, ok bool) {
 	data, err := os.ReadFile(filepath.Join(home, "auth.json"))
-	if err != nil {
-		return false
-	}
 	var auth struct {
 		Mode   string `json:"auth_mode"`
 		Tokens struct {
 			Access  string `json:"access_token"`
 			Refresh string `json:"refresh_token"`
+			Account string `json:"account_id"`
 		} `json:"tokens"`
 	}
-	return json.Unmarshal(data, &auth) == nil && auth.Mode == "chatgpt" && auth.Tokens.Access != "" && auth.Tokens.Refresh != ""
+	if err != nil || json.Unmarshal(data, &auth) != nil || auth.Mode != "chatgpt" || auth.Tokens.Access == "" || auth.Tokens.Refresh == "" {
+		return "", "", false
+	}
+	return auth.Tokens.Access, auth.Tokens.Account, true
 }
 
 func codexKeyringConfigured(home string) bool {

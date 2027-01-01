@@ -48,7 +48,8 @@ export function useModelReasoningState({
     ...(settingsMode ? { staleTime: 0 } : {}),
   })
   const ready = enabled && query.isSuccess
-  const modelSuggestions = ready ? query.data.models : []
+  const models = ready ? query.data.models : []
+  const modelSuggestions = settingsMode ? models.filter((model) => !model.unavailable) : models
   const defaultModel = ready ? query.data.defaultModel : undefined
   const catalog: ModelReasoningCatalog = ready && modelSuggestions.length > 0
     ? { status: 'ready', suggestions: modelSuggestions, unknownModel: usesProvider ? 'unavailable' : 'ready' }

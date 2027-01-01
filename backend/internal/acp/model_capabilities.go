@@ -29,6 +29,8 @@ type ReasoningCapabilities struct {
 }
 
 type AgentModel struct {
+	Group           string                `json:"group,omitempty"`
+	Unavailable     string                `json:"unavailable,omitempty"`
 	Value           string                `json:"value"`
 	Label           string                `json:"label"`
 	Aliases         []string              `json:"aliases,omitempty"`

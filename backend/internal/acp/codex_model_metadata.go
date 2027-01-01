@@ -14,9 +14,8 @@ import (
 
 const codexModelMetadataEnv = "JAZ_CODEX_MODEL_METADATA"
 
-func codexCachedModels(cfg AgentConfig, root string) ([]AgentModel, []string) {
-	auth := resolveCodexAuth(cfg.Auth, cfg, root, nil, nil)
-	raw, err := os.ReadFile(filepath.Join(auth.Config.Path, "models_cache.json"))
+func codexCachedModels(home string) ([]AgentModel, []string) {
+	raw, err := os.ReadFile(filepath.Join(home, "models_cache.json"))
 	if err != nil {
 		return nil, nil
 	}

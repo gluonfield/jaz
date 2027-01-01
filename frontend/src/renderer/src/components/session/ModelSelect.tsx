@@ -1,4 +1,4 @@
-import { ChevronDown, Zap } from 'lucide-react'
+import { ChevronDown, Search, Zap } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { AgentLogo, hasAgentLogo } from '@/components/acp/AgentLogo'
@@ -12,7 +12,7 @@ import { agentLabel } from '@/lib/agentLabel'
 import type { ReasoningEffortOption } from '@/lib/api/types'
 import type { FastModeControl } from '@/lib/agentConfig'
 import type { ModelPickerOption, ModelSelection } from '@/lib/modelPicker'
-import { modelSuggestionFor, modelSuggestionLabel } from '@/lib/modelSuggestion'
+import { filterModelSuggestions, modelSuggestionFor, modelSuggestionLabel } from '@/lib/modelSuggestion'
 import { reasoningEffortLabel } from '@/lib/reasoningEfforts'
 
 function ModelList({
@@ -28,43 +28,83 @@ function ModelList({
   disabled?: boolean
   onPick: (model: ModelPickerOption) => void
 }) {
+  const [query, setQuery] = useState('')
+  const grouped = models.some((model) => model.group)
+  const matches = filterModelSuggestions(models, query)
+  const first = matches.find((model) => !model.unavailable)
+  const current = selected && !selected.unavailable && matches.includes(selected) ? selected : first
+  const groups = Map.groupBy(matches, (model) => model.group)
+
   return (
     <div
-      role="menu"
-      aria-label="Models"
-      className="h-40 overflow-x-hidden overflow-y-auto px-1"
       onKeyDown={(event) => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-          return
-        }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
         event.preventDefault()
         const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
         if (!rows.length) return
-        const current = rows.findIndex((row) => row === document.activeElement)
+        const index = rows.findIndex((row) => row === document.activeElement)
         const step = event.key === 'ArrowDown' ? 1 : -1
-        const start = current === -1 && step < 0 ? 0 : current
+        const start = index === -1 && step < 0 ? 0 : index
         rows[(start + step + rows.length) % rows.length]?.focus()
       }}
     >
-      {models.map((model, index) => {
-        const on = model === selected
-        return (
-          <button
-            key={model.value}
-            type="button"
-            role="menuitemradio"
-            aria-checked={on}
-            tabIndex={on || (!selected && index === 0) ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onPick(model)}
-            className={`flex h-8 w-full items-center gap-2 rounded-control px-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 ${on ? 'bg-ink/8 font-medium text-ink' : 'text-ink-2'}`}
-          >
-            <span className="min-w-0 flex-1 truncate">{model.label}</span>
-            <Tick on={on} />
-          </button>
-        )
-      })}
-      {models.length ? null : <div className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">{loading ? 'Loading models…' : 'No models'}</div>}
+      {grouped ? (
+        <label className="mx-1 mb-1.5 flex h-8 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-ink-2 focus-within:ring-1 focus-within:ring-ink/20">
+          <Search size={14} aria-hidden />
+          <input
+            type="search"
+            aria-label="Search models and providers"
+            placeholder="Search models and providers"
+            className="w-full min-w-0 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-3"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && current && !disabled && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                onPick(current)
+              }
+            }}
+          />
+        </label>
+      ) : null}
+      <div role="menu" aria-label="Models" className={`overflow-x-hidden overflow-y-auto px-1 ${grouped ? 'h-64 max-h-[calc(100dvh-16rem)]' : 'h-40'}`}>
+        {[...groups].map(([name, entries]) => (
+          <div key={name ?? ''} role="group" aria-label={name}>
+            {name ? (
+              <div className="flex min-h-8 items-center justify-between gap-3 px-2.5 text-[12px] font-medium text-ink">
+                <span className="flex items-center gap-2">
+                  <AgentLogo agent={name} size={14} />
+                  {name}
+                </span>
+                <span className="text-right text-[11px] font-normal text-ink-3">{entries[0].unavailable}</span>
+              </div>
+            ) : null}
+            {entries.filter((model) => !model.unavailable).map((model) => {
+              const on = model === selected
+              return (
+                <button
+                  key={model.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  tabIndex={current === model ? 0 : -1}
+                  disabled={disabled}
+                  onClick={() => onPick(model)}
+                  className={`flex h-8 w-full items-center gap-2 rounded-control pr-2.5 text-left text-[12px] transition-colors hover:bg-surface-2 ${name ? 'pl-8' : 'pl-2.5'} ${on ? 'bg-ink/8 font-medium text-ink' : 'text-ink-2'}`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{model.label}</span>
+                  <Tick on={on} />
+                </button>
+              )
+            })}
+          </div>
+        ))}
+        {matches.length ? null : (
+          <div role="status" className="h-7 px-2.5 text-[12px] leading-7 text-ink-3">
+            {loading ? 'Loading models…' : query ? 'No matching models' : 'No models'}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -128,7 +168,7 @@ export function ModelSelect({
   const listed = Boolean(tabs || suggestions.length || loading)
   const focusSelection = useCallback((dialog: HTMLElement | null) => {
     const model = dialog?.querySelector<HTMLElement>('[role="menuitemradio"][tabindex="0"]:enabled')
-    const target = model ?? dialog?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')
+    const target = dialog?.querySelector<HTMLElement>('input[type="search"]') ?? model ?? dialog?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')
     target?.focus()
   }, [])
 
@@ -171,7 +211,7 @@ export function ModelSelect({
           aria-label={modelOnly ? 'Model' : 'Model and effort'}
           onWheel={swipeAgent}
           className="model-picker max-w-[calc(100vw-32px)]"
-          style={{ width: Math.max(256, tabs ? agentTabsWidth(tabs.options.length) : 0) }}
+          style={{ width: Math.max(suggestions.some((model) => model.group) ? 304 : 256, tabs ? agentTabsWidth(tabs.options.length) : 0) }}
         >
           {tabs ? <AgentTabs {...tabs} disabled={disabled} /> : null}
           {listed ? (

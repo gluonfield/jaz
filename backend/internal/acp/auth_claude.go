@@ -57,7 +57,7 @@ func claudeAuthFailure(message string) bool {
 // On macOS, passive probes only check Keychain item metadata (without -w) so Jaz
 // never triggers an ACL password prompt for Anthropic's Keychain entry.
 func claudeProfileAuthAvailable(configDir string) bool {
-	if token, ok := claudeStoredAccessToken(configDir); ok {
+	if token, _, ok := claudeStoredAccessToken(configDir); ok {
 		return token != ""
 	}
 	if exists, known := claudeKeychainItemExists(configDir); known {
@@ -66,12 +66,21 @@ func claudeProfileAuthAvailable(configDir string) bool {
 	return claudeAuthFileAvailable(configDir)
 }
 
-func claudeStoredAccessToken(configDir string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(configDir, ".credentials.json"))
-	if err != nil {
-		return "", false
+func claudeStoredAccessToken(configDir string) (token string, expires int64, ok bool) {
+	if configDir == "" {
+		return "", 0, false
 	}
-	return claudeAccessToken(data)
+	data, err := os.ReadFile(filepath.Join(configDir, ".credentials.json"))
+	var stored struct {
+		OAuth struct {
+			AccessToken string `json:"accessToken"`
+			ExpiresAt   int64  `json:"expiresAt"`
+		} `json:"claudeAiOauth"`
+	}
+	if err != nil || json.Unmarshal(data, &stored) != nil {
+		return "", 0, false
+	}
+	return strings.TrimSpace(stored.OAuth.AccessToken), stored.OAuth.ExpiresAt, true
 }
 
 var (
@@ -99,18 +108,6 @@ func claudeKeychainItemExists(configDir string) (exists bool, known bool) {
 		return false, true
 	}
 	return false, false
-}
-
-func claudeAccessToken(data []byte) (string, bool) {
-	var stored struct {
-		OAuth struct {
-			AccessToken string `json:"accessToken"`
-		} `json:"claudeAiOauth"`
-	}
-	if err := json.Unmarshal(data, &stored); err != nil {
-		return "", false
-	}
-	return strings.TrimSpace(stored.OAuth.AccessToken), true
 }
 
 func removeClaudeProfileCredentials(configDir string) error {

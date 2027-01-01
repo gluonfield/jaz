@@ -44,7 +44,7 @@ func (b *Builder) ACPPromptForArtifactSurface(cwd, surface string) (string, erro
 }
 
 func (b *Builder) previewACP(ctx context.Context, cwd, surface string) (string, error) {
-	base, _ := b.ACPPromptForContext(ctx, surface)
+	base := b.PrefixForContext(ctx, surface, shared.ACP)
 	sections, err := b.TurnContext(ctx, cwd, surface)
 	return base + "\n\n" + sections.Text(), err
 }

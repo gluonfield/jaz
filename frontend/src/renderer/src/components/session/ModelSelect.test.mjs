@@ -18,3 +18,15 @@ test('the effort slider shows the level a thread starts at and never an effort t
     },
   })
 }, 30_000)
+
+test('grouped model picker searches by provider and model and selects only available results', async () => {
+  const { result, seen } = await offscreen('model-effort', 'model-picker')
+  expect(seen).toBe(false)
+  expect(result.groups).toEqual(['OpenAI', 'Claude', 'Antigravity', 'Grok'])
+  expect(result.blocked).toBe('Sign in')
+  expect(result.disabledRows).toBe(0)
+  expect(result.unmatched).toEqual([])
+  expect(result.provider).toEqual(['Antigravity'])
+  expect(result.model).toEqual(['Antigravity'])
+  expect(result.selection).toMatchObject({ agent: 'jaz', model: 'second' })
+}, 20000)

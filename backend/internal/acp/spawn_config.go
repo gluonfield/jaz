@@ -33,9 +33,6 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 		}
 		req.ACPAgent = agent
 	}
-	if req.ACPAgent == AgentJaz {
-		return SpawnRequest{}, AgentConfig{}, "", fmt.Errorf("acp agent %q is not selectable", req.ACPAgent)
-	}
 	req.ArtifactSurface = strings.TrimSpace(req.ArtifactSurface)
 	req.MCPServerPolicy = strings.TrimSpace(req.MCPServerPolicy)
 	req.TurnContextExtensions = promptmodule.New(req.TurnContextExtensions...)
@@ -77,9 +74,18 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 		cfg.Model = strings.TrimSpace(base)
 	}
 	capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog}
-	if cfg.Model != "" {
-		// An agent whose list cannot be read judges the model and effort itself.
-		capabilities.Native, _ = m.nativeModels(ctx, req.ACPAgent, cfg)
+	if req.ACPAgent == AgentJaz || cfg.Model != "" {
+		catalog, err := m.nativeCatalog(ctx, req.ACPAgent, cfg)
+		if req.ACPAgent == AgentJaz {
+			if err != nil {
+				return SpawnRequest{}, AgentConfig{}, "", err
+			}
+			cfg.Model = firstNonEmpty(cfg.Model, catalog.DefaultModel)
+			if err := validateJazModel(req.MCPServerPolicy, providerID, cfg.Model, catalog.Models); err != nil {
+				return SpawnRequest{}, AgentConfig{}, "", err
+			}
+		}
+		capabilities.Native = catalog.Models
 	}
 	var namedEffort string
 	cfg.Model, namedEffort = resolveAgentModel(req.ACPAgent, cfg, capabilities)
@@ -88,7 +94,7 @@ func (m *Manager) spawnConfig(ctx context.Context, req SpawnRequest) (SpawnReque
 	if _, err := m.startingModel(req.ACPAgent, cfg); err != nil {
 		return SpawnRequest{}, AgentConfig{}, "", err
 	}
-	if m.cfg.ModelCatalog != nil {
+	if capabilities.Native != nil || capabilities.Catalog != nil {
 		if err := capabilities.ValidateReasoningEffort(req.ACPAgent, cfg.ModelProvider, cfg.Model, effort); err != nil {
 			return SpawnRequest{}, AgentConfig{}, "", err
 		}

@@ -93,14 +93,6 @@ func antigravityModels(ctx context.Context, env map[string]string) (AgentModelCa
 
 // nativeModels are the models an agent lists for its own account, nil for one
 // Jaz's catalogue describes.
-func (m *Manager) nativeModels(ctx context.Context, agent string, cfg AgentConfig) ([]AgentModel, error) {
-	if agent != AgentAntigravity || cfg.cloudCredentialProfileID != "" {
-		return nil, nil
-	}
-	catalog, err := antigravityModels(ctx, m.probeEnv(agent, cfg))
-	return catalog.Models, err
-}
-
 func antigravityProbeKey(path string, env map[string]string) string {
 	return path + "\x00" + env["HOME"]
 }

@@ -208,3 +208,33 @@ func TestBuiltinUpgradeKeepsPreviousVersion(t *testing.T) {
 		t.Fatalf("upgrade changed the running version: %q %v", data, err)
 	}
 }
+
+func TestHarnessReadsDistinctPackagesAndReferences(t *testing.T) {
+	root := t.TempDir()
+	writeSkill(t, root, "anatomy", "anatomy", "Local override")
+	for _, plugin := range []string{"active", "disabled"} {
+		dir := filepath.Join(root, "plugins", plugin, "skills", "anatomy")
+		writeFile(t, filepath.Join(dir, "SKILL.md"), "---\nname: anatomy\ndescription: Plugin\n---\nPlugin instructions")
+		writeFile(t, filepath.Join(dir, "references", "guide.md"), "Reference")
+	}
+	catalog, err := LoadForWorkspaceFiltered(root, "", func(name string) bool { return name == "active" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := catalog.Harness()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uri, part := range map[string]string{
+		"anatomy": "Local override", "skill://builtin/anatomy": "isometric",
+		"active:anatomy": "Plugin instructions", "skill://active/anatomy/references/guide.md": "Reference",
+	} {
+		text, err := h.Read(t.Context(), uri)
+		if err != nil || !strings.Contains(text, part) {
+			t.Errorf("missing %s: %v", uri, err)
+		}
+	}
+	if _, err := h.Read(t.Context(), "skill://disabled/anatomy"); err == nil {
+		t.Fatal("read disabled plugin")
+	}
+}

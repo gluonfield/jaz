@@ -58,9 +58,9 @@ func TestStaticPrefixSurvivesTurnContextChanges(t *testing.T) {
 	} {
 		t.Run(mutation.name, func(t *testing.T) {
 			mutation.mutate()
-			got, err := builder.ACPPromptForContext(ctx, surface)
-			if err != nil || got != want {
-				t.Fatalf("static prefix changed (%d vs %d bytes): %v", len(got), len(want), err)
+			got := builder.PrefixForContext(ctx, surface, shared.ACP)
+			if got != want {
+				t.Fatalf("static prefix changed (%d vs %d bytes)", len(got), len(want))
 			}
 			sections, err := builder.turnContextAt(ctx, cwd, surface, clock)
 			if err != nil || sections.Text() == previous {
@@ -70,7 +70,7 @@ func TestStaticPrefixSurvivesTurnContextChanges(t *testing.T) {
 		})
 	}
 	cloud := builder.WithCloud(CloudScope{OrgID: "org", UserID: "user"})
-	if got, err := cloud.ACPPromptForContext(ctx, surface); err != nil || got != want {
+	if got := cloud.PrefixForContext(ctx, surface, shared.ACP); got != want {
 		t.Fatal("Cloud-backed Local ACP changed the shared prefix")
 	}
 	for _, field := range []string{"edited memory", "edited standing rules", "new alias", ".worktrees", t.TempDir()} {
@@ -78,10 +78,10 @@ func TestStaticPrefixSurvivesTurnContextChanges(t *testing.T) {
 			t.Fatalf("static prefix contains %q", field)
 		}
 	}
-	if thread, _ := builder.ACPPromptForContext(context.Background(), surface); thread == want {
+	if thread := builder.PrefixForContext(context.Background(), surface, shared.ACP); thread == want {
 		t.Fatal("thread role must select its own policy")
 	}
-	if chat, _ := builder.ACPPromptForContext(ctx, string(shared.Chat)); chat == want {
+	if chat := builder.PrefixForContext(ctx, string(shared.Chat), shared.ACP); chat == want {
 		t.Fatal("chat surface must select its own policy")
 	}
 }

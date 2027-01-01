@@ -54,12 +54,12 @@ func TestSpawnConfigPreservesExplicitMCPPolicy(t *testing.T) {
 	}
 }
 
-func TestSpawnConfigRejectsJazAgent(t *testing.T) {
+func TestSpawnConfigRejectsRetiredLocalJaz(t *testing.T) {
 	manager := &Manager{agents: AgentCatalog{
 		AgentJaz: AgentConfig{Local: true},
 	}}
 	_, _, _, err := manager.spawnConfig(t.Context(), SpawnRequest{ACPAgent: AgentJaz})
-	if err == nil || !strings.Contains(err.Error(), `acp agent "jaz" is not selectable`) {
+	if err == nil || !strings.Contains(err.Error(), errRetiredLocalRuntime.Error()) {
 		t.Fatalf("err = %v", err)
 	}
 }

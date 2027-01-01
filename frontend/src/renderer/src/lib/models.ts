@@ -89,7 +89,9 @@ export const openRouterModelsQuery = modelCatalogQuery('', 'openrouter', undefin
 function modelSuggestionsFromCatalog(models: ModelCatalogEntry[]): ModelSuggestion[] {
   return models.map((model) => ({
     value: model.value,
-    label: model.label,
+    label: model.group ? formatModelLabel(model.value, model.label) : model.label,
+    group: model.group,
+    unavailable: model.unavailable,
     aliases: model.aliases ? [...model.aliases] : undefined,
     description: model.description,
     contextLength: model.context_length || undefined,

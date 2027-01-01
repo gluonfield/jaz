@@ -77,15 +77,21 @@ func (m *Manager) agentOptions(ctx context.Context, agents []string, query strin
 			DefaultModelProvider:   strings.TrimSpace(cfg.ModelProvider),
 			DefaultReasoningEffort: strings.TrimSpace(cfg.ReasoningEffort),
 		}
-		if m.cfg.ModelCatalog != nil {
-			capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog}
-			capabilities.Native, err = m.nativeModels(ctx, agent, cfg)
+		if m.cfg.ModelCatalog != nil || agent == AgentJaz {
+			catalog, err := m.nativeCatalog(ctx, agent, cfg)
 			if err != nil {
 				option.ModelsError = err.Error()
+				if agent == AgentJaz {
+					out = append(out, option)
+					continue
+				}
 			}
-			if len(capabilities.Native) > 0 && option.DefaultModel != "" {
+			capabilities := ModelCapabilities{Catalog: m.cfg.ModelCatalog, Native: catalog.Models}
+			if cfg.Model == "" {
+				option.DefaultModel = catalog.DefaultModel
+			} else if len(capabilities.Native) > 0 {
 				model, effort := resolveAgentModel(agent, cfg, capabilities)
-				if _, ok := findCapabilityModel(capabilities.Native, model); ok {
+				if selected, ok := findCapabilityModel(capabilities.Native, model); ok && selected.Unavailable == "" {
 					option.DefaultModel = model
 					option.DefaultReasoningEffort = firstNonEmpty(effort, option.DefaultReasoningEffort)
 				} else {
@@ -151,7 +157,9 @@ func (m *Manager) agentModelOptions(agent string, cfg AgentConfig, capabilities 
 func modelOptionsForCatalogModels(cfg AgentConfig, models []AgentModel, sourceProvider string) []AgentModelOption {
 	out := make([]AgentModelOption, 0, len(models))
 	for _, model := range models {
-		out = append(out, modelOptionForCatalogModel(cfg, model, sourceProvider))
+		if model.Unavailable == "" {
+			out = append(out, modelOptionForCatalogModel(cfg, model, sourceProvider))
+		}
 	}
 	return out
 }
@@ -249,7 +257,7 @@ func filterModels(models []AgentModel, query string) []AgentModel {
 }
 
 func modelMatches(model AgentModel, query string) bool {
-	return strings.Contains(strings.ToLower(model.Value), query) ||
+	return strings.Contains(strings.ToLower(model.Group), query) || strings.Contains(strings.ToLower(model.Value), query) ||
 		strings.Contains(strings.ToLower(model.Label), query) ||
 		strings.Contains(strings.ToLower(model.Description), query) ||
 		strings.Contains(strings.ToLower(model.OpenRouterID), query) ||

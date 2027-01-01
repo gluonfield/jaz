@@ -4,7 +4,6 @@ import { agentInstallation } from '@/lib/agentInstallation'
 import type { ACPAgentAuthStatus, AgentSettings, ModelProviderOption } from './api/types'
 
 export const ACP_PROVIDER_MODE_AGENT = 'agent_defaults'
-const HIDDEN_AGENTS = new Set(['jaz'])
 
 export function enabledACPAgents(settings?: AgentSettings): string[] {
   return (settings?.agents ?? []).filter((agent) => selectableACPAgent(agent) && acpAgentEnabled(settings, agent))
@@ -25,8 +24,7 @@ export function enabledACPAgentsChecking(settings?: AgentSettings): boolean {
 }
 
 export function selectableACPAgent(agent: string | undefined): boolean {
-  const slug = (agent ?? '').trim().toLowerCase()
-  return Boolean(slug) && !HIDDEN_AGENTS.has(slug)
+  return Boolean(agent?.trim())
 }
 
 export function acpAgentSupportsGoal(agent: string): boolean {

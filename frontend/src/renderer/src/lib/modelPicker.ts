@@ -8,10 +8,15 @@ export interface PickerAgentOption {
   provider?: string
 }
 
-export type ModelPickerOption = Pick<ModelSuggestion, 'value' | 'label' | 'aliases'> & { reasoning?: ModelSuggestion['reasoning'] }
+export type ModelPickerOption = Pick<ModelSuggestion, 'value' | 'label' | 'aliases' | 'group' | 'unavailable'> & { reasoning?: ModelSuggestion['reasoning'] }
 
 export function unavailableModelMessage(agent: string, model: string, models: ModelPickerOption[]): string {
-  if (agent !== 'antigravity' || !model || !models.length || modelSuggestionFor(models, model)) return ''
+  const selected = modelSuggestionFor(models, model)
+  if (selected) return selected.unavailable ?? ''
+  if (!models.length) return ''
+  if (models.every((item) => item.unavailable)) return 'Connect a provider to use these models.'
+  const authoritative = agent === 'antigravity' || models.some((item) => item.group)
+  if (!model || !authoritative) return ''
   return `${formatModelLabel(model)} is unavailable with the current sign-in. Choose another model or reconnect.`
 }
 

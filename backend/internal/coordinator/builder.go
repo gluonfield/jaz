@@ -89,8 +89,12 @@ func (b *Builder) WithCloudScopeProvider(provider func(context.Context) *CloudSc
 	return b
 }
 
-func (b *Builder) ACPPromptForContext(ctx context.Context, surface string) (string, error) {
-	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), prompt.ACP), nil
+func (b *Builder) PrefixForContext(ctx context.Context, surface string, runtime prompt.Runtime) string {
+	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), runtime)
+}
+
+func (b *Builder) SkillsForWorkspace(cwd string) (skills.Catalog, error) {
+	return skills.LoadForWorkspaceWithPluginsDir(b.root, cwd, b.activePluginsDir(), b.pluginFilter)
 }
 
 func (b *Builder) TurnContext(ctx context.Context, cwd, surface string) (prompt.Sections, error) {
@@ -109,7 +113,7 @@ func (b *Builder) turnContextAt(ctx context.Context, cwd, surface string, now ti
 	if cwd == "" && cloud == nil {
 		cwd = defaultWorkspace(b.root)
 	}
-	catalog, err := skills.LoadForWorkspaceWithPluginsDir(b.root, cwd, b.activePluginsDir(), b.pluginFilter)
+	skillPrompt, err := skills.PromptForContext(ctx, cwd, b.SkillsForWorkspace)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +130,7 @@ func (b *Builder) turnContextAt(ctx context.Context, cwd, surface string, now ti
 	if cloud == nil && !isCloudWorkspaceContext(ctx) {
 		runtimeWorkspace = b.runtimeWorkspace()
 	}
-	return platformContext(ctx, b.root, cwd, runtimeWorkspace, memoryRoot, catalog.PromptForContext(ctx), agentConns, agents, b.browserToolsEnabled(), visualize.NormalizeSurface(surface), now, b.instructions, cloud)
+	return platformContext(ctx, b.root, cwd, runtimeWorkspace, memoryRoot, skillPrompt, agentConns, agents, b.browserToolsEnabled(), visualize.NormalizeSurface(surface), now, b.instructions, cloud)
 }
 
 func (b *Builder) browserToolsEnabled() bool {

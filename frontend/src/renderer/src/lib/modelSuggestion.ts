@@ -8,6 +8,8 @@ export interface ModelPricing {
 }
 
 export interface ModelSuggestion {
+  group?: string
+  unavailable?: string
   value: string
   label: string
   aliases?: string[]
@@ -32,14 +34,14 @@ export function modelSuggestionFor<T extends Pick<ModelSuggestion, 'value' | 'al
     : undefined
 }
 
-export function filterModelSuggestions(
-  suggestions: ModelSuggestion[],
+export function filterModelSuggestions<T extends Pick<ModelSuggestion, 'label' | 'value' | 'aliases' | 'group'>>(
+  suggestions: T[],
   query: string,
-): ModelSuggestion[] {
+): T[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return suggestions
   return suggestions.filter((suggestion) =>
-    [suggestion.value, suggestion.label, ...(suggestion.aliases ?? [])]
+    [suggestion.value, suggestion.label, suggestion.group ?? '', ...(suggestion.aliases ?? [])]
       .some((value) => value.toLowerCase().includes(needle)),
   )
 }

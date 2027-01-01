@@ -73,6 +73,7 @@ type agentPolicy struct {
 	modelIDCarriesEffort    bool // ids such as "gemini-4-neon-xhigh", which the agent lists as a model and its effort
 	providerInLaunch        bool
 	modelConfiguredAtLaunch bool
+	effortAtLaunch          bool
 	systemPromptAtLaunch    bool
 	promptPersistsOnRestore bool
 	materializesOnPrompt    bool
@@ -107,6 +108,13 @@ var (
 
 func agentPolicyForAgent(agentName string) agentPolicy {
 	switch strings.ToLower(strings.TrimSpace(agentName)) {
+	case AgentJaz:
+		return agentPolicy{
+			modelConfiguredAtLaunch: true,
+			effortAtLaunch:          true,
+			systemPromptAtLaunch:    true,
+			effortOptions:           museReasoningEffortOptions,
+		}
 	case AgentClaude:
 		return agentPolicy{
 			modelConfigID:        sessionConfigModel,
@@ -441,7 +449,7 @@ func (m *Manager) configuredModeState(
 		return ModeState{}, err
 	}
 	ac.state.configResponse(session.response.SessionID, modelRaw)
-	if !policy.effortEncodedInModel(model) {
+	if !policy.effortAtLaunch && !policy.effortEncodedInModel(model) {
 		options := session.configOptions
 		// session/new describes the model that rode the launch.
 		activeModelOptions := policy.modelConfiguredAtLaunch && options.configOptionsPresent
@@ -797,9 +805,10 @@ func AgentOptionsForConfig(name string, cfg AgentConfig, root string) AgentOptio
 	options.Local = cfg.Local
 	options.ProviderMode = strings.TrimSpace(cfg.ProviderMode)
 	options.AuthProviderID = strings.TrimSpace(cfg.AuthProviderID)
-	options.SupportsAuth = cfg.SupportsAuth()
+	options.SupportsAuth = name != AgentJaz && cfg.SupportsAuth()
 	if CanonicalAgentName(name) == AgentCodex && cfg.cloudCredentialProfileID == "" && codexNativeOpenAIProvider(cfg.ModelProvider) {
-		options.Models, options.FastModeModels = codexCachedModels(cfg, root)
+		login := resolveCodexAuth(cfg.Auth, cfg, root, nil, nil)
+		options.Models, options.FastModeModels = codexCachedModels(login.Config.Path)
 		if len(options.FastModeModels) > 0 {
 			options.FastModeConfigID = codexFastModeConfigID
 		}

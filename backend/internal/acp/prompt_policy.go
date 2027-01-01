@@ -2,9 +2,9 @@ package acp
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 // restrictedWorkerPolicies maps a worker session's source type to its MCP
@@ -58,16 +58,13 @@ func effectiveMCPServerPolicy(session storage.Session) string {
 	return mcpServerPolicyForSourceType(session.SourceType)
 }
 
-func (m *Manager) systemPrompt(ctx context.Context, artifactSurface, mcpServerPolicy string) (string, error) {
-	if restrictedWorkerPolicy(mcpServerPolicy) {
-		return "", nil
+func (m *Manager) systemPrompt(ctx context.Context, agent, artifactSurface, mcpServerPolicy string) string {
+	if restrictedWorkerPolicy(mcpServerPolicy) || m.cfg.SystemPrompt == nil {
+		return ""
 	}
-	if m.cfg.SystemPrompt == nil {
-		return "", nil
+	runtime := prompt.ACP
+	if agent == AgentJaz {
+		runtime = prompt.Direct
 	}
-	prefix, err := m.cfg.SystemPrompt.ACPPromptForContext(ctx, artifactSurface)
-	if err != nil {
-		return "", fmt.Errorf("build acp system prompt: %w", err)
-	}
-	return prefix, nil
+	return m.cfg.SystemPrompt.PrefixForContext(ctx, artifactSurface, runtime)
 }

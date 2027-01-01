@@ -293,7 +293,7 @@ func (s *Server) agentSettingsSeed() agentsettings.AgentDefaults {
 }
 
 func (s *Server) allACPAgentNames() []string {
-	return acp.SelectableAgentNames(s.acpAgentCatalog().Names())
+	return acp.SelectableAgentNames(s.selectableACPAgentCatalog().Names())
 }
 
 func (s *Server) selectableACPAgentCatalog() acp.AgentCatalog {

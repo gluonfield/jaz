@@ -25,6 +25,7 @@ import (
 	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 type failSaveStore struct {
@@ -42,8 +43,8 @@ func (s *failSaveStore) SaveSession(session storage.Session) error {
 // staticPrompt is a fixed acp.SystemPromptSource for tests.
 type staticPrompt string
 
-func (s staticPrompt) ACPPromptForContext(_ context.Context, _ string) (string, error) {
-	return string(s), nil
+func (s staticPrompt) PrefixForContext(_ context.Context, _ string, _ prompt.Runtime) string {
+	return string(s)
 }
 
 func warmedManagerModelCatalog(t *testing.T) *modelcatalog.Service {

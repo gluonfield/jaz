@@ -20,8 +20,9 @@ type Skill struct {
 }
 
 type Catalog struct {
-	Root   string
-	Skills []Skill
+	bundled []Skill
+	Root    string
+	Skills  []Skill
 }
 
 const (
@@ -105,6 +106,7 @@ func LoadForWorkspaceWithPluginsDir(root, workspace, customPluginsDir string, al
 		if err != nil {
 			return Catalog{}, err
 		}
+		catalog.bundled = bundled
 		catalog.Skills = mergeSkills(bundled, catalog.Skills)
 	}
 	workspace = strings.TrimSpace(workspace)

@@ -15,12 +15,13 @@ import (
 	modelprovider "github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
 	"github.com/gluonfield/jaz/backend/internal/testexec"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 type testPrompt string
 
-func (p testPrompt) ACPPromptForContext(_ context.Context, _ string) (string, error) {
-	return string(p), nil
+func (p testPrompt) PrefixForContext(_ context.Context, _ string, _ prompt.Runtime) string {
+	return string(p)
 }
 
 func TestProcessEnvIsMinimalAndCanonical(t *testing.T) {
@@ -177,10 +178,7 @@ func TestSessionMetaSendsGrokModelWithRules(t *testing.T) {
 func TestSessionPromptMetaSkipsBasePromptForRestrictedWorker(t *testing.T) {
 	manager := &Manager{cfg: Config{SystemPrompt: testPrompt("jaz platform prompt")}}
 	for _, policy := range []string{MCPServerPolicyMemorySearchWorker, MCPServerPolicyMemorySourceWorker} {
-		got, err := manager.systemPrompt(context.Background(), "", policy)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := manager.systemPrompt(context.Background(), AgentCodex, "", policy)
 		if got != "" {
 			t.Fatalf("%s system prompt = %#v", policy, got)
 		}

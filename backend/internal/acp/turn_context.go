@@ -42,7 +42,9 @@ func (m *Manager) sessionContext(ctx context.Context, session storage.Session, a
 	}
 	if m.cfg.TurnContext != nil {
 		scope := m.scopedSessionContext(ctx, session)
-		if CanonicalAgentName(agent) == AgentClaude && m.cfg.ClaudePlugins != nil {
+		if agent == AgentJaz {
+			scope = skills.WithNativeSkills(scope, skills.NativeSkills{All: true})
+		} else if CanonicalAgentName(agent) == AgentClaude && m.cfg.ClaudePlugins != nil {
 			cfg, _, err := m.configuredAgent(agent)
 			if err != nil {
 				return nil, err
@@ -56,7 +58,7 @@ func (m *Manager) sessionContext(ctx context.Context, session storage.Session, a
 				for _, plugin := range plugins {
 					owned = append(owned, plugin.Skills...)
 				}
-				scope = skills.WithNativeSkills(scope, owned)
+				scope = skills.WithNativeSkills(scope, skills.NativeSkills{Owned: owned})
 			}
 		}
 		var err error

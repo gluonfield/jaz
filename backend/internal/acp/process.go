@@ -108,7 +108,7 @@ func (m *Manager) openConn(ctx context.Context, name string, cfg AgentConfig, en
 		return conn, nil, err
 	}
 	if cfg.BuiltinBridge {
-		return m.openBuiltinBridge(ctx, name, cfg)
+		return m.openBuiltinBridge(ctx, name, cfg, cwd, systemPrompt)
 	}
 	if strings.TrimSpace(cfg.ManagedAdapter) != "" {
 		if m.cfg.Adapters == nil {
@@ -202,6 +202,9 @@ func (m *Manager) openConn(ctx context.Context, name string, cfg AgentConfig, en
 }
 
 func validateAgentLaunch(name string, cfg AgentConfig) error {
+	if name == AgentJaz && (!cfg.BuiltinBridge || cfg.URL != "") {
+		return fmt.Errorf("Jaz requires the built-in harness")
+	}
 	if cfg.URL != "" {
 		switch CanonicalAgentName(name) {
 		case AgentCodex, AgentMuse, AgentCopilot:
@@ -211,8 +214,10 @@ func validateAgentLaunch(name string, cfg AgentConfig) error {
 	return nil
 }
 
-func (m *Manager) openBuiltinBridge(ctx context.Context, name string, cfg AgentConfig) (jsonrpc.MessageConn, *processStderrTail, error) {
+func (m *Manager) openBuiltinBridge(ctx context.Context, name string, cfg AgentConfig, cwd, systemPrompt string) (jsonrpc.MessageConn, *processStderrTail, error) {
 	switch CanonicalAgentName(name) {
+	case AgentJaz:
+		return m.openJaz(ctx, cfg, cwd, systemPrompt), nil, nil
 	case AgentMicrosoftCopilot:
 		auth := cfg.MicrosoftCopilot
 		if auth == nil {

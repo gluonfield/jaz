@@ -7,19 +7,30 @@ import (
 
 type nativeSkillsKey struct{}
 
-func WithNativeSkills(ctx context.Context, native []Skill) context.Context {
+type NativeSkills struct {
+	All   bool
+	Owned []Skill
+}
+
+func WithNativeSkills(ctx context.Context, native NativeSkills) context.Context {
 	return context.WithValue(ctx, nativeSkillsKey{}, native)
 }
 
-func (c Catalog) PromptForContext(ctx context.Context) string {
-	native, _ := ctx.Value(nativeSkillsKey{}).([]Skill)
-	if len(native) == 0 {
-		return c.Prompt()
+func PromptForContext(ctx context.Context, cwd string, load func(string) (Catalog, error)) (string, error) {
+	native, _ := ctx.Value(nativeSkillsKey{}).(NativeSkills)
+	if native.All {
+		return "", nil
 	}
-	c.Skills = slices.DeleteFunc(slices.Clone(c.Skills), func(skill Skill) bool {
-		return slices.ContainsFunc(native, func(owned Skill) bool {
-			return skill.Name == owned.Name && skill.Path == owned.Path
+	c, err := load(cwd)
+	if err != nil {
+		return "", err
+	}
+	if len(native.Owned) > 0 {
+		c.Skills = slices.DeleteFunc(c.Skills, func(skill Skill) bool {
+			return slices.ContainsFunc(native.Owned, func(owned Skill) bool {
+				return skill.Name == owned.Name && skill.Path == owned.Path
+			})
 		})
-	})
-	return c.Prompt()
+	}
+	return c.Prompt(), nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessioncontext"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
@@ -86,10 +87,7 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				notes, version := cfg.TurnNote(thread)
 				note := notes.Text()
 				scope := sessioncontext.WithSourceType(t.Context(), thread.SourceType)
-				platform, err := cfg.SystemPrompt.ACPPromptForContext(scope, "chat")
-				if err != nil {
-					t.Fatal(err)
-				}
+				platform := cfg.SystemPrompt.PrefixForContext(scope, "chat", prompt.ACP)
 				context, err := cfg.TurnContext(scope, "", "chat")
 				if err != nil {
 					t.Fatal(err)
