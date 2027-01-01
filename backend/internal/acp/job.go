@@ -97,6 +97,10 @@ type eventView struct {
 	LastToolAt      time.Time
 }
 
+type promptQueue interface {
+	HasPendingPrompt() bool
+}
+
 type jobState struct {
 	Job
 
@@ -109,6 +113,7 @@ type jobState struct {
 	backgroundTasks       map[string]sessionevents.AgentTask
 	backgroundWork        bool
 	steerMethod           steerMethod
+	promptQueue           promptQueue
 	separateTurnContext   bool
 	audioPrompts          bool
 	turn                  *activeTurn
@@ -516,6 +521,9 @@ func (j *jobState) turnCancel() context.CancelFunc {
 }
 
 func (j *jobState) hasQueuedPromptSuccessor() bool {
+	if j.promptQueue != nil {
+		return j.promptQueue.HasPendingPrompt()
+	}
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	return j.steerMethod == steerPromptQueueing && j.turn != nil && j.turn.promptCalls > 1

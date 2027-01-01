@@ -67,11 +67,16 @@ func (c *promptTrackingConn) Send(ctx context.Context, msg *jsonrpc.Message) err
 
 type sentSignal struct{}
 
-// whenSent has the request sent with the returned context close sent once
-// it went out. jsonrpc.Peer.Call hands its context to Send.
-func whenSent(ctx context.Context, sent chan struct{}) (context.Context, func()) {
-	signal := sync.OnceFunc(func() { close(sent) })
-	return context.WithValue(ctx, sentSignal{}, signal), signal
+// Peer.Call passes the context to Send. Unblock the next slot even if this
+// call fails before sending, but only release waiting tools on admission.
+func whenSent(ctx context.Context, slot steerSlot) (context.Context, func()) {
+	done := sync.OnceFunc(func() { close(slot.sent) })
+	return context.WithValue(ctx, sentSignal{}, func() {
+		if slot.onSent != nil {
+			slot.onSent()
+		}
+		done()
+	}), done
 }
 
 func (c *promptTrackingConn) Receive(ctx context.Context) (*jsonrpc.Message, error) {

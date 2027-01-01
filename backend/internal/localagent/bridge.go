@@ -30,9 +30,8 @@ type Config struct {
 type bridge struct {
 	jsonrpc.MessageConn
 	lifetime  context.Context
-	admitted  chan struct{}
-	sending   sync.Mutex
-	pending   []promptCall
+	responses jsonrpc.MessageConn
+	prompts   []promptCall
 	cfg       Config
 	peer      *jsonrpc.Peer
 	session   *session
@@ -45,7 +44,7 @@ type bridge struct {
 func Open(ctx context.Context, cfg Config) jsonrpc.MessageConn {
 	ctx, cancel := context.WithCancel(ctx)
 	client, conn := jsonrpc.Pipe(64)
-	b := &bridge{MessageConn: client, cfg: cfg, lifetime: ctx, admitted: make(chan struct{})}
+	b := &bridge{MessageConn: client, cfg: cfg, lifetime: ctx, responses: conn}
 	b.peer = jsonrpc.NewPeer(conn, b)
 	b.workspace = tools.NewWorkspaceToolset(func(context.Context) (executor.Executor, error) {
 		return executor.NewLocal(cfg.Workspace)
@@ -98,29 +97,6 @@ func (b *bridge) HandleJSONRPC(ctx context.Context, r jsonrpc.Request) (json.Raw
 		b.session = s
 		b.servers = req.Servers
 		return jsonrpc.EncodeResult(acp.NewSessionResponse{SessionID: acp.SessionID(s.id)})
-	case acp.AgentMethodSessionPrompt:
-		reply, err := b.submit(r.Params)
-		select {
-		case b.admitted <- struct{}{}:
-		case <-b.lifetime.Done():
-			return nil, jsonrpc.InternalError("Jaz session closed", nil)
-		}
-		if err != nil {
-			return nil, err
-		}
-		select {
-		case result := <-reply:
-			return result.raw, result.err
-		case <-ctx.Done():
-			return nil, jsonrpc.InternalError(ctx.Err().Error(), nil)
-		}
-	case acp.AgentMethodSessionCancel:
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		if b.cancel != nil {
-			b.cancel()
-		}
-		return jsonrpc.EncodeResult(struct{}{})
 	default:
 		return nil, jsonrpc.MethodNotFound(r.Method)
 	}
@@ -132,7 +108,6 @@ func (b *bridge) engine(ctx context.Context) (*harness.Engine, error) {
 		return nil, err
 	}
 	b.session.window = window
-	b.session.usage = make(map[string]int64)
 	catalog, err := b.cfg.Skills()
 	if err != nil {
 		return nil, err

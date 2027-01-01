@@ -316,6 +316,7 @@ func (c *agentConn) withProcessStderr(err error) error {
 
 func (m *Manager) trackPromptSends(c *agentConn, job *jobState) {
 	if c.promptTracker != nil {
+		job.promptQueue, _ = c.promptTracker.MessageConn.(promptQueue)
 		c.promptTracker.trackPrompts(func(id string) error {
 			return m.promptSending(job, id)
 		}, func() {
@@ -690,12 +691,12 @@ func (m *Manager) startSession(ctx context.Context, created createdSession, stat
 	job.turnContextExtensions = req.TurnContextExtensions.Strings()
 	job.State = state
 	job.setPromptCapabilities(ac.initRaw)
+	m.trackPromptSends(ac, job)
 	if err := m.register(job, process); err != nil {
 		ac.close()
 		return nil, err
 	}
 	ac.state.attach(m, job, cfg)
-	m.trackPromptSends(ac, job)
 	m.log.Info("spawned agent session", "agent", job.ACPAgent, "session", job.ID, "acp_session", job.ACPSession)
 	return job, nil
 }

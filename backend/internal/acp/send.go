@@ -416,7 +416,7 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 	}
 	var handoff <-chan struct{}
 	if req.transcript == sendTranscriptUserMessage {
-		handoff = m.cancelPendingPermissionsForSteer(job, slot, req.questionAnswer)
+		handoff = m.cancelPendingPermissionsForSteer(job, &slot, req.questionAnswer)
 		m.touchJobAttention(job)
 	} else {
 		handoff = job.currentPromptHandoff(slot.done)
@@ -429,9 +429,10 @@ func (m *Manager) Steer(ctx context.Context, req SteerRequest) (Job, error) {
 // steerSlot is a steer's place in its turn. Steers go out in the order they
 // were made: each waits until the one before it is on the wire.
 type steerSlot struct {
-	done  chan struct{}
-	after <-chan struct{}
-	sent  chan struct{}
+	done   chan struct{}
+	after  <-chan struct{}
+	sent   chan struct{}
+	onSent func()
 }
 
 var errSteerReplayed = errors.New("steer receipt already admitted")
@@ -528,7 +529,7 @@ func (m *Manager) runSteerCallAfterHandoff(ctx context.Context, job *jobState, s
 		return
 	default:
 	}
-	ctx, sent := whenSent(ctx, slot.sent)
+	ctx, sent := whenSent(ctx, slot)
 	defer sent()
 	switch method {
 	case steerPromptQueueing:

@@ -25,75 +25,52 @@ type codexTransport func(*http.Request) (*http.Response, error)
 
 func (f codexTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestJazCodexPrefixAndResume(t *testing.T) {
-	root := t.TempDir()
-	home := runtimefiles.New(root).ACPCodexHome
-	store, err := sqlitestore.New(root)
+func newJazCodexManager(t *testing.T, cfg Config) (*Manager, *sqlitestore.Store) {
+	t.Helper()
+	home := runtimefiles.New(cfg.Root).ACPCodexHome
+	store, err := sqlitestore.New(cfg.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	login := func(token string) {
-		writeJazFile(t, filepath.Join(home, "auth.json"), fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"account_id":"account","refresh_token":"owned-by-cli"}}`, token))
-	}
-	login("first")
+	t.Cleanup(func() { store.Close() })
 	writeJazFile(t, filepath.Join(home, "models_cache.json"), `{"models":[{"slug":"gpt-6.3-astra","display_name":"Test","visibility":"list","context_window":32768,"supported_reasoning_levels":[{"effort":"high"},{"effort":"persistent"}]}]}`)
-	writeJazFile(t, filepath.Join(root, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review code\n---\nprivate instructions")
-	writeJazFile(t, filepath.Join(root, "plugins", "sample", "skills", "plan", "SKILL.md"), "---\nname: plan\ndescription: Plan work\n---\nprivate plugin")
+	jazLogin(t, home, "first")
 	agents := BuiltinAgents()
-	m := NewManager(store, Config{
-		Root: root, Workspace: t.TempDir(), ModelCatalog: modelcatalog.NewService(nil),
-		Agents: AgentCatalog{AgentJaz: agents[AgentJaz], AgentCodex: agents[AgentCodex]},
-		MCPServers: staticMCPServerStore{servers: []mcpconfig.Server{{
-			ID: "jaztools", Name: "jaztools", Enabled: true,
-			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/jaztools",
-		}, {
-			ID: "jaz_mcp", Name: "jaz_mcp", Enabled: true,
-			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/proxy",
-		}}},
-		SystemPrompt: testPrompt("stable policy"),
-		TurnContext: func(ctx context.Context, cwd, _ string) (prompt.Sections, error) {
-			index, err := skills.PromptForContext(ctx, cwd, func(cwd string) (skills.Catalog, error) {
-				return skills.LoadForWorkspace(root, cwd)
-			})
-			return prompt.Sections{{Kind: prompt.Skills, Text: index}, {Kind: prompt.Instructions, Text: "current instructions"}}, err
-		},
-	}, nil)
-	defer m.Close()
-	opts, err := m.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentJaz, Name: "OpenAI"})
-	if err != nil || len(opts.Agents) != 1 || len(opts.Agents[0].Models) != 1 || opts.Agents[0].Models[0].ContextLength != 32768 {
-		t.Fatalf("options: %+v %v", opts, err)
-	}
-	if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, Model: "unlisted"}); err == nil {
-		t.Fatal("accepted unlisted model")
-	}
-	for _, effort := range []string{"low", "persistent"} {
-		if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, Model: "gpt-6.3-astra", ReasoningEffort: effort}); err == nil {
-			t.Fatalf("accepted unsupported reasoning effort %s", effort)
-		}
-	}
-	if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, CloudCredentialProfileID: "acp:codex"}); err == nil {
-		t.Fatal("accepted Cloud profile")
-	}
-	type request struct {
-		Instructions, Tools, Input json.RawMessage
-		CacheKey                   string `json:"prompt_cache_key"`
-		Model                      string
-		Reasoning                  struct{ Effort string }
-		token                      string
-	}
-	requests := make(chan request, 3)
+	cfg.Agents = AgentCatalog{AgentJaz: agents[AgentJaz], AgentCodex: agents[AgentCodex]}
+	cfg.Workspace = t.TempDir()
+	cfg.ModelCatalog = modelcatalog.NewService(nil)
+	cfg.SystemPrompt = testPrompt("stable policy")
+	m := NewManager(store, cfg, nil)
+	t.Cleanup(m.Close)
+	return m, store
+}
+
+func jazLogin(t *testing.T, home, token string) {
+	writeJazFile(t, filepath.Join(home, "auth.json"), fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"account_id":"account","refresh_token":"owned-by-cli"}}`, token))
+}
+
+type jazCodexRequest struct {
+	Instructions, Tools, Input json.RawMessage
+	CacheKey                   string `json:"prompt_cache_key"`
+	Model                      string
+	Reasoning                  struct{ Effort string }
+	token                      string
+}
+
+func captureJazCodex(t *testing.T, mcp http.RoundTripper, respond func(context.Context, jazCodexRequest) string) <-chan jazCodexRequest {
+	t.Helper()
+	requests := make(chan jazCodexRequest, 4)
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = codexTransport(func(r *http.Request) (*http.Response, error) {
-		if strings.HasPrefix(r.URL.Path, "/mcp/") {
-			return jazTestTools(r)
+		if r.URL.Hostname() == "localhost" || r.URL.Hostname() == "127.0.0.1" {
+			return mcp.RoundTrip(r)
 		}
 		if !strings.HasSuffix(r.URL.Path, "/responses") || r.Header.Get("chatgpt-account-id") != "account" {
 			t.Error("unexpected request outside the Codex account responses endpoint")
 			return nil, fmt.Errorf("unexpected provider request")
 		}
-		var req request
+		var req jazCodexRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			return nil, err
 		}
@@ -109,13 +86,69 @@ func TestJazCodexPrefixAndResume(t *testing.T) {
 		if req.token == "Bearer revoked" {
 			return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader(`{"error":"revoked"}`))}, nil
 		}
-		stream := `data: {"type":"response.output_text.delta","delta":"answer"}
+		stream := respond(r.Context(), req)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(stream)), Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil
+	})
+	return requests
+}
 
-data: {"type":"response.completed","response":{"id":"r","status":"completed","usage":{"input_tokens":10,"output_tokens":2},"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}}
+func jazTextResponse(text string, input, output int) string {
+	return fmt.Sprintf(`data: {"type":"response.output_text.delta","delta":%[1]q}
 
-`
+data: {"type":"response.completed","response":{"id":"reply","status":"completed","usage":{"input_tokens":%[2]d,"output_tokens":%[3]d},"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":%[1]q}]}]}}
+
+`, text, input, output)
+}
+
+func assertJazPrefix(t *testing.T, before, after jazCodexRequest) {
+	t.Helper()
+	if !bytes.Equal(before.Instructions, after.Instructions) || !bytes.Equal(before.Tools, after.Tools) || before.CacheKey != after.CacheKey {
+		t.Fatal("cache prefix changed during tool execution or resume")
+	}
+	if !bytes.HasPrefix(after.Input, bytes.TrimSuffix(before.Input, []byte("]"))) {
+		t.Fatal("existing input items were rewritten")
+	}
+}
+
+func TestJazCodexPrefixAndResume(t *testing.T) {
+	root := t.TempDir()
+	home := runtimefiles.New(root).ACPCodexHome
+	writeJazFile(t, filepath.Join(root, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review code\n---\nprivate instructions")
+	writeJazFile(t, filepath.Join(root, "plugins", "sample", "skills", "plan", "SKILL.md"), "---\nname: plan\ndescription: Plan work\n---\nprivate plugin")
+	m, store := newJazCodexManager(t, Config{
+		Root: root,
+		MCPServers: staticMCPServerStore{servers: []mcpconfig.Server{{
+			ID: "jaztools", Name: "jaztools", Enabled: true,
+			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/jaztools",
+		}, {
+			ID: "jaz_mcp", Name: "jaz_mcp", Enabled: true,
+			Transport: mcpconfig.TransportStreamableHTTP, URL: "http://localhost/mcp/proxy",
+		}}},
+		TurnContext: func(ctx context.Context, cwd, _ string) (prompt.Sections, error) {
+			index, err := skills.PromptForContext(ctx, cwd, func(cwd string) (skills.Catalog, error) {
+				return skills.LoadForWorkspace(root, cwd)
+			})
+			return prompt.Sections{{Kind: prompt.Skills, Text: index}, {Kind: prompt.Instructions, Text: "current instructions"}}, err
+		},
+	})
+	opts, err := m.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentJaz, Name: "OpenAI"})
+	if err != nil || len(opts.Agents) != 1 || len(opts.Agents[0].Models) != 1 || opts.Agents[0].Models[0].ContextLength != 32768 {
+		t.Fatalf("options: %+v %v", opts, err)
+	}
+	if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, Model: "unlisted"}); err == nil {
+		t.Fatal("accepted unlisted model")
+	}
+	for _, effort := range []string{"low", "persistent"} {
+		if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, Model: "gpt-6.3-astra", ReasoningEffort: effort}); err == nil {
+			t.Fatalf("accepted unsupported reasoning effort %s", effort)
+		}
+	}
+	if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, CloudCredentialProfileID: "acp:codex"}); err == nil {
+		t.Fatal("accepted Cloud profile")
+	}
+	requests := captureJazCodex(t, codexTransport(jazTestTools), func(_ context.Context, req jazCodexRequest) string {
 		if bytes.Contains(req.Input, []byte("question one")) && !bytes.Contains(req.Input, []byte("function_call_output")) {
-			stream = `data: {"type":"response.output_item.added","item":{"id":"ws","type":"web_search_call"}}
+			return `data: {"type":"response.output_item.added","item":{"id":"ws","type":"web_search_call"}}
 
 data: {"type":"response.output_item.done","item":{"id":"ws","type":"web_search_call","action":{"type":"search","query":"sample"}}}
 
@@ -129,7 +162,7 @@ data: {"type":"response.completed","response":{"id":"tools","status":"completed"
 
 `
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(stream)), Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil
+		return jazTextResponse("answer", 10, 2)
 	})
 	spawned, err := m.Spawn(t.Context(), SpawnRequest{ACPAgent: AgentJaz, Model: "gpt-6.3-astra", ReasoningEffort: "high"})
 	if err != nil {
@@ -197,7 +230,7 @@ data: {"type":"response.completed","response":{"id":"tools","status":"completed"
 		!bytes.Contains(utility.Input, []byte("title only")) || bytes.Contains(utility.Input, []byte("skill://")) {
 		t.Fatal("utility request was not isolated from the conversation")
 	}
-	login("second")
+	jazLogin(t, home, "second")
 	writeJazFile(t, filepath.Join(root, "skills", "delta", "SKILL.md"), "---\nname: delta\ndescription: New skill\n---\nbody")
 	m.teardown(spawned.SessionID)
 	send("question two")
@@ -208,21 +241,14 @@ data: {"type":"response.completed","response":{"id":"tools","status":"completed"
 	if next.token != "Bearer second" || !bytes.Contains(next.Input, []byte("question one")) || !bytes.Contains(next.Input, []byte("question two")) || !bytes.Contains(next.Input, []byte("skill://local/delta")) {
 		t.Fatal("lost history, credential or skill update")
 	}
-	for _, pair := range [][2]request{{first, follow}, {follow, next}} {
-		before, after := pair[0], pair[1]
-		if !bytes.Equal(before.Instructions, after.Instructions) || !bytes.Equal(before.Tools, after.Tools) || before.CacheKey != after.CacheKey {
-			t.Fatal("cache prefix changed during tool execution or resume")
-		}
-		if !bytes.HasPrefix(after.Input, bytes.TrimSuffix(before.Input, []byte("]"))) {
-			t.Fatal("existing input items were rewritten")
-		}
-	}
+	assertJazPrefix(t, first, follow)
+	assertJazPrefix(t, follow, next)
 	saved, err := store.LoadSession(spawned.SessionID)
 	if err != nil || saved.Usage.InputTokens != 38 || saved.Usage.OutputTokens != 7 || saved.Usage.CachedInputTokens != 4 ||
 		saved.Usage.ContextTokens != 12 || saved.Usage.ContextWindowTokens != 32768 {
 		t.Fatalf("turn and auxiliary usage: %+v, %v", saved.Usage, err)
 	}
-	login("revoked")
+	jazLogin(t, home, "revoked")
 	if _, err := m.Send(t.Context(), SendRequest{Session: spawned.SessionID, Message: "third", FromUser: true}); err != nil {
 		t.Fatal(err)
 	}

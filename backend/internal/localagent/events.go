@@ -32,15 +32,16 @@ func (s *session) AppendEvent(ctx context.Context, event schema.SessionEvent) (s
 		}
 	case schema.EventUsageUpdated:
 		// ACP consumes cumulative snapshots. The harness emits one delta per request.
-		for key, value := range p {
-			if n, ok := value.(int64); ok {
-				s.usage[key] += n
-			}
-		}
-		input, _ := p["input_tokens"].(int64)
-		output, _ := p["output_tokens"].(int64)
-		update["sessionUpdate"] = "usage_update"
-		update["used"] = input + output
+		var usage schema.Usage
+		usage.InputTokens, _ = p["input_tokens"].(int64)
+		usage.OutputTokens, _ = p["output_tokens"].(int64)
+		usage.CachedInputTokens, _ = p["cached_input_tokens"].(int64)
+		usage.CacheCreationTokens, _ = p["cache_creation_tokens"].(int64)
+		usage.ReasoningTokens, _ = p["reasoning_tokens"].(int64)
+		usage.TotalTokens, _ = p["total_tokens"].(int64)
+		s.usage.Add(usage)
+		update["sessionUpdate"] = acp.SessionUpdateUsage
+		update["used"] = usage.InputTokens + usage.OutputTokens
 		update["size"] = s.window
 		update["_meta"] = map[string]any{"usage": s.usage}
 	case schema.EventToolCallStarted, schema.EventToolCallResult, schema.EventHostedToolActivity:

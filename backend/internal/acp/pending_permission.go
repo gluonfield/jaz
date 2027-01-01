@@ -119,22 +119,23 @@ func (m *Manager) cancelPendingPermissions(sessionID, origin string) {
 	m.cancelPendingPermissionList(pending, origin)
 }
 
-func (m *Manager) cancelPendingPermissionsForSteer(job *jobState, slot steerSlot, answering string) <-chan struct{} {
-	m.permissionMu.Lock()
-	pending := m.takePendingPermissionsLocked(job.ID, answering)
-	if len(pending) > 0 && job.ACPAgent == AgentJaz {
-		// A local question is a tool in the active run. Admit the follow-up
-		// before releasing the tool so the very next step sees it.
-		m.permissionMu.Unlock()
-		go func() {
-			select {
-			case <-slot.sent:
-			case <-slot.done:
+func (m *Manager) cancelPendingPermissionsForSteer(job *jobState, slot *steerSlot, answering string) <-chan struct{} {
+	if job.promptQueue != nil {
+		// A tool waiting for input must see the queued prompt before it returns.
+		slot.onSent = func() {
+			m.permissionMu.Lock()
+			if !job.promptQueue.HasPendingPrompt() {
+				m.permissionMu.Unlock()
+				return
 			}
+			pending := m.takePendingPermissionsLocked(job.ID, answering)
+			m.permissionMu.Unlock()
 			m.cancelPendingPermissionList(pending, "user_input")
-		}()
+		}
 		return nil
 	}
+	m.permissionMu.Lock()
+	pending := m.takePendingPermissionsLocked(job.ID, answering)
 	var handoff <-chan struct{}
 	if len(pending) > 0 {
 		handoff = job.requirePromptHandoff(slot.done)
