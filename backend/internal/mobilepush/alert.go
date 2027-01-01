@@ -10,9 +10,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/bots"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
+	"github.com/gluonfield/jaz/protocol/preview"
 )
 
 // Alert is what a person is told about a conversation: a task done, a reply,
@@ -75,7 +73,7 @@ func (s *Service) taskChanged(session storage.Session, event sessionevents.Event
 	if err != nil {
 		return nil, err
 	}
-	alert.Title = bots.Preview(task.Request)
+	alert.Title = preview.Line(task.Request)
 	alert.Key = fmt.Sprintf("%s:%d", event.Type, event.Seq)
 	alert.At = event.At
 	return &alert, nil
@@ -103,7 +101,7 @@ func (s *Service) question(session storage.Session, event sessionevents.Event) (
 	alert.Body = "Your answer is needed"
 	alert.secret = slices.ContainsFunc(permission.Questions, func(question sessionevents.ACPQuestion) bool { return question.IsSecret })
 	if open := slices.IndexFunc(permission.Questions, func(question sessionevents.ACPQuestion) bool { return !question.IsSecret }); open >= 0 {
-		alert.Body = bots.Preview(permission.Questions[open].Question)
+		alert.Body = preview.Line(permission.Questions[open].Question)
 	}
 	return &alert, nil
 }
@@ -175,7 +173,7 @@ func (s *Service) newReply(alert Alert, room, bot string, turn time.Time) (*Aler
 // group chats tell on their own.
 func (s *Service) from(session storage.Session) (Alert, bool, error) {
 	if session.SourceType != storage.SourceBot {
-		alert := Alert{SessionID: session.ID, Kind: "chat", Title: bots.Preview(cmp.Or(session.Title, session.Slug))}
+		alert := Alert{SessionID: session.ID, Kind: "chat", Title: preview.Line(cmp.Or(session.Title, session.Slug))}
 		return alert, session.SourceType == "" && session.ParentID == "", nil
 	}
 	record, err := s.store.LoadBot(session.ID)
@@ -226,44 +224,17 @@ func (s *Service) asker(session storage.Session) (Alert, bool, error) {
 		root = next
 	}
 	alert, visible, err := s.from(root)
-	alert.SessionID, alert.Kind, alert.Title = session.ID, "chat", bots.Preview(cmp.Or(session.Title, session.Slug))
+	alert.SessionID, alert.Kind, alert.Title = session.ID, "chat", preview.Line(cmp.Or(session.Title, session.Slug))
 	return alert, visible, err
 }
 
-// outcome is a message's first sentence as plain text, cut like a bot
-// preview. Headings and code are not prose and are left out.
 func outcome(message string) string {
-	source := []byte(message)
-	var plain strings.Builder
-	_ = ast.Walk(goldmark.DefaultParser().Parse(text.NewReader(source)), func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-		switch node := node.(type) {
-		case *ast.Heading, *ast.FencedCodeBlock, *ast.CodeBlock, *ast.HTMLBlock:
-			return ast.WalkSkipChildren, nil
-		case *ast.Text:
-			if entering {
-				plain.Write(node.Segment.Value(source))
-				if node.SoftLineBreak() || node.HardLineBreak() {
-					plain.WriteByte(' ')
-				}
-			}
-		}
-		if !entering && node.Type() == ast.TypeBlock {
-			plain.WriteByte('\n')
-		}
-		return ast.WalkContinue, nil
-	})
-	lead, _, _ := strings.Cut(strings.TrimSpace(plain.String()), "\n")
-	for i, r := range lead {
-		if strings.ContainsRune(".!?", r) && (i+1 == len(lead) || lead[i+1] == ' ') {
-			return bots.Preview(lead[:i+1])
-		}
-	}
-	return bots.Preview(lead)
+	return cmp.Or(preview.Reply(message), "A reply is ready.")
 }
 
 // firstLine is a text's first line, cut like a bot preview: an error without
 // any trace that follows it.
 func firstLine(value string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(value), "\n")
-	return bots.Preview(line)
+	return preview.Line(line)
 }

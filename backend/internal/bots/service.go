@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/protocol/botdoc"
+	"github.com/gluonfield/jaz/protocol/preview"
 )
 
 type Service struct {
@@ -672,16 +673,7 @@ func (s *Service) preview(threadID string, group bool) string {
 	if group {
 		text = event.RoomMessage.Name + ": " + text
 	}
-	return Preview(text)
-}
-
-// Preview is text on one line, cut to 140 characters.
-func Preview(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if runes := []rune(text); len(runes) > 140 {
-		return string(runes[:140]) + "…"
-	}
-	return text
+	return preview.Line(text)
 }
 
 func (s *Service) memberBotsInWorkspace(ids []string, workspaceID string) ([]string, error) {

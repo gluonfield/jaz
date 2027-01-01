@@ -126,7 +126,9 @@ func TestChatCompletionFollowsPersistedTurnAndUpdatesLiveActivity(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	idle := sessionevents.Event{SessionID: session.ID, Type: "acp", ACP: &sessionevents.ACPEvent{State: "idle", StopReason: "end_turn", Assistant: "Done."}}
+	idle := sessionevents.Event{SessionID: session.ID, Type: "acp", ACP: &sessionevents.ACPEvent{
+		State: "idle", StopReason: "end_turn", Assistant: "## **Résumé** [ready](https://example.org)",
+	}}
 	if err := service.process(context.Background(), idle); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +151,10 @@ func TestChatCompletionFollowsPersistedTurnAndUpdatesLiveActivity(t *testing.T) 
 	}
 	if len(sender.pushes) != 3 || sender.pushes[1].kind != "alert" || sender.pushes[2].kind != "liveactivity" {
 		t.Fatalf("saved completion did not alert and end progress: %#v", sender.pushes)
+	}
+	alert := sender.pushes[1].payload["aps"].(map[string]any)["alert"].(map[string]any)
+	if alert["body"] != "Résumé ready" {
+		t.Fatalf("completion did not preview a heading-only reply: %#v", alert)
 	}
 	if sender.pushes[2].payload["aps"].(map[string]any)["event"] != "end" {
 		t.Fatal("completed activity remains live")

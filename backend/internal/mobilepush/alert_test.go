@@ -59,6 +59,7 @@ func TestPlainThreadTellsItsReplyFailuresAndQuestionsFromBelow(t *testing.T) {
 		t.Fatalf("a cancel, restart, compaction or child turn told the person: %#v", quiet)
 	}
 	heard := told(t, service,
+		ended(session.ID, sessionevents.ACPEvent{State: "idle", StopReason: "end_turn", Assistant: " \n\t"}),
 		ended(session.ID, sessionevents.ACPEvent{State: "idle", StopReason: "end_turn", Assistant: "## Summary\n**Fixed** the [build](https://example.com). Tests pass too."}),
 		ended(session.ID, sessionevents.ACPEvent{State: "failed", Error: "provider overloaded\n  at retry.go:12"}),
 		ended(session.ID, sessionevents.ACPEvent{State: "failed"}),
@@ -67,6 +68,7 @@ func TestPlainThreadTellsItsReplyFailuresAndQuestionsFromBelow(t *testing.T) {
 		}},
 	)
 	want := []Alert{
+		{SessionID: session.ID, State: "reply", Body: "A reply is ready."},
 		{SessionID: session.ID, State: "reply", Body: "Fixed the build."},
 		{SessionID: session.ID, State: "stopped", Body: "provider overloaded"},
 		{SessionID: session.ID, State: "stopped", Body: "Work stopped with an error."},
