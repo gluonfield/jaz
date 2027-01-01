@@ -1,5 +1,6 @@
 import { LoaderCircle, Square, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import type { useDictation } from '@/lib/hooks/useDictation'
 import { DictationWaveform } from '@/components/session/DictationWaveform'
@@ -10,6 +11,25 @@ const labels = {
   downloading: 'Downloading speech model…',
   recording: 'Listening…',
   transcribing: 'Transcribing…',
+}
+
+const EASE = [0.22, 1, 0.36, 1] as const
+
+function splitWordReveal(previous: string, current: string): { settled: string; fresh: string } {
+  if (!current) return { settled: '', fresh: '' }
+  if (!previous) return { settled: '', fresh: current }
+  const prevWords = previous.split(/\s+/)
+  const currWords = current.split(/\s+/)
+  let same = 0
+  while (same < prevWords.length && same < currWords.length && prevWords[same] === currWords[same]) {
+    same++
+  }
+  if (same === 0) return { settled: '', fresh: current }
+  if (same >= currWords.length) return { settled: current, fresh: '' }
+  return {
+    settled: currWords.slice(0, same).join(' '),
+    fresh: currWords.slice(same).join(' '),
+  }
 }
 
 export function DictationControls({
@@ -26,8 +46,14 @@ export function DictationControls({
   surface?: 'composer' | 'launcher'
 }) {
   const previewRef = useRef<HTMLDivElement>(null)
+  const reducedMotion = useReducedMotion()
   const phase = dictation.phase
   const preview = dictation.partialText.trim()
+  const [reveal, setReveal] = useState(() => ({ text: preview, settled: preview, fresh: '', seq: 0 }))
+  if (reveal.text !== preview) {
+    const next = splitWordReveal(reveal.text, preview)
+    setReveal({ text: preview, settled: next.settled, fresh: next.fresh, seq: reveal.seq + 1 })
+  }
 
   useEffect(() => {
     const el = previewRef.current
@@ -53,7 +79,13 @@ export function DictationControls({
   const showPreview = launcher || Boolean(preview)
 
   return (
-    <div className={`flex min-h-0 flex-col ${gap}`} data-escape-surface>
+    <motion.div
+      className={`flex min-h-0 flex-col ${gap}`}
+      data-escape-surface
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.985 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: EASE }}
+    >
       {showPreview ? (
         <div className={previewPadding}>
           <div
@@ -61,7 +93,13 @@ export function DictationControls({
             className={`min-h-0 overflow-y-auto break-words text-ink ${previewText}`}
             aria-live="polite"
           >
-            {preview}
+            {reveal.settled ? <span>{reveal.settled}</span> : null}
+            {reveal.settled && reveal.fresh ? ' ' : null}
+            {reveal.fresh ? (
+              <span key={reveal.seq} className={reducedMotion ? undefined : 'dictation-word-reveal'}>
+                {reveal.fresh}
+              </span>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -76,14 +114,42 @@ export function DictationControls({
         >
           <X size={16} />
         </IconButton>
-        <div className="flex min-w-0 flex-1 items-center justify-center" role="status" aria-live="polite">
-          <span className={recording ? 'sr-only' : 'truncate text-sm text-ink-3'}>{labels[phase]}</span>
-          {recording ? <DictationWaveform level={dictation.level} /> : null}
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2" role="status" aria-live="polite">
+          <AnimatePresence mode="wait" initial={false}>
+            {recording ? (
+              <motion.div
+                key="recording"
+                className="flex min-w-0 flex-1 items-center gap-2"
+                initial={reducedMotion ? false : { opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: EASE }}
+              >
+                <span className="sr-only">{labels[phase]}</span>
+                <span
+                  aria-hidden
+                  className="size-1.5 shrink-0 rounded-full bg-primary dictation-dot-breathe"
+                />
+                <DictationWaveform level={dictation.level} />
+              </motion.div>
+            ) : (
+              <motion.span
+                key={phase}
+                className="live-shimmer dictation-shimmer truncate text-sm font-medium"
+                initial={reducedMotion ? false : { opacity: 0, y: 2 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reducedMotion ? undefined : { opacity: 0, y: -2 }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: EASE }}
+              >
+                {labels[phase]}
+              </motion.span>
+            )}
+          </AnimatePresence>
         </div>
         <div className={`flex shrink-0 items-center ${gap}`}>
           <IconButton
             size={buttonSize}
-            className="relative bg-surface-2 after:absolute after:-inset-0.5"
+            className="relative bg-primary-soft text-primary hover:bg-primary-soft/80 disabled:bg-surface-2 disabled:text-ink-3 after:absolute after:-inset-0.5"
             disabled={!recording}
             aria-label="Finish dictation"
             title="Finish dictation"
@@ -91,16 +157,24 @@ export function DictationControls({
           >
             {recording ? <Square size={12} fill="currentColor" strokeWidth={0} /> : <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />}
           </IconButton>
-          <SendButton
-            size={buttonSize}
-            label="Finish and send"
-            shortcuts={false}
-            disabled={!recording || !canSend}
-            onSend={() => void dictation.stop('send')}
-            onQueue={queue ? () => void dictation.stop('queue') : undefined}
-          />
+          <div className="relative flex shrink-0 items-center justify-center">
+            {recording && canSend && !reducedMotion ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 rounded-full bg-primary/35 dictation-pulse-ring"
+              />
+            ) : null}
+            <SendButton
+              size={buttonSize}
+              label="Finish and send"
+              shortcuts={false}
+              disabled={!recording || !canSend}
+              onSend={() => void dictation.stop('send')}
+              onQueue={queue ? () => void dictation.stop('queue') : undefined}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }
