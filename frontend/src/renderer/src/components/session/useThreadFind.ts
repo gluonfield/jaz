@@ -121,6 +121,7 @@ export function useThreadFind(
   contentKey: string,
   scrollRef: RefObject<HTMLElement | null>,
   onNavigate: () => void,
+  embedded = false,
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -184,6 +185,7 @@ export function useThreadFind(
   }, [open])
 
   useEffect(() => {
+    if (embedded) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (modalDialogOpen()) return
       if (threadFindShortcutsDisabled(event)) return
@@ -207,7 +209,7 @@ export function useThreadFind(
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [closeFind, findNext, findPrevious, open, openFind])
+  }, [closeFind, embedded, findNext, findPrevious, open, openFind])
 
   useLayoutEffect(() => {
     clearHighlights()

@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
 	"github.com/gluonfield/jaz/backend/internal/transcript"
+	"github.com/gluonfield/jaz/protocol"
 )
 
 func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.Store) {
@@ -25,6 +26,52 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
+	worker, err := store.CreateSession(storage.CreateSession{
+		Slug: "review-worker", Title: "Revisit the saved question", Description: "Review the release checks",
+		SourceType: storage.SourceBotWorker, SourceID: bot.ID, ParentID: bot.ID, Runtime: storage.RuntimeACP,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendMessageRecords(worker.ID,
+		storage.Message{Role: "user", FromUser: true, Content: "Which release checks remain?", CreatedAt: at},
+		storage.Message{Role: "assistant", Content: "The release checks passed. Please choose where to run the final test.", CreatedAt: at.Add(time.Minute)},
+	); err != nil {
+		t.Fatal(err)
+	}
+	form, err := (protocol.AskUserInput{Questions: []protocol.UserQuestion{{
+		ID: "choice", Question: "Where should I run the final test?", Options: []string{"Local", "Cloud"},
+	}}}).Permission(worker.ID, "review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendSessionEvents(worker.ID, sessionevents.Event{Type: "permission_request", At: at.Add(2 * time.Minute), Permission: &form}); err != nil {
+		t.Fatal(err)
+	}
+	for i, status := range []string{storage.StatusRunning, storage.StatusIdle, storage.StatusInterrupted} {
+		title := []string{"Review overnight results", "Publish test summary", "Compare deployment options"}[i]
+		other, err := store.CreateSession(storage.CreateSession{
+			Slug: status, Title: title, SourceType: storage.SourceBotWorker, SourceID: bot.ID, ParentID: bot.ID, Runtime: storage.RuntimeACP,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		other.Status = status
+		if err := store.SaveSession(other); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendMessageRecords(other.ID, storage.Message{Role: "assistant", Content: "Worker report for " + title, CreatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux.HandleFunc("GET /v1/bots/{bot}/threads", func(w http.ResponseWriter, r *http.Request) {
+		facts, err := store.BotThreadFacts(r.Context(), storage.LocalWorkspaceID, r.PathValue("bot"))
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		json.NewEncoder(w).Encode(facts.Page(bot.ID, 50))
+	})
 	for i := range 20 {
 		when := at.Add(time.Duration(i) * time.Hour)
 		if err := store.AppendMessageRecords(bot.ID,
@@ -82,7 +129,7 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 		json.NewEncoder(w).Encode(bot)
 	})
 	mux.HandleFunc("GET /exercise-bot-chat", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]string{"id": bot.ID})
+		json.NewEncoder(w).Encode(map[string]string{"id": bot.ID, "worker": worker.ID})
 	})
 	streams := make(map[chan sessionevents.Event]bool)
 	mux.HandleFunc("GET /v1/threads/{id}/events", func(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +150,9 @@ func mountBotChatFixture(t *testing.T, mux *http.ServeMux, store *sqlitestore.St
 			case <-r.Context().Done():
 				return
 			case event := <-ch:
+				if event.SessionID != r.PathValue("id") {
+					continue
+				}
 				data, _ := json.Marshal(event)
 				fmt.Fprintf(w, "id: %d\ndata: %s\n\n", event.Seq, data)
 				w.(http.Flusher).Flush()

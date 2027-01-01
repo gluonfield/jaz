@@ -8,25 +8,36 @@ import type { useSidePanelState } from '@/components/session/SidePanelState'
 export const panelSpring = { stiffness: 400, damping: 36 }
 const widthTransition = `width ${spring({ ...panelSpring, keyframes: [0, 1] })}`
 
-export function SidePanelDrawer({ panel, isMobile, children }: {
+export function SidePanelDrawer({ panel, isMobile, details, children }: {
   panel: ReturnType<typeof useSidePanelState>
+  details?: boolean
   isMobile: boolean
   children: ReactNode
 }) {
+  const botDetails = details && panel.mode === 'overview'
   const reducedMotion = useReducedMotion()
   const { expanded, setExpanded } = useContext(SidePanelExpansion) ?? {}
   useLayoutEffect(() => {
-    if (panel.open && setExpanded) return () => setExpanded(false)
-  }, [panel.open, setExpanded])
+    if (!panel.embedded && panel.open && setExpanded) return () => setExpanded(false)
+  }, [panel.embedded, panel.open, setExpanded])
+
+  if (panel.embedded) {
+    return panel.open && (
+      <SidePanelExpansion value={null}>
+        <div className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-bg">{children}</div>
+      </SidePanelExpansion>
+    )
+  }
+  const width = botDetails ? 'min(532px, max(0px, 100% - 360px))' : panel.widthStyle
 
   // Keep the split column in flow. Only its card stretches to the workspace
   // row, so the thread never rewraps or loses its scroll position.
   return <motion.div
     style={{
-      width: isMobile ? undefined : panel.open ? panel.widthStyle : 0,
+      width: isMobile ? undefined : panel.open ? width : 0,
       transition: isMobile || panel.resizing || reducedMotion ? 'none' : widthTransition,
     }}
-    className={`${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
+    className={`${botDetails ? 'bot-drawer' : ''} ${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
     inert={!panel.open}
     aria-hidden={!panel.open}
     initial={false}
@@ -52,7 +63,7 @@ export function SidePanelDrawer({ panel, isMobile, children }: {
 export function SidePanelCard({ open, expanded, children }: { open: boolean; expanded?: boolean; children: ReactNode }) {
   return (
     <div className={`h-full sm:pr-3 sm:pb-3 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_150ms_ease-out]' : ''}`}>
-      <div className={`h-full overflow-hidden bg-bg transition-opacity duration-200 sm:rounded-[14px] sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
+      <div className={`panel-card h-full overflow-hidden bg-bg transition-opacity duration-200 sm:rounded-[14px] sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
     </div>

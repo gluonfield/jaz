@@ -262,3 +262,31 @@ func threadIDSet(threads []storage.CommitmentThread) map[string]bool {
 	}
 	return ids
 }
+
+func (s *Service) detailsWorkspace(id string) (string, error) {
+	ws := s.ActiveWorkspaceID()
+	record, _, err := s.loadInWorkspace(id, ws)
+	if err == nil && record.Kind != KindBot {
+		return "", storage.ErrBotNotFound
+	}
+	return ws, err
+}
+
+func (s *Service) Threads(ctx context.Context, id string, limit int) (protocol.BotThreadPage, error) {
+	ws, err := s.detailsWorkspace(id)
+	if err != nil {
+		return protocol.BotThreadPage{}, err
+	}
+	facts, err := s.store.BotThreadFacts(ctx, ws, id)
+	if err != nil {
+		return protocol.BotThreadPage{}, err
+	}
+	return facts.Page(id, limit), nil
+}
+
+func (s *Service) Artifacts(ctx context.Context, id string, before protocol.ArtifactCursor) (protocol.BotArtifactPage, error) {
+	if _, err := s.detailsWorkspace(id); err != nil {
+		return protocol.BotArtifactPage{}, err
+	}
+	return s.store.BotArtifacts(ctx, id, before)
+}

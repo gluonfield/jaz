@@ -11,7 +11,7 @@ import { ThreadView } from '@/components/session/ThreadView'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiServerMode, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
-import { botActivityQuery, botsQuery } from '@/lib/api/bots'
+import { botsQuery } from '@/lib/api/bots'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
 import { TitlebarActionsOutlet, TitlebarProvider, TitlebarSlotOutlet } from '@/lib/titlebar'
@@ -23,7 +23,7 @@ import { exerciseHistoryHydration } from './history-hydration'
 
 export async function exerciseBotChat() {
   const backend = await window.smoke.backend()
-  const { id } = await fetch(backend + '/exercise-bot-chat').then((response) => response.json()) as { id: string }
+  const { id, worker } = await fetch(backend + '/exercise-bot-chat').then((response) => response.json()) as { id: string; worker: string }
   const previousBase = apiBaseUrl()
   const previousToken = cachedApiAuthToken(backend)
   setApiBaseUrl(backend)
@@ -169,7 +169,7 @@ export async function exerciseBotChat() {
     flushSync(() => root.render(null))
     client.removeQueries({ queryKey: keys.sessionMessages(id) })
     client.removeQueries({ queryKey: keys.sessionEvents(id) })
-    client.setQueryData(botActivityQuery(id).queryKey, { owed: [{ id: 1, request: 'Revisit the saved question', status: 'waiting_for_user', question_seq: target, question: 'Which option should we use?' }], items: [], started: {}, questions: [] })
+    await window.smoke.resize(1440, 880)
     openDetails = true
     await router.navigate({ to: '/bots/$botId', params: { botId: id }, search: { message: target }, hash: `message-${target}` })
     mount()
@@ -197,11 +197,17 @@ export async function exerciseBotChat() {
     let scrolls = 0
     viewport().addEventListener('scroll', count)
     await click('Revisit the saved question')
-    await until('reply was not in the right pane', () => Boolean(element.querySelector('aside textarea[aria-label="Reply in chat"]')))
-    await window.smoke.capture('bot-chat-task-detail')
+    await until('inline question did not open', () => !!element.querySelector('.bot-thread-row [type=radio]:not([inert] *)'))
+    await sleep(350)
+    if (element.querySelector('.bot-worker-view')) throw new Error('Answer navigated away from the row')
+    await click('Open thread')
+    const reading = () => element.querySelector('.bot-worker-view')
+    await until('missing worker conversation or composer', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('textarea, [contenteditable=true]') && reading()?.querySelector('input[type=radio]')))
+    await sleep(350)
+    await window.smoke.capture('bot-chat-thread')
     await emit('A later response while reading the saved question')
     await sleep(350)
-    await click('Tasks')
+    await click('Back')
     await sleep(350)
     viewport().removeEventListener('scroll', count)
     if (scrolls || viewport().scrollTop !== before) throw new Error('Bot chat: task drill-in moved the conversation')
@@ -239,7 +245,6 @@ export async function exerciseBotChat() {
     const group: Bot = { ...bot, id: 'paint-room', kind: 'group', name: 'Paint Room', members: [id] }
     content.style.display = 'flex'
     client.setQueryData(botsQuery.queryKey, [bot, group])
-    client.setQueryData(botActivityQuery(id).queryKey, { owed: [], items: [], started: {}, questions: [] })
     const shell = createRootRoute({
       component: () => <TitlebarProvider>
         <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] sm:[--titlebar-height:2.5rem]">
@@ -280,6 +285,61 @@ export async function exerciseBotChat() {
       await until(`${label} pill click did not open its details`, () => pill()?.getAttribute('aria-expanded') === 'true' && shown(details()))
       await sleep(450)
       await window.smoke.capture(`bot-pill-${label}-open`)
+      if (label.endsWith('-bot')) {
+        const mode = label.split('-')[0]
+        const card = () => element.querySelector('.bot-drawer .panel-card')!.getBoundingClientRect()
+        const tabs = [...botDetails()!.querySelectorAll('svg')]
+        const list = element.querySelector<HTMLElement>('[role=tabpanel]')!
+        const thread = element.querySelector<HTMLElement>('[data-worker]')!
+        const log = paragraph('Bot response 19')!.closest<HTMLElement>('.overflow-y-auto')!
+        log.scrollTop = Math.max(1, (log.scrollHeight - log.clientHeight) / 2)
+        await sleep(200)
+        if (log.scrollTop <= 0) throw new Error('Left chat must already be scrolled')
+        const chatWidth = log.clientWidth
+        const chatTop = log.scrollTop
+        const listTop = list.scrollTop
+        const initial = card()
+        const widths = tabs.map((tab) => tab.getBoundingClientRect().width)
+        if (initial.width !== 520 || widths.length !== 4 || widths.some((width) => width < 12)) throw new Error('Missing icons or wrong width ' + [initial.width, ...widths])
+        let moved = 0
+        const track = () => { moved++ }
+        log.addEventListener('scroll', track)
+        const frames = async (state: string) => {
+          for (const theme of ['light', 'dark']) {
+            document.documentElement.classList.toggle('dark', theme === 'dark')
+            await sleep(250)
+            await window.smoke.capture(`details-${mode}-${state}-${theme}`)
+          }
+          document.documentElement.classList.remove('dark')
+        }
+        await frames('rest')
+        await click('Revisit the saved question')
+        await sleep(350)
+        await click('Open thread')
+        await until('missing direct thread', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('input[type=radio]')))
+        await sleep(380)
+        const expanded = card()
+        if (expanded.right !== initial.right || expanded.width !== innerWidth / 2 || log.clientWidth !== chatWidth || !reading()?.querySelector('a[href="/sessions/' + worker + '"]')) throw new Error('Unexpected expansion ' + [expanded.right,initial.right,expanded.width,innerWidth,log.clientWidth,chatWidth,reading()?.querySelector('a')?.href])
+        await frames('thread')
+        await click('Back')
+        await sleep(350)
+        if (card().width !== 520 || document.activeElement !== thread || moved || list.scrollTop !== listTop || log.scrollTop !== chatTop) throw new Error('Lost position or focus ' + [card().width, document.activeElement?.tagName, moved, list.scrollTop, listTop,log.scrollTop,chatTop])
+        await click('Revisit the saved question')
+        await sleep(320)
+        for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Stopped', 'Compare deployment options']]) {
+          if (name !== 'Working') await click(name)
+          await sleep(320)
+          await click(title)
+          await until(name + ' did not open the worker directly', () => Boolean(reading()?.textContent?.includes('Worker report for ' + title)))
+          await sleep(310)
+          await click('Back')
+          await sleep(310)
+          if (!document.activeElement?.textContent?.startsWith(title)) throw new Error('Lost ' + name + ' focus')
+        }
+        log.removeEventListener('scroll', track)
+        if (moved || chatTop !== log.scrollTop) throw new Error('Selecting a thread moved chat')
+        console.warn(JSON.stringify({ splitWidths: { mode, resting:initial.width, expanded:expanded.width, window:innerWidth, icons:widths, scrolls:moved, chatTop } }))
+      }
       pill()!.focus()
       await window.smoke.key('Enter')
       await until(`${label} pill Enter did not close its details`, () => pill()?.getAttribute('aria-expanded') === 'false' && !shown(details()))

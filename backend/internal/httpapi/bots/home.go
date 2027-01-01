@@ -2,6 +2,7 @@ package bots
 
 import (
 	"errors"
+	"github.com/gluonfield/jaz/protocol"
 	"net/http"
 
 	botcore "github.com/gluonfield/jaz/backend/internal/bots"
@@ -52,4 +53,32 @@ func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) Threads(w http.ResponseWriter, r *http.Request) {
+	limit, err := protocol.BotHistoryLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	page, err := h.bots.Threads(r.Context(), r.PathValue("bot"), limit)
+	if err != nil {
+		httpapi.WriteError(w, errorStatus(err), err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, page)
+}
+
+func (h *Handler) Artifacts(w http.ResponseWriter, r *http.Request) {
+	before, err := protocol.ParseArtifactCursor(r.URL.Query().Get("before"))
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	page, err := h.bots.Artifacts(r.Context(), r.PathValue("bot"), before)
+	if err != nil {
+		httpapi.WriteError(w, errorStatus(err), err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, page)
 }

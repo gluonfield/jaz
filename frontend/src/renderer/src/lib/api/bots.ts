@@ -1,10 +1,12 @@
 import { waitForWorkspaceSelection } from '@/lib/cloudAccount'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
-import { queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { keys } from '@/lib/query/keys'
+import { artifactInputFromEvent, artifactSourceKey } from '@/lib/artifacts'
 import type { PreparedSendMessage } from '@/lib/sendMessage'
 import { ApiError, apiWorkspaceSignal, del, get, patch, post, put } from './client'
-import type { Bot, BotActivity, BotAvatar, BotFile, BotFileName, BotOwed, BotThreadActivity, SessionEvent } from './types'
+import type { BotThreadPage, BotArtifactPage } from './canonicalThreadTypes'
+import type { Bot, BotAvatar, BotFile, BotFileName } from './types'
 
 export type BotListEntry = Bot & { celebrate?: string }
 
@@ -77,45 +79,29 @@ export function sendGroupMessage(id: string, text: string, { attachments, contex
   return post<void>(`/v1/bots/${id}/messages`, { text, attachment_ids: attachments.map((attachment) => attachment.id), contexts })
 }
 
-const isThreadActivity = (item: { kind: string; thread_id?: string }): item is BotThreadActivity =>
-  (item.kind === 'side_chat' || item.kind === 'routine') && Boolean(item.thread_id)
-
-// What a bot owes, and the tasks it closed and threads it started, newest
-// first; polled closely while anything runs. Rows of other kinds, which other
-// server versions send, are not shown.
-export const botActivityQuery = (botId: string) =>
+export const botThreadsQuery = (id: string, limit = 50) =>
   queryOptions({
-    queryKey: keys.botActivity(botId),
-    queryFn: async ({ signal }) => {
-      const activity = await get<{
-        items: { kind: string; thread_id?: string; task?: BotOwed }[] | null
-        owed: BotOwed[] | null
-        questions?: SessionEvent[]
-        started?: Record<string, { kind: string; thread_id?: string }[] | null> | null
-      }>(`/v1/bots/${botId}/activity`, { signal })
-      const started: Record<string, BotThreadActivity[]> = {}
-      for (const [parentId, children] of Object.entries(activity.started ?? {})) {
-        const valid = (children ?? []).filter(isThreadActivity)
-        if (valid.length) started[parentId] = valid
+    queryKey: [...keys.botThreads(id), limit],
+    queryFn: ({ signal }) => get<BotThreadPage>(`/v1/bots/${id}/threads?limit=${limit}`, { signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => hasLiveInvalidations('bots') ? false
+      : query.state.data?.threads.some((row) => row.section === 'working') ? 3000 : 15000,
+  })
+
+export const botArtifactsQuery = (id: string) =>
+  infiniteQueryOptions({
+    queryKey: keys.botArtifacts(id),
+    gcTime: 0,
+    initialPageParam: '',
+    queryFn: async ({ signal, pageParam }) => {
+      const page = await get<BotArtifactPage>(`/v1/bots/${id}/artifacts?before=${encodeURIComponent(pageParam)}`, { signal })
+      for (const item of page.items) {
+        const input = artifactInputFromEvent(item.widget)
+        if (input) item.source_key = artifactSourceKey(input)
       }
-      return {
-        items: (activity.items ?? []).filter((item): item is BotActivity =>
-          item.kind === 'task' ? Boolean(item.task) : isThreadActivity(item),
-        ),
-        owed: activity.owed ?? [],
-        questions: activity.questions ?? [],
-        started,
-      }
+      return page
     },
-    refetchInterval: (query) => {
-      if (hasLiveInvalidations('bots')) return false
-      const data = query.state.data
-      return data?.items.some((item) => item.kind !== 'task' && item.running) ||
-        data?.owed.some((owed) => owed.moving || owed.threads?.some((thread) => thread.state === 'working' || thread.state === 'background')) ||
-        Object.values(data?.started ?? {}).some((children) => children.some((child) => child.running))
-        ? 3_000
-        : 15_000
-    },
+    getNextPageParam: (page) => page.next,
   })
 
 export const botFilesQuery = (botId: string) =>

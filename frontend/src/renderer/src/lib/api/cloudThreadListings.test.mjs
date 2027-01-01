@@ -27,7 +27,7 @@ const archived = { ...projectChat, id: 'archived', archived: true }
 
 test('Direct Cloud loads regular and archived pages while sourced chats open from Bots and Swarm', async () => {
   const { api } = fixture({ web: true })
-  const task = { id: 1, request: 'Review', status: 'in_progress', threads: [{ id: sideChat.id, state: 'working' }] }
+  const worker = { id: sideChat.id, title: 'Review', section: 'working' }
   const swarm = {
     thread_id: bot.id,
     title: bot.name,
@@ -38,7 +38,7 @@ test('Direct Cloud loads regular and archived pages while sourced chats open fro
   replace('fetch', async (url) => {
     const { pathname: path, searchParams } = new URL(String(url))
     if (path === '/v1/bots') return Response.json({ bots: [prime, bot] })
-    if (path === `/v1/bots/${bot.id}/activity`) return Response.json({ items: [], owed: [task] })
+    if (path === `/v1/bots/${bot.id}/threads`) return Response.json({ threads: [worker] })
     if (path === '/v1/threads') {
       expect(searchParams.has('include_sourced')).toBe(false)
       if (searchParams.get('archived') === 'false') return Response.json({ threads: [projectChat] })
@@ -62,8 +62,8 @@ test('Direct Cloud loads regular and archived pages while sourced chats open fro
   expect(await api.botsQuery.queryFn({ signal })).toEqual([prime, bot])
   expect(await api.getSession(bot.id, signal)).toMatchObject({ id: bot.id, source_type: 'bot' })
 
-  const activity = await api.botActivityQuery(bot.id).queryFn({ signal })
-  const sideChatSession = await api.getSession(activity.owed[0].threads[0].id, signal)
+  const activity = await api.botThreadsQuery(bot.id).queryFn({ signal })
+  const sideChatSession = await api.getSession(activity.threads[0].id, signal)
   expect(sideChatSession).toMatchObject({ id: sideChat.id, source_type: 'bot_worker' })
 
   const board = await api.swarmQuery(bot.id).queryFn({ signal })

@@ -450,57 +450,6 @@ export interface Bot {
   away?: boolean
 }
 
-// What a bot did: a task it closed, or a thread it started.
-export type BotActivity = BotTaskActivity | BotThreadActivity
-
-export interface BotTaskActivity {
-  kind: 'task'
-  at: string
-  task: BotOwed
-}
-
-// A side chat, or a routine run in a thread of its own. `at` is when a
-// running thread started, or else when it ended; `text` is a failed run's
-// error.
-export interface BotThreadActivity {
-  kind: 'side_chat' | 'routine'
-  at: string
-  running?: boolean
-  title: string
-  text?: string
-  status?: string
-  thread_id: string
-}
-
-// A task a bot took on: what was asked, what it asks you, how it is going or
-// how it closed, and the threads serving it.
-export interface BotOwed {
-  id: number
-  name?: string
-  request: string
-  for?: string
-  next?: string
-  status: 'pending' | 'in_progress' | 'waiting_for_user' | 'stopped' | 'completed' | 'cancelled'
-  check_at?: string
-  question?: string
-  question_seq?: number
-  opening_seq?: number
-  depends_on?: number[]
-  blocked?: boolean
-  moving?: boolean
-  stalled?: boolean
-  opened_at?: string
-  // Connected threads (direct links and worker descendants), oldest first.
-  threads?: BotOwedThread[]
-}
-
-export interface BotOwedThread {
-  id: string
-  parent_id?: string
-  title: string
-  state: 'working' | 'background' | 'finished' | 'failed' | 'idle' | 'gone'
-}
-
 export type BotFileName = 'BOTS.md' | 'MEMORY.md'
 
 // One of a bot's identity files; `version` is empty before it is first written.

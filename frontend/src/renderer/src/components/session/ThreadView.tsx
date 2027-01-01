@@ -152,6 +152,7 @@ export function ThreadView({
   item,
   navigationKey,
   initialPrompt,
+  embedded,
   header,
   details,
   openDetails,
@@ -163,6 +164,7 @@ export function ThreadView({
   page?: string
   item?: string
   navigationKey?: string
+  embedded?: { questions: ReactNode }
   initialPrompt?: PendingUserMessage
   header?: TitlebarHeader
   details?: (view: ThreadDetailsView) => ReactNode
@@ -187,7 +189,7 @@ export function ThreadView({
   const voiceEnabled = !isReadOnly && (!isCloudThreadView || cloud.capabilities.voice === true)
   const voiceAvailable = useQuery({ ...voiceAvailableQuery, enabled: voiceEnabled }).data
   const { start: startVoiceConversation } = voice
-  const startVoice = useLocation({ select: (location) => location.state.startVoice })
+  const startVoice = useLocation({ select: (location) => !embedded && location.state.startVoice })
   const navigate = useNavigate()
   useEffect(() => {
     if (!startVoice) return
@@ -228,7 +230,7 @@ export function ThreadView({
   const canvas = detailSession?.runtime_ref?.artifact_surface === 'canvas'
   // Board threads keep the browser out of sight until the user opens it.
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
-  const sidePanel = useSidePanelState(sessionId, { sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
+  const sidePanel = useSidePanelState(sessionId, { embedded: !!embedded, sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
   const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView, openPublishedApp } = sidePanel
   const takeArtifacts = useMemo(() => liveArtifacts(sessionId, queryClient), [sessionId, queryClient])
   const handleSessionEvent = useCallback((event: SessionEvent, live: boolean) => {
@@ -257,7 +259,7 @@ export function ThreadView({
   // On desktop the side panel floats as its own card beside the content card,
   // sizing itself against the row the two share.
   const panelSlot = useContext(SidePanelSlot)
-  const floatPanel = !isMobile
+  const floatPanel = !embedded && !isMobile
   const { containerRef: panelContainerRef } = sidePanel
   useEffect(() => (floatPanel && panelSlot.row ? panelContainerRef(panelSlot.row) : undefined), [floatPanel, panelSlot.row, panelContainerRef])
 
@@ -306,7 +308,7 @@ export function ThreadView({
   }), [sessionId, handleSend, appContexts.report, sidePanel.openApp, openView])
   const markdownArtifacts = useMemo(() => ({ mode: 'source' as const, onSendPrompt: handleSend }), [handleSend])
   const artifactPanel = useMemo(() => ({ openPublishedApp: sidePanel.openPublishedApp }), [sidePanel.openPublishedApp])
-  const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing)
+  const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing, !!embedded)
   const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
 
@@ -538,7 +540,7 @@ export function ThreadView({
   // between the sidebar and this panel.
   const canvasBoard = (target?: CanvasTarget) => <ThreadCanvas page={target?.page ?? page} item={target ? target.item : item} navigationKey={target?.navigationKey ?? navigationKey} onPage={canvasContexts.onPage} sessionId={session.id} cloudRunId={cloudRunId} inset={canvas && boardChat.shown ? boardChat.width + 8 : 0} working={sessionRunning} bindSelection={canvasContexts.bindSelection} onSelect={canvasContexts.onSelect} onPrompt={handleSend} />
   const sidePanelDrawer = (
-    <SidePanelDrawer panel={sidePanel} isMobile={isMobile}>
+    <SidePanelDrawer panel={sidePanel} isMobile={isMobile} details={!!details}>
       <SidePanel
         canvas={canvasBoard}
         newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
@@ -578,7 +580,7 @@ export function ThreadView({
             Desktop: the thread reaches up under the card's floating title row
             so messages scroll beneath it. */}
         <FileDropScope ref={canvas || floatPanel ? undefined : sidePanel.containerRef} className="-mt-[var(--titlebar-height,0px)] flex h-[calc(100%+var(--titlebar-height,0px))] max-sm:overflow-x-clip">
-          <SessionTitlebar
+          {!embedded && <SessionTitlebar
             session={session}
             isMobile={isMobile}
             panel={sidePanel}
@@ -586,11 +588,11 @@ export function ThreadView({
             swarmAvailable={supportsSwarm && (swarmAvailable === 'legacy' ? legacySwarm.data : swarmAvailable)}
             header={header}
             overviewLabel={overviewLabel}
-          />
+          />}
           {/* Phone: the open panel covers the chat full-width, so the only
               non-panel area left is the title bar. This catches taps on its empty
               space (the header controls sit above it) to dismiss the panel. */}
-          {isMobile && sidePanel.open ? (
+          {isMobile && !embedded && sidePanel.open ? (
             <div className="fixed inset-0 z-scrim" aria-hidden onClick={sidePanel.close} />
           ) : null}
 
@@ -672,6 +674,7 @@ export function ThreadView({
                     {errorNotice}
                   </>
                 )}
+                {embedded?.questions}
               </div>
             </div>
             {chat || canvas ? null : (

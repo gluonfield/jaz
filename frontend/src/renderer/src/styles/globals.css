@@ -6,6 +6,7 @@
 @import 'katex/dist/katex.min.css';
 @import './document.css';
 @import './tasks.css';
+@import './bot-details.css';
 @import './session-plan.css';
 @import '../components/sidebar/sidebar.css';
 

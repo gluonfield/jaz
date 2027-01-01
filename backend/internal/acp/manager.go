@@ -134,10 +134,11 @@ type Manager struct {
 }
 
 type SpawnRequest struct {
-	ParentID string
-	ACPAgent string
-	Slug     string
-	Title    string
+	Description string
+	ParentID    string
+	ACPAgent    string
+	Slug        string
+	Title       string
 	// TitleLocked keeps Title over generated and runtime-reported titles.
 	TitleLocked bool
 	// Directory selects a project on the server. Relative paths are resolved

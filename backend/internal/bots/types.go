@@ -8,6 +8,8 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/loops"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol"
+	"github.com/gluonfield/jaz/protocol/botcommitment"
 )
 
 const (
@@ -130,6 +132,7 @@ type Store interface {
 	UpdateSessionTitle(id, title string) error
 	SetArchived(id string, archived bool) error
 	SetThreadUnread(id string, unread bool) error
+	BotDetailsStore
 	LoadSessionQuestionEvents(id string) ([]sessionevents.Event, error)
 	LoadSessionEvents(id string) ([]sessionevents.Event, error)
 	AppendSessionEvents(id string, events ...sessionevents.Event) error
@@ -165,4 +168,9 @@ type Publisher interface {
 // EventStore keeps a thread's events.
 type EventStore interface {
 	AppendSessionEvents(id string, events ...sessionevents.Event) error
+}
+
+type BotDetailsStore interface {
+	BotThreadFacts(ctx context.Context, workspaceID, botID string) (botcommitment.ThreadFacts, error)
+	BotArtifacts(context.Context, string, protocol.ArtifactCursor) (protocol.BotArtifactPage, error)
 }

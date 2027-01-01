@@ -1,6 +1,7 @@
 import type { UsageWindow } from '@/lib/usageWindow'
 
 const appLists = ['apps', 'list'] as const
+const botThreadLists = ['bots', 'threads'] as const
 const sessionFiles = (id: string) => ['sessions', id, 'file'] as const
 
 export const keys = {
@@ -83,10 +84,12 @@ export const keys = {
   botRoutines: (botId: string) => ['loops', 'bot', botId] as const,
   activeBotChildren: (botId: string) => ['bots', botId, 'active-children'] as const,
   bots: ['bots'] as const,
-  botActivity: (botId: string) => ['bots', botId, 'activity'] as const,
+  botThreadLists,
+  botThreads: (id: string) => [...botThreadLists, id] as const,
   botFiles: (botId: string) => ['bots', botId, 'files'] as const,
   appsRoot: ['apps'] as const,
   appLists,
+  botArtifacts: (id: string) => [...appLists, 'bot', id] as const,
   apps: (filter?: { scope?: string; spaceId?: string; kind?: string; q?: string; sourceThreadId?: string }) =>
     [...appLists, filter?.scope ?? 'all', filter?.spaceId ?? '', filter?.kind ?? '', filter?.q ?? '', filter?.sourceThreadId ?? ''] as const,
   appDetail: (id: string) => ['apps', 'detail', id] as const,

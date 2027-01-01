@@ -16,7 +16,7 @@ function openBotEvents(client: QueryClient, local: boolean): () => void {
   const pending = new Map<Query, ReturnType<typeof setTimeout>>()
   function reset(id?: string) {
     for (const [query, timer] of pending) {
-      if (id && query.queryKey[1] !== id) continue
+      if (id && !query.queryKey.includes(id)) continue
       clearTimeout(timer)
       pending.delete(query)
     }
@@ -26,15 +26,16 @@ function openBotEvents(client: QueryClient, local: boolean): () => void {
   // Collapse a burst into one read per query. Changes during a read need
   // one more pass after it settles, even when it was the initial load.
   function refresh(queryKey: QueryKey) {
-    const cache = client.getQueryCache()
-    const query = cache.find({ queryKey })
-    if (!query || pending.has(query)) return
+    for (const query of client.getQueryCache().findAll({ queryKey })) schedule(query)
+  }
+  function schedule(query: Query) {
+    if (pending.has(query)) return
     const timer = setTimeout(async () => {
       if (query.state.fetchStatus === 'fetching') await query.promise?.catch(() => {})
       if (pending.get(query) !== timer) return
       pending.delete(query)
-      if (cache.get(query.queryHash) === query) {
-        void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+      if (client.getQueryCache().get(query.queryHash) === query) {
+        void client.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false })
       }
     }, 100)
     pending.set(query, timer)
@@ -63,7 +64,7 @@ function openBotEvents(client: QueryClient, local: boolean): () => void {
         return previous ? items.map((item) => item.id === bot.id ? next : item) : [...items, next]
       })
       if (activity_changed) {
-        refresh(keys.botActivity(bot.id))
+        refresh(keys.botThreads(bot.id))
         if (local) refresh(keys.activeBotChildren(bot.id))
       }
     },

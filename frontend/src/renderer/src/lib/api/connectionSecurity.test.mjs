@@ -18,7 +18,7 @@ const bundle = await build({
         contents: `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}
 export * from ${JSON.stringify(new URL('./eventStream.ts', import.meta.url).pathname)}
 export { useBotEvents } from '@/lib/hooks/useBotEvents'
-export { activeBotChildrenQuery, botActivityQuery } from '@/lib/api/bots'
+export { activeBotChildrenQuery, botThreadsQuery } from '@/lib/api/bots'
 export { botMood } from '@/lib/bots'
 export { keys } from '@/lib/query/keys'`,
         loader: 'ts',
@@ -232,7 +232,7 @@ test.each(['Desktop', 'Web'])('%s Cloud bot events use session auth and update m
   expect(current()).toEqual(['idle', 'Finished'])
 })
 
-test('Bot Activity ignores cosmetic events, coalesces bursts and finishes a busy read before fetching the latest change', async () => {
+test('The bot thread list ignores cosmetic events, coalesces bursts and finishes a busy read before fetching the latest change', async () => {
   const { api, queryClient } = fixture()
   const sources = captureEventSources()
   const reads = []
@@ -242,9 +242,9 @@ test('Bot Activity ignores cosmetic events, coalesces bursts and finishes a busy
       children++
       return Promise.resolve(Response.json([]))
     }
-    if (!String(url).endsWith('/activity')) return Promise.resolve(Response.json({ resource_ticket: 'ticket' }))
+    if (!String(url).includes('/b/threads?limit=')) return Promise.resolve(Response.json({ resource_ticket: 'ticket' }))
     return new Promise((resolve) => {
-      reads.push({ signal: init.signal, finish: () => resolve(Response.json({ items: [] })) })
+      reads.push({ signal: init.signal, finish: () => resolve(Response.json({ threads: [] })) })
     })
   })
   api.useBotEvents()
@@ -253,8 +253,8 @@ test('Bot Activity ignores cosmetic events, coalesces bursts and finishes a busy
   const bot = { id: 'b', status: 'running' }
   emit('snapshot', { bots: [bot] })
   const observer = new ReactQuery.QueryObserver(queryClient, {
-    ...api.botActivityQuery(bot.id),
-    initialData: { items: [], owed: [], started: {} },
+    ...api.botThreadsQuery(bot.id, 100),
+    initialData: { threads: [] },
     staleTime: Infinity,
   })
   const childObserver = new ReactQuery.QueryObserver(queryClient, {

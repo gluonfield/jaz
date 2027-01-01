@@ -48,7 +48,8 @@ export function SidePanelStateProvider({ children }: { children: ReactNode }) {
 // A thread's panel starts closed unless its owner opens it with `startOpen`,
 // then keeps its own state while the app runs. The agent's browser activity
 // opens it only while `followBrowser` is set.
-export function useSidePanelState(sessionId: string, { sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews, environmentId, cloudRunId }: {
+export function useSidePanelState(sessionId: string, { embedded = false, sideChatAvailable = false, canvasAvailable = true, startOpen = false, followBrowser = true, pluginViews, environmentId, cloudRunId }: {
+  embedded?: boolean
   sideChatAvailable?: boolean
   canvasAvailable?: boolean
   startOpen?: boolean
@@ -62,7 +63,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   if (!panels) {
     throw new Error('Side panel state requires SidePanelStateProvider')
   }
-  const saved = panels.saved.get(sessionId)
+  const saved = embedded ? undefined : panels.saved.get(sessionId)
   const initialPanel = useRef(saved)
   const restoredViews = useRef(false)
   const { collapseSidebar } = useContext(SidePanelSlot)
@@ -123,20 +124,20 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     : `${width}px`
 
   useLayoutEffect(() => {
-    panels.saved.set(sessionId, { state, open, mode, widthOverride })
-  }, [panels, sessionId, state, open, mode, widthOverride])
+    if (!embedded) panels.saved.set(sessionId, { state, open, mode, widthOverride })
+  }, [embedded, panels, sessionId, state, open, mode, widthOverride])
 
   const showTabs = useCallback((tab?: SidePanelTab) => {
-    if (!isFileReader(tab) || (container.current?.clientWidth ?? 0) < FILE_MIN_THREAD_WIDTH + FILE_MIN_WIDTH) {
+    if (!embedded && (!isFileReader(tab) || (container.current?.clientWidth ?? 0) < FILE_MIN_THREAD_WIDTH + FILE_MIN_WIDTH)) {
       collapseSidebar?.()
     }
     setMode('tabs')
     setOpen(true)
-  }, [collapseSidebar])
+  }, [collapseSidebar, embedded])
   // Tabs the thread itself brings; they open the panel on a first visit only.
   const restoreTabs = useEffectEvent((restored: SidePanelTab[]) => {
     dispatch({ type: 'restore', tabs: restored })
-    if (!initialPanel.current) showTabs()
+    if (!embedded && !initialPanel.current) showTabs()
   })
   useEffect(() => {
     if (!pluginViews || restoredViews.current) return
@@ -176,7 +177,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
       .filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'width')
       .map((animation) => animation.finished) ?? [])
   }, [openTab])
-  useSessionPreview(sessionId, followBrowser ? showPreview : undefined)
+  useSessionPreview(sessionId, !embedded && followBrowser ? showPreview : undefined)
 
   const addTab = useCallback((tab: NewSidePanelTab, after?: string) => {
     openTab(typeof tab === 'object' ? 'kind' in tab ? tab : { id: `app:${entrypointKey(tab)}`, kind: 'app', app: tab }
@@ -240,7 +241,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   const openPreview = useCallback((url: string) => {
     openTab({ id: browsers.openTab(sessionId, url), kind: 'preview' })
   }, [browsers, openTab, sessionId])
-  useEffect(() => clientRuntime.onOpenPreviewURL?.(openPreview), [openPreview])
+  useEffect(() => embedded ? undefined : clientRuntime.onOpenPreviewURL?.(openPreview), [embedded, openPreview])
 
   // The showing tab goes first, then the panel itself.
   const closeShown = useCallback(() => {
@@ -250,14 +251,15 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
     return true
   }, [open, mode, activeTab, closeTab, close])
   useEffect(() => {
+    if (embedded) return
     panels.onScreen.close = closeShown
     return () => {
       if (panels.onScreen.close === closeShown) panels.onScreen.close = undefined
     }
-  }, [panels, closeShown])
+  }, [panels, closeShown, embedded])
 
   useWindowEvent('keydown', (event) => {
-    if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented || event.altKey || modalDialogOpen()) {
+    if (embedded || !(event.metaKey || event.ctrlKey) || event.defaultPrevented || event.altKey || modalDialogOpen()) {
       return
     }
     const key = event.key.toLowerCase()
@@ -295,7 +297,7 @@ export function useSidePanelState(sessionId: string, { sideChatAvailable = false
   })
 
   return {
-    containerRef, open, mode, tabs, activeTab,
+    embedded, containerRef, open, mode, tabs, activeTab,
     resize, resizing, setResizing, width, widthStyle, minWidth, maxWidth,
     toggleMode, close, selectTab, reorderTabs, addTab, openDiff, duplicateTab, closeTab, tabBody, tabMenu, openFile, openPreview, showPreview, openApp, openView, openPublishedApp,
   }

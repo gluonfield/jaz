@@ -6,12 +6,13 @@ import { BotDetails } from '@/components/bots/BotDetails'
 import { BotsPanel } from '@/components/bots/BotsPanel'
 import { PermissionCard } from '@/components/session/TranscriptPermissions'
 import { getAppearance, setAppearance } from '@/lib/appearance'
-import { botActivityQuery, botsQuery } from '@/lib/api/bots'
+import { botThreadsQuery, botsQuery } from '@/lib/api/bots'
 import { installKeyboardFocus } from '@/lib/dom/keyboardFocus'
 import { apiServerMode, setApiServerMode } from '@/lib/api/client'
 import { keys } from '@/lib/query/keys'
 import { Route as botsIndexRoute } from '@/routes/bots.index'
-import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun, SessionEvent } from '@/lib/api/types'
+import type { BotThreadRow, SessionEvent } from '@/lib/api/canonicalThreadTypes'
+import type { Bot, BotFile, Loop, LoopRun } from '@/lib/api/types'
 
 // A bot's side panel against a stubbed server: what it owes, is doing and
 // did, its routines and their actions, and its AGENTS.md and MEMORY.md edited
@@ -19,49 +20,7 @@ import type { Bot, BotActivity, BotFile, BotOwed, Loop, LoopRun, SessionEvent } 
 export async function exerciseBotPanel(): Promise<void> {
   const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
   const bot: Bot = { id: 'panel', kind: 'bot', name: 'Jaz Self Improvement Bot', agent: 'codex', model: 'an-unusually-long-model-name-to-test-truncation', avatar: { shape: 'hex', color: 'amber' }, unread: false, status: 'idle', updated_at: minutes(0) }
-  const owed: BotOwed[] = [
-    { id: 4, name: 'Keep delegated work visible', request: 'Keep bot tasks and their results visible across delegated work, restarts and follow-up conversations', next: 'The diff review is checking that results survive a restart. The design review already passed. After both land, the bot rechecks the sidebar counts and the follow-up conversation links, then reports back here with screenshots of both themes.', status: 'in_progress', moving: true, opening_seq: 3, threads: [{ id: 'side-a', title: 'Commitments and lost results', state: 'working' }] },
-    { id: 6, request: 'Compare the supplier quotes', status: 'stopped', threads: [{ id: 'side-h', title: 'Quote comparison', state: 'finished' }] },
-    { id: 5, request: 'Overnight stress run; done when all overnight checks pass and their results are reviewed', status: 'pending', blocked: true, opening_seq: 9 },
-    { id: 2, question: 'Should suggestions return when the chat is visible?', request: 'Pause prompt suggestions on hidden turns', status: 'waiting_for_user', question_seq: 15, opening_seq: 4 },
-    { id: 9, request: 'Choose the bot chat sync direction between Jaz and its connected agents', status: 'waiting_for_user', question_seq: 17 },
-    { id: 7, request: 'Run the login suites', status: 'in_progress', moving: true, threads: [{ id: 'side-i', title: 'Login suites', state: 'background' }, { id: 'side-j', title: 'Login fix', state: 'finished' }] },
-  ]
-  owed.forEach((task, index) => { task.opened_at = minutes(5 + index * 3) })
-  // Closed tasks retain their worker links.
-  // Older servers also listed commitments and memory changes as rows of their
-  // own; the panel drops them.
-  const facesClosed = minutes(20)
-  const droppedAt = minutes(60 * 24 + 40)
-  const activity: (BotActivity | { kind: 'commitment' | 'file_changed'; at: string; title: string; status?: string; text?: string; thread_id?: string })[] = [
-    { kind: 'file_changed', at: minutes(62), title: 'MEMORY.md' },
-    { kind: 'commitment', at: minutes(21), title: 'Legacy closed commitment', status: 'completed', thread_id: 'side-k' },
-    { kind: 'commitment', at: minutes(60 * 24 + 41), title: 'Legacy dropped commitment', status: 'cancelled', text: 'He chose option A instead' },
-    { kind: 'task', at: facesClosed, task: { id: 11, name: 'Calmer bot faces', request: 'Make the bot faces calmer so a busy sidebar does not flicker', status: 'completed', threads: [{ id: 'side-d', title: 'Faces redesign', state: 'finished' }] } },
-    { kind: 'task', at: minutes(30), task: { id: 13, request: 'Checked keyboard shortcuts', status: 'completed' } },
-    { kind: 'task', at: minutes(40), task: { id: 14, request: 'Restored agent settings', status: 'completed' } },
-    { kind: 'task', at: minutes(50), task: { id: 15, request: 'Verified partial replies', status: 'completed' } },
-    { kind: 'task', at: droppedAt, task: { id: 12, request: 'Muse-style identity cards', status: 'cancelled' } },
-    { kind: 'side_chat', at: minutes(14), running: true, title: 'Notes cleanup', status: 'running', thread_id: 'side-c2' },
-    { kind: 'side_chat', at: minutes(30), title: 'Merged both reviews into one plan', status: 'idle', thread_id: 'side-b' },
-    { kind: 'routine', at: minutes(80), title: 'Grok Bot and Dots watch', status: 'ok', thread_id: 'run-watch' },
-    { kind: 'routine', at: minutes(60 * 24 + 5), title: 'Heartbeat', status: 'error', text: 'Gmail sign-in expired', thread_id: 'run-heartbeat' },
-    { kind: 'side_chat', at: minutes(60 * 24 + 90), title: 'Jaz bot scheduling design', status: 'idle', thread_id: 'side-c' },
-  ]
-  // What the bot's threads started in turn, by the thread that started them;
-  // the server sends it, and the panel lists none of it.
-  const started: Record<string, BotActivity[]> = {
-    'side-a': [
-      { kind: 'side_chat', at: minutes(12), title: 'Commitments design review', status: 'idle', thread_id: 'review-a1' },
-      { kind: 'side_chat', at: minutes(4), running: true, title: 'Commitments diff review', status: 'running', thread_id: 'review-a2' },
-    ],
-    'side-b': [
-      { kind: 'side_chat', at: minutes(50), title: 'Async spawn design review', status: 'idle', thread_id: 'review-b1' },
-      { kind: 'side_chat', at: minutes(40), title: 'Async spawn diff review', status: 'error', thread_id: 'review-b2' },
-    ],
-    'review-b2': [{ kind: 'side_chat', at: minutes(38), title: 'Retry rule second opinion', status: 'idle', thread_id: 'review-b3' }],
-    'side-f': [{ kind: 'side_chat', at: minutes(60 * 4), title: 'Harness design review', status: 'idle', thread_id: 'review-f1' }],
-  }
+  await window.smoke.resize(1440, 880)
   const schedule = (expr: string) => ({ kind: 'cron', expr, timezone: 'UTC' })
   const routine = (id: string, name: string, expr: string, extra: Partial<Loop> = {}): Loop => ({
     id, bot_id: bot.id, name, prompt: `${name}: check what changed and tell me only what matters.`, schedule: schedule(expr),
@@ -89,30 +48,39 @@ export async function exerciseBotPanel(): Promise<void> {
     id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', is_other: true, options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
   } }
   const events: SessionEvent[] = [question, { session_id: bot.id, seq: 18, at: minutes(15), type: 'room_message', room_message: {
-    name: bot.name, speaker: 'bot', text: '[Release notes](/workspace/release.md)',
+    name: bot.name, speaker: 'bot', text: '[Release notes](/workspace/release.md) [Log](/workspace/run.txt)',
   } }]
-  const apps = ['Sync report', 'Audit results', 'Traffic overview'].map((title, i) => ({
-    id: 'app-' + i, title, kind: i === 1 ? 'document' : 'app', updated_at: minutes(i), source_thread_id: bot.id, status: 'active',
+  const threads: BotThreadRow[] = [
+    { id: 'sync', title: 'Choose the bot chat sync direction', description: 'Keep messages in sync across Jaz and connected agents.', section: 'waiting', updated_at: minutes(17), questions: [question] },
+    { id: 'review', title: 'Keep delegated work visible', description: 'Check how results survive a restart and follow-up conversations.', section: 'working', updated_at: minutes(1) },
+    { id: 'stress', title: 'Overnight stress run', description: 'Review overnight results across all three services.', section: 'working', updated_at: minutes(4) },
+    { id: 'faces', title: 'Calmer bot faces', description: 'Reduce flicker in a busy sidebar.', section: 'resolved', updated_at: minutes(20) },
+    { id: 'quotes', title: 'Compare the supplier quotes', section: 'stopped', updated_at: minutes(67) },
+  ]
+  const widget = { id: 'widget:1', title: 'Interactive chart', updated_at: minutes(1), widget: {
+    title: 'Interactive chart', widget_code: '<svg viewBox="0 0 300 160"><path d="M0 110 Q60 15 150 80 T300 40" fill="none" stroke="#518fdc" stroke-width="5"/></svg>',
+  } }
+  const apps = Array.from({ length: 24 }, (_, i) => ({
+    id: 'app-' + i, title: ['Sync report', 'Traffic overview', 'Response times'][i] ?? (i === 23 ? 'Older report' : 'Weekly report ' + i), updated_at: minutes(i + 2),
   }))
   const opened: string[] = []
   let activityFails = false
   let filesFail = false
-  let questionAnswered = false
-  let replySent = false
+  let moreReads = 0
+  let answerPath = ''
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
-    if (url.pathname === '/v1/threads/panel/turns' && init?.method === 'POST') {
-      const body = JSON.parse(String(init.body))
-      replySent = body.mode === 'steer' && body.text === 'Yes, when visible.' && body.contexts?.[0]?.id === 'epanel:15'
-      return Response.json({ ok: true })
-    }
-    if (url.pathname === '/v1/apps') return Response.json({ apps })
-    if (url.pathname === `/v1/${apiServerMode() === 'cloud' ? 'threads' : 'sessions'}/panel/interactive-response`) {
+    if (url.pathname.endsWith('/interactive-response')) {
       const body = JSON.parse(String(init?.body))
-      questionAnswered = body.request_id === 'question-sync' && body.answers.direction.answers.join() === 'Jaz to agents'
-      return Response.json({ ok: true })
+      if (body.request_id !== question.permission!.id || body.answers.direction.answers.join() !== 'Jaz to agents') {
+        return Response.json({ error: 'Missing selection' }, { status: 400 })
+      }
+      answerPath = url.pathname
+      threads[0].section = 'working'
+      return Response.json({})
     }
+    if (url.pathname === '/v1/apps') return Response.json({ apps: [{ title: 'Audit results', kind: 'document' }] })
     if (url.pathname === '/v1/bots') {
       const sidebar: Bot[] = [
         { ...bot, id: 'asking', name: 'Asking Bot', status: 'running', waiting: true, updated_at: minutes(20) },
@@ -128,11 +96,14 @@ export async function exerciseBotPanel(): Promise<void> {
     requests.push({ method, path: url.pathname, body })
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
     switch (`${method} ${url.pathname}`) {
-      case 'GET /v1/bots/panel/activity':
-        if (activityFails) {
-          return json({ error: 'Unavailable' }, 503)
+      case 'GET /v1/bots/panel/threads':
+        return activityFails ? json({ error: 'Unavailable' }, 503) : json({ threads })
+      case 'GET /v1/bots/panel/artifacts':
+        if (url.searchParams.get('before') === 'page2') {
+          moreReads++
+          return json({ items: [apps[0], apps.at(-1)] })
         }
-        return json({ items: activity, owed, started, questions: questionAnswered ? [] : [question] })
+        return json({ items: [apps[0], widget, ...apps.slice(1, 23)], next: 'page2' })
       case 'GET /v1/bots/panel/files':
         return filesFail ? json({ error: 'Unavailable' }, 503) : json({ files: [agents, memory] })
       case 'PUT /v1/bots/panel/files/MEMORY.md':
@@ -165,9 +136,7 @@ export async function exerciseBotPanel(): Promise<void> {
   document.body.append(element)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   for (const [i, app] of apps.entries()) {
-    client.setQueryData(keys.appPreview(app.id, app.updated_at), i === 1
-      ? { entryPath: 'audit.md', content: '# Audit results\n\nAll three services passed their checks.\n\n## Follow-up\n\nCheck mobile upload speeds.' }
-      : { entryPath: 'index.html', content: `<section style="padding:30px;font:600 27px system-ui">${app.title}<svg viewBox="0 0 300 140"><polyline points="0,115 40,100 90,110 130,70 170,75 195,57 230,64 300,19" stroke="${i ? '#45817c' : '#ac784a'}" stroke-width="4" fill="none"/></svg></section>` })
+    client.setQueryData(keys.appPreview(app.id, app.updated_at), { entryPath: 'index.html', content: `<section style="padding:30px;font:600 27px system-ui">${app.title}<svg viewBox="0 0 300 140"><polyline points="0,115 40,100 90,110 130,70 170,75 195,57 230,64 300,19" stroke="${i ? '#45817c' : '#ac784a'}" stroke-width="4" fill="none"/></svg></section>` })
   }
   const originalLastBot = localStorage.getItem('jaz.lastBot')
   localStorage.removeItem('jaz.lastBot')
@@ -184,14 +153,14 @@ export async function exerciseBotPanel(): Promise<void> {
         <div id="left-chat" className="min-w-0 flex-1 overflow-y-auto px-12 py-6">
           <h2 className="py-6 text-lg font-medium">{bot.name}</h2>
           <PermissionCard event={question} />
-          {owed.map((task) => (
-            <div key={task.id} className="my-10 flex flex-col gap-5 text-sm">
-              <p className="max-w-[75%] self-end rounded-2xl bg-surface px-4 py-3">{task.request}</p>
-              <p>{task.next || task.question || task.threads?.[0]?.title}</p>
+          {[...threads, ...threads].map((task, index) => (
+            <div key={index} className="my-10 flex flex-col gap-5 text-sm">
+              <p className="max-w-[75%] self-end rounded-2xl bg-surface px-4 py-3">{task.title}</p>
+              <p>{task.description || task.title}</p>
             </div>
           ))}
         </div>
-        <div className="w-[var(--side-panel-width,400px)] shrink-0 border-l border-border bg-bg">
+        <div className="w-[var(--side-panel-width,520px)] shrink-0 bg-bg">
           <BotDetails
             bot={bot}
             session={{ id: bot.id }}
@@ -293,7 +262,7 @@ export async function exerciseBotPanel(): Promise<void> {
       const hit = [[-14, 0], [14, 0], [0, -14], [0, 14]].every(([x, y]) =>
         document.elementFromPoint(left + width / 2 + x, top + height / 2 + y)?.closest('[role="tab"]') === tab,
       )
-      if (!hit || !tab.querySelector('svg') || tab.getAttribute('title') !== name || visible !== (card.width > 285 || tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
+      if (!hit || !(tab.querySelector('svg')?.getBoundingClientRect().width) || tab.getAttribute('title') !== name || visible !== (card.width >= 365 || tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
         throw new Error(`Bot panel: ${name} does not have the right target, icon, tooltip or visible label ${where}`)
       }
     }
@@ -324,7 +293,7 @@ export async function exerciseBotPanel(): Promise<void> {
     await until('Tasks did not open', () => selected() === find('Tasks') && tasksShown())
     if (mounts !== 2) throw new Error(`Bot panel: development StrictMode mounted ${mounts} times`)
     const tabLayout = checkTabs('on the desktop panel')
-    const activityKey = botActivityQuery(bot.id).queryKey
+    const activityKey = botThreadsQuery(bot.id).queryKey
     const left = element.querySelector<HTMLElement>('#left-chat')!
     left.scrollTop = 185
     await settle()
@@ -334,7 +303,6 @@ export async function exerciseBotPanel(): Promise<void> {
     if (top <= 0) throw new Error('Left pane is not scrolled')
     for (const mode of ['local', 'cloud'] as const) {
       setApiServerMode(mode)
-      questionAnswered = false
       await client.invalidateQueries({ queryKey: activityKey })
       const both = async (name: string) => {
         for (const theme of ['light', 'dark']) {
@@ -349,44 +317,43 @@ export async function exerciseBotPanel(): Promise<void> {
       const gap = waiting.querySelectorAll('button')[1].getBoundingClientRect().top - waiting.querySelector('button')!.getBoundingClientRect().bottom
       if (Math.abs(gap - 5) > 0.25) throw new Error('Unexpected hover gap ' + gap)
       await both('tasks')
+      await click(threads[0].title)
+      await settle()
+      const choice = waiting.querySelector<HTMLInputElement>('input[type=radio]')!
+      if (!choice.getBoundingClientRect().height || choice.closest('[inert]') || document.querySelector('.bot-worker-view')) {
+        throw new Error('Question did not expand in place')
+      }
+      choice.click()
+      await both('answer')
+      const submit = [...waiting.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Submit')!
+      submit.click()
+      await until('Submitting the inline answer did not move the row', () => groupOf(threads[0].title) === 'Working')
+      const owner = mode === 'local' ? 'sessions' : 'threads'
+      if (answerPath !== '/v1/' + owner + '/panel/interactive-response' || selected() !== find('Tasks')) {
+        throw new Error('Incorrect question owner or navigation ' + answerPath)
+      }
+      threads[0].section = 'waiting'
+      await client.invalidateQueries({ queryKey: activityKey })
+      await until('Missing waiting row', () => groupOf(threads[0].title) === 'Waiting on you')
       await click('Resolved')
       await until('Closed worker missing from Resolved', () => groupOf('Calmer bot faces') === 'Resolved')
       await settle()
-      group('Resolved')!.scrollIntoView({ block: 'end' })
       await both('resolved')
-      await click('Resolved')
-      await click('Choose the bot chat')
-      await until('Missing question in the right pane', () => Boolean(tabpanel().querySelector('input[type=radio]')))
-      await both('reply')
-      const chatChoice = left.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]
-      chatChoice.click()
-      const paneChoice = tabpanel().querySelector<HTMLInputElement>('input[type=radio]')!
-      paneChoice.click()
-      await settle()
-      if (!chatChoice.checked || !paneChoice.checked) throw new Error('The two forms changed each other’s draft')
-      const send = [...tabpanel().querySelectorAll('button')].at(-1)!
-      send.click()
-      await until('Question answer was not delivered', () => questionAnswered)
-      await click('Tasks')
-      await click('Keep delegated work visible')
-      await until('Worker and nested threads missing', () => Boolean(tabpanel().querySelector('[href="/sessions/review-a2"]')))
-      await both('task')
-      await click('Tasks')
-      await click('Pause prompt suggestions')
-      replySent = false
-      const input = tabpanel().querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply in chat"]')!
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Yes, when visible.')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      await settle()
-      await click('Send reply')
-      await until('Plain reply missed its original question', () => replySent && text().includes('Reply sent'))
-      await click('Tasks')
       await click('Artifacts')
-      await until('Real file and app targets missing', () => !!find('Release notes') && !!find('Sync report'))
+      await until('Missing visual artifacts', () => !!find('Sync report') && !!find('Interactive chart'))
+      await until('Visible previews were not rendered', () => !!find('Sync report')?.querySelector('iframe') && !!find('Interactive chart')?.querySelector('iframe'))
       await both('artifacts')
-      await click('Release notes')
+      if (find('Release notes') || find('Log') || find('Audit results') || moreReads || tabpanel().querySelectorAll('iframe').length >= 24) {
+        throw new Error('Document, premature page fetch or eager previews in the artifact gallery')
+      }
       await click('Sync report')
-      if (opened.splice(0).join() !== '/workspace/release.md,app-0') throw new Error('Artifacts did not use the reader and app tab')
+      if (opened.splice(0).join() !== 'app-0') throw new Error('Artifact missed its app tab')
+      tabpanel().scrollTop = tabpanel().scrollHeight
+      await until('Older page never loaded', () => !!find('Older report'))
+      await until('Offscreen previews kept running', () => !find('Sync report')?.querySelector('iframe'))
+      if (moreReads !== 1 || tabpanel().querySelectorAll('[title="Sync report"]').length !== 1) throw new Error('Duplicate page or card')
+      moreReads = 0
+
       await click('Routines')
       await until('routines missing', () => !!find('Heartbeat'))
       await both('routines')
@@ -403,20 +370,14 @@ export async function exerciseBotPanel(): Promise<void> {
     console.warn(JSON.stringify({ leftChat: { top, scrolls, final: left.scrollTop } }))
     setApiServerMode(previousMode)
     const current = client.getQueryData(activityKey)!
-    client.setQueryData(activityKey, { ...current, owed: [], items: [] })
+    client.setQueryData(activityKey, { threads: [] })
     await until('Stopped was not hidden when empty', () => !group('Stopped') && text().includes('Nothing waiting on you.'))
     client.setQueryData(activityKey, current)
-    await until('New completion did not unfold Resolved', () => Boolean(find('Calmer bot faces')))
+    await until('New completion did not unfold Resolved', () => group('Resolved')?.querySelector('button')?.getAttribute('aria-expanded') === 'true')
     await settle()
-    await click('Calmer bot faces')
-    await until('Completed task lost its worker', () => Boolean(tabpanel().querySelector('[href="/sessions/side-d"]')))
-    await click('Tasks')
-    await click('Stopped')
-    await settle()
-    await click('Compare the supplier')
-    await until('Stopped task lost its worker', () => Boolean(tabpanel().querySelector('[href="/sessions/side-h"]')))
-    await click('Tasks')
-    await click('Thread history')
+    if (!find('Calmer bot faces')?.matches('[data-worker="faces"]') || !find('Compare the supplier')?.matches('[data-worker="quotes"]')) {
+      throw new Error('Historical rows did not retain their real thread IDs')
+    }
     // In the sidebar a bot waiting on the person always has a dot; a working
     // one has its face, and a dot only once effects are off and the face
     // holds still.
@@ -434,7 +395,7 @@ export async function exerciseBotPanel(): Promise<void> {
     client.removeQueries({ queryKey: activityKey })
     await click('Identity')
     await click('Tasks')
-    await until('Missing failure state', () => text().includes('Couldn’t load tasks.'))
+    await until('Missing failure state', () => text().includes('Couldn’t load threads.'))
     activityFails = false
     await client.invalidateQueries({ queryKey: activityKey })
     await until('Tasks did not return', tasksShown)
@@ -448,6 +409,7 @@ export async function exerciseBotPanel(): Promise<void> {
     )
     for (const width of [324, 244]) {
       element.style.setProperty('--side-panel-width', width + 'px')
+      checkTabs('at ' + width)
       for (const loop of loops) {
         const row = find(loop.name)!
         const [title, schedule] = row.children
@@ -591,23 +553,14 @@ export async function exerciseBotPanel(): Promise<void> {
     await until('Escape did not close the editor after the save', () => !editor())
 
     await click('Tasks')
-    const completed = owed.splice(0)
-    await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-    await until('completed tasks did not leave the open list', () => !find(completed[0].name!) && !!group('Resolved'))
-    owed.push(...completed)
-    await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-    await until('new tasks did not appear', () => text().includes(completed[0].name!))
-    element.style.setProperty('--side-panel-width', '420px')
-    await capture('bot-panel-wide')
-
-    activity.splice(0)
-    for (const motion of [{ threads: [{ id: 'background-worker', title: 'Report worker', state: 'background' as const }] }, { moving: true }]) {
-      owed.splice(0, owed.length, { id: 8, request: 'Deliver the report', status: 'in_progress', ...motion })
-      await client.invalidateQueries({ queryKey: ['bots', bot.id, 'activity'] })
-      await until('the moving task did not appear', () => groupOf('Deliver the report') === 'Working')
-      owed[0].status = 'waiting_for_user'
-      await until('a moving task waited longer than the active polling interval to refresh', () => groupOf('Deliver the report') === 'Waiting on you')
-    }
+    threads[0].section = 'resolved'
+    await client.invalidateQueries({ queryKey: activityKey })
+    await until('completed thread did not move', () => groupOf(threads[0].title) === 'Resolved')
+    threads[0].section = 'working'
+    await client.invalidateQueries({ queryKey: activityKey })
+    await until('reused thread did not return', () => groupOf(threads[0].title) === 'Working')
+    threads[0].section = 'waiting'
+    await until('working thread was not refreshed', () => groupOf(threads[0].title) === 'Waiting on you')
   } finally {
     setApiServerMode(previousMode)
     if (originalLastBot === null) localStorage.removeItem('jaz.lastBot')

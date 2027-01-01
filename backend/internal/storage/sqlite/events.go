@@ -12,6 +12,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/goal"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/eventdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
 )
@@ -133,6 +134,15 @@ func (s *Store) AskCommitment(commitment storage.Commitment, event sessionevents
 	events := []sessionevents.Event{event}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	if form {
+		ids, err := botdb.New(s.db).CommitmentWorkerIDs(context.Background(), commitment.ID)
+		if err != nil {
+			return sessionevents.Event{}, err
+		}
+		if err := event.Permission.BindWorker(ids); err != nil {
+			return sessionevents.Event{}, err
+		}
+	}
 	err := s.appendSessionEventBatch(event.SessionID, nil, &commitment, events...)
 	return events[0], err
 }

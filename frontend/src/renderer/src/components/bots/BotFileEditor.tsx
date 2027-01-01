@@ -36,7 +36,6 @@ function FileDocument({ bot, file, onClose }: { bot: Bot; file: BotFile; onClose
       if (isViewer) return file
       const saved = await saveBotFile(bot.id, file.name, content, version)
       queryClient.setQueryData(keys.botFiles(bot.id), (files: BotFile[] | undefined) => files?.map((item) => (item.name === saved.name ? saved : item)))
-      void queryClient.invalidateQueries({ queryKey: keys.botActivity(bot.id) })
       return saved
     },
     conflict: 409,

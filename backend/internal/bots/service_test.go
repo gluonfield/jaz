@@ -23,6 +23,7 @@ type fakeWorld struct {
 	storage.LocalInstructionStore
 	// CommitmentStore is left unset: these tests keep no commitments.
 	CommitmentStore
+	BotDetailsStore
 	mu        sync.Mutex
 	records   map[string]storage.BotRecord
 	sessions  map[string]storage.Session

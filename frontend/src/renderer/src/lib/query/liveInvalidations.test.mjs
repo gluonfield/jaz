@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { environmentManager, QueryClient, QueryObserver } from '@tanstack/react-query'
-import { activeBotChildrenQuery, botActivityQuery } from '@/lib/api/bots'
+import { activeBotChildrenQuery, botThreadsQuery } from '@/lib/api/bots'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { sidebarSessionsQuery } from '@/lib/api/sessions'
 import { setLiveInvalidations } from '@/lib/query/liveInvalidations'
@@ -16,8 +16,8 @@ test('list observers stop polling after a live snapshot and resume polling when 
     return sequence
   }
   globalThis.clearInterval = (id) => active.delete(id)
-  const queries = [mcpEntrypointsQuery, sidebarSessionsQuery, activeBotChildrenQuery('bot'), botActivityQuery('bot')]
-  const results = [[], [], [], { items: [], owed: [], started: {} }]
+  const queries = [mcpEntrypointsQuery, sidebarSessionsQuery, activeBotChildrenQuery('bot'), botThreadsQuery('bot')]
+  const results = [[], [], [], { threads: [] }]
   const unsubscribe = queries.map((query, i) => new QueryObserver(client, {
     ...query,
     queryFn: async () => results[i],

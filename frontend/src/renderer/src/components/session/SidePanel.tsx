@@ -59,7 +59,7 @@ export function SidePanel({
   overview?: ReactNode
   overviewLabel?: string
 }) {
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobile() && !panel.embedded
   const isCloudSession = Boolean(cloudRunId)
   return (
     <div className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">

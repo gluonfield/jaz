@@ -24,49 +24,49 @@ export function ThumbnailSheet({ children }: { children?: ReactNode }) {
 // A live, inert miniature of a published app. Its content loads once the card
 // scrolls into view; the app runs without its host bridge, so a preview can
 // never store data, call tools or spend AI credits.
-export function AppThumbnail({ app }: { app: JazApp }) {
+type PreviewApp = Pick<JazApp, 'id' | 'title' | 'kind' | 'icon' | 'updated_at' | 'bundle_sha256'>
+
+export function AppThumbnail({ app, html }: { app: PreviewApp; html?: string }) {
   const sheet = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const [seen, setSeen] = useState(false)
+  const [visible, setVisible] = useState(false)
   const theme = useArtifactThemeCSS()
-  const preview = useQuery({ ...appPreviewQuery(app), enabled: seen })
+  const preview = useQuery({ ...appPreviewQuery(app), enabled: visible && html === undefined })
+  const content = visible ? html ?? preview.data?.content : undefined
 
   useEffect(() => {
     const element = sheet.current
     if (!element) return
     const resize = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
     resize.observe(element)
-    const visible = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setSeen(true)
-        visible.disconnect()
-      }
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.isIntersecting)
     }, { rootMargin: '200px' })
-    visible.observe(element)
+    observer.observe(element)
     return () => {
       resize.disconnect()
-      visible.disconnect()
+      observer.disconnect()
     }
   }, [])
 
   const markdown = app.kind === 'document' && /\.(md|markdown)$/i.test(preview.data?.entryPath ?? '')
   const doc = useMemo(
-    () => preview.data && !markdown ? buildAppSandboxDocument(app.title, preview.data.content, theme, [], [], { measureLayout: true }) : '',
-    [app.title, markdown, preview.data, theme],
+    () => content && !markdown ? buildAppSandboxDocument(app.title, content, theme, [], [], { measureLayout: true }) : '',
+    [app.title, content, markdown, theme],
   )
   const scale = width / PAGE_WIDTH
 
   return (
     <ThumbnailSheet>
       <div ref={sheet} aria-hidden inert className="pointer-events-none size-full select-none">
-        {preview.data && width ? (
+        {content !== undefined && width ? (
           <div
             className="origin-top-left transition-opacity duration-300 starting:opacity-0"
             style={{ width: PAGE_WIDTH, height: `${100 / scale}%`, transform: `scale(${scale})` }}
           >
             {markdown ? (
               <div className="px-10 pt-8">
-                <RenderedMarkdown text={preview.data.content.slice(0, 4000)} className="file-prose" artifactPreview />
+                <RenderedMarkdown text={content.slice(0, 4000)} className="file-prose" artifactPreview />
               </div>
             ) : (
               <iframe
@@ -81,7 +81,7 @@ export function AppThumbnail({ app }: { app: JazApp }) {
           </div>
         ) : preview.isError ? (
           <AppThumbnailFallback app={app} />
-        ) : seen ? (
+        ) : visible ? (
           <div className="flex size-full flex-col gap-2.5 px-5 pt-5">
             <Skeleton className="h-3 w-2/5" />
             <Skeleton className="h-2.5 w-4/5" />
@@ -93,7 +93,7 @@ export function AppThumbnail({ app }: { app: JazApp }) {
   )
 }
 
-function AppThumbnailFallback({ app }: { app: JazApp }) {
+function AppThumbnailFallback({ app }: { app: PreviewApp }) {
   const iconValue = app.icon?.value?.trim()
   const FallbackIcon = app.kind === 'document' ? FileText : AppWindow
   const hue = [...app.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360

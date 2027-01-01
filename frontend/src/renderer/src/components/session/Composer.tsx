@@ -236,6 +236,7 @@ export function ComposerCard({
       if (
         event.defaultPrevented ||
         event.key !== 'Tab' ||
+        (event.target instanceof Element && event.target.closest('[data-thread-input]') !== rowRef.current?.closest('[data-thread-input]')) ||
         !event.shiftKey ||
         event.metaKey ||
         event.ctrlKey ||

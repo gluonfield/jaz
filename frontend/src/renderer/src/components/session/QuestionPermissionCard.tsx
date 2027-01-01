@@ -124,7 +124,7 @@ export function QuestionPermissionCard({
         ),
       })
       setLocalAnswered(true)
-      void queryClient.invalidateQueries({ queryKey: keys.botActivity(event.session_id) })
+      void queryClient.invalidateQueries({ queryKey: keys.botThreadLists })
       await queryClient.invalidateQueries({ queryKey: keys.sessionMessages(event.session_id) })
       queryClient.invalidateQueries({ queryKey: keys.sidebarSessions })
     } catch (err) {

@@ -58,6 +58,7 @@ func (t *MCPTools) AddTo(server *mcp.Server) {
 }
 
 type MCPCreateInput struct {
+	Description     string `json:"description,omitempty" jsonschema:"One short sentence describing the work for the thread list."`
 	Prompt          string `json:"prompt"`
 	Agent           string `json:"agent,omitempty"`
 	Slug            string `json:"slug,omitempty"`
@@ -102,6 +103,7 @@ func (t *MCPTools) Create(ctx context.Context, req *mcp.CallToolRequest, input M
 		ACPAgent:        input.Agent,
 		Slug:            input.Slug,
 		Title:           input.Title,
+		Description:     strings.TrimSpace(input.Description),
 		TitleLocked:     input.Title != "",
 		Directory:       input.Directory,
 		projectSelector: strings.TrimSpace(input.Project),

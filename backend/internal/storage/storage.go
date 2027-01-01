@@ -158,6 +158,7 @@ func (u Usage) Countable() bool {
 }
 
 type Session struct {
+	Description     string          `json:"-"`
 	ID              string          `json:"id"`
 	Slug            string          `json:"slug"`
 	Title           string          `json:"title,omitempty"`
@@ -463,6 +464,7 @@ type Message struct {
 }
 
 type CreateSession struct {
+	Description     string
 	Slug            string
 	Title           string
 	TitleLocked     bool

@@ -12,15 +12,16 @@ func TestMigrateBotPromptsIntoInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	downgradeSchema(t, store, 126)
 	ids := map[string]string{}
 	for _, existing := range []string{"", "Additional rules", "Role", "Role\n\nAdditional rules"} {
 		session, err := store.CreateSession(storage.CreateSession{SourceType: storage.SourceBot})
 		if err != nil {
 			t.Fatal(err)
 		}
-		id := session.ID
-		ids[existing] = id
+		ids[existing] = session.ID
+	}
+	downgradeSchema(t, store, 126)
+	for existing, id := range ids {
 		if _, err := store.db.Exec(`INSERT INTO bots (thread_id, kind, shape, color, prompt) VALUES (?, 'bot', 'circle', 'blue', 'Role')`, id); err != nil {
 			t.Fatal(err)
 		}
