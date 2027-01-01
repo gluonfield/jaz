@@ -13,9 +13,13 @@ const LEAD_PAD_SAMPLES: usize = SAMPLE_RATE * 200 / 1_000;
 const TRAIL_PAD_SAMPLES: usize = SAMPLE_RATE * 300 / 1_000;
 const MAX_FULL_PASS_SAMPLES: usize = SAMPLE_RATE * 300;
 const SHORT_CLIP_RMS_THRESHOLD: f32 = 0.005;
-const DEFAULT_CONTEXT_SCORE: f32 = 2.0;
+const DEFAULT_CONTEXT_SCORE: f32 = 1.2;
+const DEFAULT_FINAL_BEAM: usize = 8;
+const SINC_HALF_TAPS_PER_RATIO: f64 = 28.0;
+const SINC_CUTOFF_RATIO: f64 = 0.45; // 7.2 kHz cutoff at 16 kHz target (below 8 kHz Nyquist).
 
-// Capped at tinyasr's MAX_PHRASES (32) so every term enters the Aho-Corasick context graph.
+// Capped at tinyasr's MAX_PHRASES (32) and kept to distinct technical terms
+// so everyday English words are not distorted by prefix boosting.
 const TECH_VOCAB: &[&str] = &[
     "Tauri",
     "OpenCode",
@@ -32,7 +36,6 @@ const TECH_VOCAB: &[&str] = &[
     "Vite",
     "TypeScript",
     "JavaScript",
-    "Rust",
     "Electron",
     "SwiftUI",
     "Next.js",
@@ -199,7 +202,7 @@ fn transcribe_full(models: &Models, lang: &str, samples: &[f32], score: f32) -> 
         return Ok(String::new());
     }
     let padded = pad_audio(samples);
-    let mut tx = Transcription::new(models, lang, 4)?;
+    let mut tx = Transcription::new(models, lang, DEFAULT_FINAL_BEAM)?;
     tx.set_context_phrases(TECH_VOCAB, score);
     tx.push(&padded);
     tx.finish();
@@ -208,7 +211,7 @@ fn transcribe_full(models: &Models, lang: &str, samples: &[f32], score: f32) -> 
         words.extend(piece);
     }
     if words.is_empty() && rms(samples) >= SHORT_CLIP_RMS_THRESHOLD {
-        words = models.transcribe_raw(&padded, lang, 4, TECH_VOCAB, score)?;
+        words = models.transcribe_raw(&padded, lang, DEFAULT_FINAL_BEAM, TECH_VOCAB, score)?;
     }
     Ok(canonicalize_text(join_words(&words).trim()))
 }
@@ -277,24 +280,65 @@ fn parse_wav_16k_mono(bytes: &[u8]) -> Result<Vec<f32>, String> {
     Ok(if sample_rate == SAMPLE_RATE as u32 {
         mono
     } else {
-        resample_linear(&mono, sample_rate, SAMPLE_RATE as u32)
+        resample_audio(&mono, sample_rate, SAMPLE_RATE as u32)
     })
 }
 
-fn resample_linear(input: &[f32], src_rate: u32, dst_rate: u32) -> Vec<f32> {
+fn resample_audio(input: &[f32], src_rate: u32, dst_rate: u32) -> Vec<f32> {
     if input.is_empty() || src_rate == dst_rate {
         return input.to_vec();
     }
     let out_len = ((input.len() as u64 * dst_rate as u64) / src_rate as u64) as usize;
     let mut out = Vec::with_capacity(out_len);
     let ratio = src_rate as f64 / dst_rate as f64;
-    for i in 0..out_len {
-        let pos = i as f64 * ratio;
-        let idx = pos.floor() as usize;
-        let frac = (pos - idx as f64) as f32;
-        let a = input[idx.min(input.len() - 1)];
-        let b = input[(idx + 1).min(input.len() - 1)];
-        out.push(a + (b - a) * frac);
+    if ratio > 1.0 {
+        // Blackman-windowed sinc low-pass filter (~7.2 kHz cutoff at 16 kHz)
+        // prevents >8 kHz energy from aliasing back into the speech band.
+        let half_taps = (SINC_HALF_TAPS_PER_RATIO * ratio).ceil().max(8.0) as isize;
+        let two_half = (2 * half_taps) as f64;
+        let cutoff = (SINC_CUTOFF_RATIO * dst_rate as f64) / src_rate as f64;
+        let len = input.len() as isize;
+        for i in 0..out_len {
+            let center = i as f64 * ratio;
+            let base = center.floor() as isize;
+            let start = (base - half_taps).max(0);
+            let end = (base + half_taps).min(len - 1);
+            let mut acc = 0.0f64;
+            let mut weight_sum = 0.0f64;
+            for j in start..=end {
+                let d = j as f64 - center;
+                let x = 2.0 * d * cutoff;
+                let sinc = if x.abs() < 1e-8 {
+                    1.0
+                } else {
+                    (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
+                };
+                let u = (d + half_taps as f64) / two_half;
+                if !(0.0..=1.0).contains(&u) {
+                    continue;
+                }
+                let window = 0.42
+                    - 0.5 * (2.0 * std::f64::consts::PI * u).cos()
+                    + 0.08 * (4.0 * std::f64::consts::PI * u).cos();
+                let weight = sinc * window;
+                acc += input[j as usize] as f64 * weight;
+                weight_sum += weight;
+            }
+            out.push(if weight_sum > 0.0 {
+                (acc / weight_sum) as f32
+            } else {
+                0.0
+            });
+        }
+    } else {
+        for i in 0..out_len {
+            let pos = i as f64 * ratio;
+            let idx = pos.floor() as usize;
+            let frac = (pos - idx as f64) as f32;
+            let a = input[idx.min(input.len() - 1)];
+            let b = input[(idx + 1).min(input.len() - 1)];
+            out.push(a + (b - a) * frac);
+        }
     }
     out
 }
@@ -321,7 +365,7 @@ fn run_pcm_stdin(models: &Models, lang: &str, score: f32) -> Result<(), String> 
     let start = Instant::now();
     let options = Options {
         clock: Some(Box::new(move || start.elapsed().as_secs_f64())),
-        beam: 4,
+        beam: DEFAULT_FINAL_BEAM,
         ..Options::default()
     };
     let mut session = Session::new(models, lang, options)?;
@@ -527,6 +571,33 @@ mod tests {
         assert!(padded[..LEAD_PAD_SAMPLES].iter().all(|&s| s == 0.0));
         assert!(padded[LEAD_PAD_SAMPLES..LEAD_PAD_SAMPLES + 100].iter().all(|&s| s == 0.25));
         assert!(padded[LEAD_PAD_SAMPLES + 100..].iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn sinc_resampler_attenuates_high_frequencies() {
+        let rms_of = |slice: &[f32]| -> f32 {
+            (slice.iter().map(|s| s * s).sum::<f32>() / slice.len() as f32).sqrt()
+        };
+        let make_tone = |freq: f64, rate: u32| -> Vec<f32> {
+            (0..rate as usize)
+                .map(|i| (2.0 * std::f64::consts::PI * freq * i as f64 / rate as f64).sin() as f32)
+                .collect()
+        };
+        let pass = resample_audio(&make_tone(1000.0, 48_000), 48_000, 16_000);
+        let pass_rms = rms_of(&pass[1000..pass.len() - 1000]);
+        assert!(pass_rms > 0.65, "1 kHz tone should pass cleanly, got rms={pass_rms}");
+
+        let speech_hi = resample_audio(&make_tone(6000.0, 48_000), 48_000, 16_000);
+        let speech_hi_rms = rms_of(&speech_hi[1000..speech_hi.len() - 1000]);
+        let speech_hi_db = 20.0 * (speech_hi_rms / pass_rms).log10();
+        assert!(speech_hi_db > -1.0, "6 kHz speech band should pass cleanly, got {speech_hi_db:.1} dB");
+
+        for freq in [10_000.0, 12_000.0, 18_000.0] {
+            let stop = resample_audio(&make_tone(freq, 48_000), 48_000, 16_000);
+            let stop_rms = rms_of(&stop[1000..stop.len() - 1000]);
+            let db = 20.0 * (stop_rms / pass_rms).log10();
+            assert!(db < -40.0, "{freq} Hz should attenuate >40 dB, got {db:.1} dB");
+        }
     }
 
     #[test]

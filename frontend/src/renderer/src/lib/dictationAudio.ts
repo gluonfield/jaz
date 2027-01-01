@@ -14,25 +14,111 @@ registerProcessor('jaz-pcm-processor', JazPcmProcessor)
 export const DICTATION_SAMPLE_RATE = 16_000
 export const DICTATION_CHUNK_SAMPLES = 1_600
 
+const SINC_HALF_TAPS_PER_RATIO = 28
+const SINC_CUTOFF_RATIO = 0.45 // 7.2 kHz cutoff at 16 kHz target (below 8 kHz Nyquist).
+
 /**
- * Stateful linear resampler + chunker. Keeps the fractional phase cursor and
- * partial output chunk across AudioWorklet 128-sample quantums so 48 kHz and
- * 44.1 kHz microphones convert continuously without boundary clicks or drift.
+ * Stateful anti-aliasing Blackman-windowed sinc resampler + chunker.
+ * Low-pass filters around 7.2 kHz before decimating 48 / 44.1 kHz mic audio
+ * to 16 kHz so >8 kHz fricative/sibilant energy cannot fold back into speech.
  */
 export class PcmResampler {
   private readonly ratio: number
   private readonly chunkSize: number
+  private readonly halfTaps: number
+  private readonly cutoff: number
   private readonly pendingOut: number[] = []
+  private readonly history: number[] = []
   private sourcePos = 0
-  private lastSample = 0
-  private hasLast = false
 
   constructor(sourceRate: number, targetRate = DICTATION_SAMPLE_RATE, chunkSize = DICTATION_CHUNK_SAMPLES) {
-    if (!Number.isFinite(sourceRate) || sourceRate <= 0) {
-      throw new Error(`Invalid sample rate: ${sourceRate}`)
+    if (!Number.isFinite(sourceRate) || sourceRate <= 0 || !Number.isFinite(targetRate) || targetRate <= 0) {
+      throw new Error(`Invalid sample rate: ${sourceRate} -> ${targetRate}`)
     }
     this.ratio = sourceRate / targetRate
     this.chunkSize = Math.max(1, chunkSize)
+    if (this.ratio > 1) {
+      this.halfTaps = Math.max(8, Math.ceil(SINC_HALF_TAPS_PER_RATIO * this.ratio))
+      this.cutoff = (SINC_CUTOFF_RATIO * targetRate) / sourceRate
+    } else {
+      this.halfTaps = 0
+      this.cutoff = 0
+    }
+  }
+
+  private sampleSinc(center: number): number {
+    const start = Math.floor(center) - this.halfTaps
+    const end = Math.floor(center) + this.halfTaps
+    const len = this.history.length
+    const twoHalf = 2 * this.halfTaps
+    let acc = 0
+    let weightSum = 0
+    for (let j = start; j <= end; j++) {
+      if (j < 0 || j >= len) {
+        continue
+      }
+      const d = j - center
+      const x = 2 * d * this.cutoff
+      const sinc = Math.abs(x) < 1e-8 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)
+      const u = (d + this.halfTaps) / twoHalf
+      if (u < 0 || u > 1) {
+        continue
+      }
+      const window = 0.42 - 0.5 * Math.cos(2 * Math.PI * u) + 0.08 * Math.cos(4 * Math.PI * u)
+      const weight = sinc * window
+      acc += this.history[j] * weight
+      weightSum += weight
+    }
+    return weightSum > 0 ? acc / weightSum : 0
+  }
+
+  private takeChunks(): Float32Array[] {
+    const chunks: Float32Array[] = []
+    while (this.pendingOut.length >= this.chunkSize) {
+      chunks.push(Float32Array.from(this.pendingOut.splice(0, this.chunkSize)))
+    }
+    return chunks
+  }
+
+  private drainReady(flushAll: boolean): Float32Array[] {
+    if (this.ratio > 1) {
+      while (flushAll ? this.sourcePos < this.history.length : Math.floor(this.sourcePos) + this.halfTaps < this.history.length) {
+        this.pendingOut.push(this.sampleSinc(this.sourcePos))
+        this.sourcePos += this.ratio
+      }
+      if (!flushAll) {
+        const drop = Math.max(0, Math.floor(this.sourcePos) - this.halfTaps)
+        if (drop > 0) {
+          this.history.splice(0, drop)
+          this.sourcePos -= drop
+        }
+      } else {
+        this.history.length = 0
+        this.sourcePos = 0
+      }
+    } else if (this.ratio < 1) {
+      const limit = flushAll ? this.history.length : this.history.length - 1
+      while (this.sourcePos < limit) {
+        const idx = Math.floor(this.sourcePos)
+        const frac = this.sourcePos - idx
+        const a = this.history[idx]
+        const b = this.history[Math.min(idx + 1, this.history.length - 1)]
+        this.pendingOut.push(a + (b - a) * frac)
+        this.sourcePos += this.ratio
+      }
+      if (!flushAll) {
+        const drop = Math.max(0, Math.floor(this.sourcePos))
+        if (drop > 0) {
+          this.history.splice(0, drop)
+          this.sourcePos -= drop
+        }
+      } else {
+        this.history.length = 0
+        this.sourcePos = 0
+      }
+    }
+
+    return flushAll ? [] : this.takeChunks()
   }
 
   push(input: Float32Array): Float32Array[] {
@@ -43,33 +129,18 @@ export class PcmResampler {
       for (let i = 0; i < input.length; i++) {
         this.pendingOut.push(input[i])
       }
-    } else {
-      // Virtual index -1 holds the previous block's final sample for seamless interpolation.
-      while (this.sourcePos < input.length) {
-        const idx = Math.floor(this.sourcePos)
-        const frac = this.sourcePos - idx
-        const a = idx < 0 ? (this.hasLast ? this.lastSample : input[0]) : input[idx]
-        const nextIdx = idx + 1
-        if (nextIdx >= input.length) {
-          break
-        }
-        const b = nextIdx < 0 ? this.lastSample : input[nextIdx]
-        this.pendingOut.push(a + (b - a) * frac)
-        this.sourcePos += this.ratio
-      }
-      this.sourcePos -= input.length
-      this.lastSample = input[input.length - 1]
-      this.hasLast = true
+      return this.takeChunks()
     }
-
-    const chunks: Float32Array[] = []
-    while (this.pendingOut.length >= this.chunkSize) {
-      chunks.push(Float32Array.from(this.pendingOut.splice(0, this.chunkSize)))
+    for (let i = 0; i < input.length; i++) {
+      this.history.push(input[i])
     }
-    return chunks
+    return this.drainReady(false)
   }
 
   flush(): Float32Array | null {
+    if (this.ratio !== 1 && this.history.length > 0) {
+      this.drainReady(true)
+    }
     if (this.pendingOut.length === 0) {
       return null
     }
@@ -105,8 +176,8 @@ export async function startDictationMic({
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
+      echoCancellation: false,
+      noiseSuppression: false,
     },
   })
   let context: AudioContext | undefined
