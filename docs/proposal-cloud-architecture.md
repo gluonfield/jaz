@@ -275,7 +275,7 @@ Source review of [`herdrdev/herdr`](https://github.com/herdrdev/herdr) highlight
 
 ## 8. Open decisions
 
-- [ ] **First deployment target for Sterling Green:** customer cloud (AWS EKS / Azure AKS), CAS-managed cloud VPC, or on-premise bare-metal `k3s` box?
+- [ ] **Where should we deploy first?** Options are the customer’s cloud (AWS EKS or Azure AKS), a vendor-managed VPC, or an on-premises bare-metal server running `k3s`.
 - [ ] **First-wave enterprise connectors:** do we prioritize Microsoft 365 (Entra ID + Outlook/SharePoint/OneDrive) + Salesforce first, or Google + Zoom + manual tender uploads for the initial team rollout?
 - [ ] **Connected machine priority:** is desktop file-bridge (`machinebridge` reading approved local/NAS folders into cloud runs) needed in Phase 2, or can initial team users drag-and-drop tender packs straight into S3?
 - [ ] **Team memory curation UX:** should writes to `Org` memory (data sheets, standard deviations) require explicit lead/admin approval in Jaz, or mirror read-only from a customer-owned SharePoint folder / Git repo first?

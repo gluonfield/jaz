@@ -161,7 +161,7 @@ Every turn resolves one **effective plugin set** for `(org, actor, space, bot)`:
   - *Local Jaz:* Exposed at original absolute paths in the ACP prompt catalogue; Claude Code loads enabled plugin directories via session-scoped `--plugin-dir`. Personal loose skills in `~/.jaz/skills/*` keep working alongside plugins on Desktop.
   - *Jaz Cloud:* Compiled into `--cloud-skills-snapshot` keyed by `(org_id, effective_catalog_hash)` for in-memory skill reading. Only plugins containing `scripts/` or `assets/` are bind-mounted read-only at `/jaz/plugins/<id>/` when a workspace sandbox runs.
 - **Views & App State:** Replace direct `thread.Folder` disk scans (`os.OpenRoot`) with `plugins.StateStore` backed by `thread_plugin_state(thread_id, plugin_id, data_json, ui_state_json, revision)` in SQLite locally and Postgres in Cloud (with `If-Match` optimistic concurrency on UI saves such as query approvals). Update Tenders to write/read its view state through `show_view` / `StateStore` so `GET /v1/plugins/{id}/page` never touches disk and works with zero sandbox pods awake.
-- **Bots integration:** Each bot (`BotDetails`) has a **Plugins** setting—**All enabled plugins** (default) or **Selected plugins** (e.g. `SterlingGreen` bot scopes to `tenders`, `crm`, and `gmail:work`). Keeping bot plugin sets explicit mirrors Claude-style specialized bots and keeps each bot’s skills and tools focused.
+- **Bots integration:** Each bot (`BotDetails`) has a **Plugins** setting—**All enabled plugins** (default) or **Selected plugins** (e.g. a sales bot can use `tenders`, `crm`, and `gmail:work`). Keeping bot plugin sets explicit mirrors Claude-style specialized bots and keeps each bot’s skills and tools focused.
 
 ## Unified Plugins UI
 
@@ -209,7 +209,7 @@ Merge **Connections** and **Plugins** into one **Plugins** surface modelled afte
       <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-info);color:var(--color-text-info);display:grid;place-items:center;font-size:14px"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i></span>
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:500">Tenders <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">Org</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)">2 skills · App page · SterlingGreen</div>
+        <div style="font-size:11px;color:var(--color-text-secondary)">2 skills · App page</div>
       </div>
       <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
     </div>
