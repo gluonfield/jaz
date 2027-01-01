@@ -90,7 +90,7 @@ func QuestionAnswers(questions []ACPQuestion, answers map[string]InteractiveAnsw
 }
 
 func (question *ACPPermission) Answer(input map[string]InteractiveAnswerValue) (string, error) {
-	if input == nil || len(question.Questions) == 0 || (question.Status == "selected" || question.Status == "cancelled") {
+	if input == nil || !question.QuestionOpen() {
 		return "", fmt.Errorf("question is no longer open: %s", question.ID)
 	}
 	answers, err := QuestionAnswers(question.Questions, input)
@@ -115,36 +115,57 @@ func (question *ACPPermission) Answer(input map[string]InteractiveAnswerValue) (
 	return text.String(), nil
 }
 
-// BotQuestions preserves the event sequence used by the task. Answered
-// forms stay visible only while the bot processes that specific answer.
-func BotQuestions(events []Event, owner string, linked map[int64]bool) []Event {
-	responses := make(map[string]*ACPPermission)
-	for _, event := range events {
-		if p := event.Permission; p != nil && event.Type == "permission_response" && (p.Status == "selected" || p.Status == "cancelled") {
-			responses[p.ID] = p
-		}
-	}
+func (p ACPPermission) QuestionOpen() bool {
+	return len(p.Questions) > 0 && p.Status != "selected" && p.Status != "cancelled"
+}
+
+// QuestionEvents joins responses to their original requests in transcript order.
+// Keep request sequences and fields intact even for a response with no questions.
+func QuestionEvents(events []Event) []Event {
 	var forms []Event
+	requests := make(map[string]*ACPPermission)
 	for _, event := range events {
 		p := event.Permission
-		if event.Type != "permission_request" || p == nil || (p.SessionID != "" && p.SessionID != owner) || len(p.Questions) == 0 || p.Status == "selected" || p.Status == "cancelled" {
+		if p == nil {
 			continue
 		}
-		if response := responses[p.ID]; response != nil {
-			if !linked[event.Seq] {
+		switch event.Type {
+		case "permission_request":
+			if len(p.Questions) == 0 {
 				continue
 			}
-			resolved := *p
-			resolved.Status = response.Status
-			resolved.Answers = response.Answers
-			resolved.Origin = response.Origin
-			event.Permission = &resolved
+			request := *p
+			requests[p.ID] = &request
+			event.Permission = &request
+			forms = append(forms, event)
+		case "permission_response":
+			request := requests[p.ID]
+			if request != nil && (p.Status == "selected" || p.Status == "cancelled") {
+				request.Status = p.Status
+				request.Origin = p.Origin
+				request.Answers = p.Answers
+				request.SelectedOptionID = p.SelectedOptionID
+			}
 		}
-		forms = append(forms, event)
 	}
 	return forms
 }
 
-func (p ACPPermission) ChatAnswer() ACPPermission {
-	return ACPPermission{ID: p.ID, SessionID: p.SessionID, Status: "selected", SelectedOptionID: "answered", Origin: "chat"}
+// Keep an answered task form visible until the bot processes its answer.
+func BotQuestions(events []Event, owner string, linked map[int64]bool) []Event {
+	return slices.DeleteFunc(QuestionEvents(events), func(event Event) bool {
+		p := event.Permission
+		return p.SessionID != "" && p.SessionID != owner || !p.QuestionOpen() && !linked[event.Seq]
+	})
+}
+
+// TaskQuestionResponse retires a form when its task moves on without form submission.
+func TaskQuestionResponse(session, id string, answered bool) ACPPermission {
+	p := ACPPermission{ID: id, SessionID: session, Status: "cancelled", Origin: "task"}
+	if answered {
+		p.Status = "selected"
+		p.SelectedOptionID = "answered"
+		p.Origin = "chat"
+	}
+	return p
 }
