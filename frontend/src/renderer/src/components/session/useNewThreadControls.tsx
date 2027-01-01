@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ModelSelect } from '@/components/session/ModelSelect'
-import { acpAgentChecking, enabledACPAgents, enabledACPAgentsChecking, runtimeModelState } from '@/lib/agentRuntimes'
+import { localPickerAgents, runtimeModelState } from '@/lib/agentRuntimes'
 import { agentLabel } from '@/lib/agentLabel'
 import { cloudProfileToAgentOption, matchCloudModelProfile, resolveCloudProfileModel } from '@/lib/api/cloudThreads'
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
@@ -10,6 +10,7 @@ import type { CreateSessionInput } from '@/lib/api/sessions'
 import { voiceAvailableQuery } from '@/lib/api/liveVoice'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import { useCloudCatalogScope, useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
+import { useExperimentalFeatures } from '@/lib/experimentalFeatures'
 import { composerConfig } from '@/lib/jazDefaults'
 import { useModelReasoningState } from '@/lib/modelReasoning'
 import {
@@ -46,15 +47,12 @@ export function useNewThreadControls(
   const [selections, setSelections] = useState(() => parseModelSelections(localStorage.getItem(NEW_SESSION_MODELS_KEY)))
 
   const preferred = runtimes[runtimeKey] ?? savedRuntime
-  const localAgents = enabledACPAgents(agentSettings)
-  const savedRuntimeChecking = Boolean(agentSettings?.acp[preferred]?.enabled && acpAgentChecking(agentSettings, preferred))
-  if (savedRuntimeChecking && !localAgents.includes(preferred)) localAgents.push(preferred)
+  const local = localPickerAgents(agentSettings, useExperimentalFeatures(), preferred)
   const agentItems: PickerAgentOption[] = cloudTarget
     ? cloudProfiles.map(cloudProfileToAgentOption)
-    : localAgents.map((id) => ({ id }))
+    : local.agents.map((id) => ({ id }))
   const agents = agentItems.map((item) => item.id)
   const runtime = agents.includes(preferred) ? preferred : agents[0] ?? ''
-  const runtimeChecking = enabledACPAgentsChecking(agentSettings)
   const runtimeQuery = cloudTarget ? cloudQuery : localQuery
   const runtimeReady = !runtimeQuery.isPending
   const runtimeAvailable = Boolean(runtime) && (runtimeReady || runtime === preferred)
@@ -92,14 +90,14 @@ export function useNewThreadControls(
 
   const modelSuggestions = cloudSelection?.modelSuggestions ?? localReasoning.modelSuggestions
   const selectedModel = requestedModel || (modelSuggestions.some((item) => item.group) ? localReasoning.defaultModel ?? '' : '')
-  const modelsLoading = !cloudSelection && (savedRuntimeChecking || localReasoning.modelsLoading)
+  const modelsLoading = !cloudSelection && (local.preferredChecking || localReasoning.modelsLoading)
   const effortOptions = cloudSelection?.effortOptions ?? localReasoning.reasoningOptions
-  const unavailable = unavailableModelMessage(nativeAgent, selectedModel, modelSuggestions)
+  const unavailable = unavailableModelMessage(nativeAgent, selectedModel, modelSuggestions, localReasoning.modelsError)
   const effort = unavailable
     ? selection?.effort ?? model.defaultEffort
     : cloudSelection?.effort ?? localReasoning.effectiveReasoningEffort
-  const reasoningStatus = cloudSelection ? 'ready' as const : savedRuntimeChecking ? 'pending' as const : localReasoning.reasoningStatus
-  const reasoningBlocked = !cloudSelection && (savedRuntimeChecking || localReasoning.reasoningBlocked)
+  const reasoningStatus = cloudSelection ? 'ready' as const : local.preferredChecking ? 'pending' as const : localReasoning.reasoningStatus
+  const reasoningBlocked = !cloudSelection && (local.preferredChecking || localReasoning.reasoningBlocked)
 
   const composer = composerConfig()
   const fastModeConfigID = !activeCloudProfile
@@ -139,7 +137,7 @@ export function useNewThreadControls(
     isCloudTarget: cloudTarget,
     runtimeReady,
     runtimeAvailable,
-    runtimeChecking,
+    runtimeChecking: local.checking,
     runtimeError: runtimeQuery.error,
     retryRuntime: () => void runtimeQuery.refetch(),
     // Picker visibility lives here so the controls and the mobile summary agree.
@@ -151,11 +149,11 @@ export function useNewThreadControls(
     model: selectedModel,
     modelSuggestions,
     modelsLoading,
-    modelError: reasoningBlocked
+    modelError: unavailable || (reasoningBlocked
       ? reasoningStatus === 'error'
         ? 'Model capabilities are unavailable. Try again in a moment.'
         : 'Model capabilities are still loading. Try again in a moment.'
-      : unavailable,
+      : ''),
     // ready means a start now uses the settled agent and model, or reports why it cannot.
     ready: runtimeReady && !(reasoningBlocked && reasoningStatus === 'pending'),
     setSelection,

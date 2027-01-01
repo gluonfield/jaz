@@ -5,22 +5,27 @@ import type { ACPAgentAuthStatus, AgentSettings, ModelProviderOption } from './a
 
 export const ACP_PROVIDER_MODE_AGENT = 'agent_defaults'
 
-export function enabledACPAgents(settings?: AgentSettings): string[] {
-  return (settings?.agents ?? []).filter((agent) => selectableACPAgent(agent) && acpAgentEnabled(settings, agent))
+export function visibleACPAgent(agent: string, experimental: boolean): boolean {
+  return selectableACPAgent(agent) && (agent !== 'jaz' || experimental)
 }
 
-export function acpAgentChecking(settings: AgentSettings | undefined, agent: string): boolean {
-  return settings?.acp_auth?.[agent]?.checking === true
+export function localPickerAgents(settings?: AgentSettings, experimental = false, preferred = '') {
+  const agents: string[] = []
+  let checking = false
+  let preferredChecking = false
+  for (const agent of settings?.agents ?? []) {
+    if (!settings?.acp[agent]?.enabled || !visibleACPAgent(agent, experimental)) continue
+    const pending = settings.acp_auth?.[agent]?.checking === true
+    checking ||= pending
+    if (pending && agent === preferred) preferredChecking = true
+    else if (!acpAgentEnableable(settings, agent)) continue
+    agents.push(agent)
+  }
+  return { agents, checking, preferredChecking }
 }
 
 export function acpStatusPending(auth: ACPAgentAuthStatus): boolean {
   return auth.checking === true || agentInstallation(auth)?.state === 'downloading'
-}
-
-export function enabledACPAgentsChecking(settings?: AgentSettings): boolean {
-  return (settings?.agents ?? []).some(
-    (agent) => selectableACPAgent(agent) && Boolean(settings?.acp[agent]?.enabled) && acpAgentChecking(settings, agent),
-  )
 }
 
 export function selectableACPAgent(agent: string | undefined): boolean {

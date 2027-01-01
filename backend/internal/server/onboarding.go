@@ -69,47 +69,37 @@ func (s *Server) handleOnboarding(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		var normalized *agentsettings.AgentDefaults
+		var defaults agentsettings.AgentDefaults
+		var err error
 		if input.Settings != nil {
-			next, err := agentsettings.NormalizeAgentDefaults(*input.Settings, s.acpAgentCatalog(), acp.ModelCapabilities{Catalog: s.ModelCatalog})
+			defaults, err = agentsettings.NormalizeAgentDefaults(*input.Settings, s.acpAgentCatalog(), acp.ModelCapabilities{Catalog: s.ModelCatalog})
 			if err != nil {
 				writeError(w, agentSettingsValidationStatus(err), err)
 				return
 			}
-			normalized = &next
-		}
-		if status, err := s.applyRuntimeKeyUpdates(r, input.ProviderKeys, input.ACPKeys); err != nil {
-			writeError(w, status, err)
-			return
-		}
-		var defaults agentsettings.AgentDefaults
-		if normalized != nil {
-			if err := s.validateEnabledACPAgentAuth(*normalized); err != nil {
-				writeError(w, http.StatusBadRequest, err)
-				return
-			}
-			saved, err := agentsettings.SaveAgentDefaults(store, *normalized)
+		} else if input.Completed || input.Memory != nil {
+			defaults, err = s.loadAgentSettings(store)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, err)
 				return
 			}
-			defaults = saved
+		}
+		var validate *agentsettings.AgentDefaults
+		if input.Settings != nil || input.Completed {
+			validate = &defaults
+		}
+		if status, err := s.applyRuntimeKeyUpdates(r, input.ProviderKeys, input.ACPKeys, validate); err != nil {
+			writeError(w, status, err)
+			return
+		}
+		if input.Settings != nil {
+			defaults, err = agentsettings.SaveAgentDefaults(store, defaults)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
 		}
 		if input.Memory != nil || input.Completed {
-			if defaults.ACP == nil {
-				var err error
-				defaults, err = s.loadAgentSettings(store)
-				if err != nil {
-					writeError(w, http.StatusInternalServerError, err)
-					return
-				}
-			}
-			if input.Completed && normalized == nil {
-				if err := s.validateEnabledACPAgentAuth(defaults); err != nil {
-					writeError(w, http.StatusBadRequest, err)
-					return
-				}
-			}
 			if status, err := saveOnboardingMemorySettings(store, defaults, input.Memory); err != nil {
 				writeError(w, status, err)
 				return
@@ -257,6 +247,10 @@ func (s *Server) onboardingStatePath() string {
 func (s *Server) probeACPAgentsFrom(probes []acpAgentProbeSnapshot) []onboardingACPProbe {
 	out := make([]onboardingACPProbe, 0, len(probes))
 	for _, probe := range probes {
+		// The local harness has no independent login and cannot satisfy onboarding.
+		if probe.name == acp.AgentJaz {
+			continue
+		}
 		if probe.err != nil {
 			out = append(out, onboardingACPProbe{
 				acpAuthStatusResponse: acpAuthStatusResponse{Reason: probe.err.Error()},

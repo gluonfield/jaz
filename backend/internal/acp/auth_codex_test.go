@@ -98,3 +98,19 @@ func writeCodexOAuth(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 }
+
+func TestPendingKeysRespectCodexProviderSelection(t *testing.T) {
+	updates := map[string]string{
+		"OPENAI_API_KEY":         "provider-key",
+		"JAZ_ACP_GEMINI_API_KEY": "gemini-key",
+	}
+	cfg := AgentConfig{ModelProvider: "openai"}
+	if env := PendingAgentKeyEnv(AgentCodex, cfg, updates, nil); len(env) != 0 {
+		t.Fatal("OAuth probe received provider keys")
+	}
+	cfg.ModelProvider = CodexProviderOpenAIAPIKey
+	env := PendingAgentKeyEnv(AgentCodex, cfg, updates, nil)
+	if len(env) != 1 || env["OPENAI_API_KEY"] != "provider-key" {
+		t.Fatal("probe did not isolate the selected provider key")
+	}
+}

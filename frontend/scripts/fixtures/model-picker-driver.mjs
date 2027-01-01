@@ -7,18 +7,19 @@ export default async function drive(window) {
     await frame()
     return page(`Array.from(document.querySelectorAll('[role="group"]'), group => group.ariaLabel)`)
   }
-  const blocked = await page(`renderPicker({
+  const off = await page(`renderPicker({
     default_model: 'first',
     models: [
       { group: 'OpenAI', value: 'first', label: 'First', reasoning: { status: 'ready' } },
-      { group: 'Claude', value: 'other', label: 'Other', unavailable: 'Sign in', reasoning: { status: 'ready' } },
-      { group: 'Antigravity', value: 'second', label: 'Second', reasoning: { status: 'ready' } },
+      { group: 'Claude', value: 'second', label: 'Second', reasoning: { status: 'ready' } },
+      { group: 'Antigravity / Gemini', value: 'other', label: 'Other', unavailable: 'Add a Gemini API key', reasoning: { status: 'ready' } },
       { group: 'Grok', value: 'third', label: 'Third', reasoning: { status: 'ready' } },
     ],
   }, 'other')`)
   await frame()
+  const on = await page('toggleExperimental()')
   const groups = await page(`Array.from(document.querySelectorAll('[role="group"]'), group => group.ariaLabel)`)
-  await search('claude')
+  const gemini = await search('gemini')
   const disabledRows = await page(`document.querySelectorAll('[role="menuitemradio"]').length`)
   const unmatched = await search('missing')
   const provider = await search('GRAVITY')
@@ -26,5 +27,6 @@ export default async function drive(window) {
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' })
   await frame()
   const selection = await page('selection()')
-  return { blocked, groups, disabledRows, unmatched, provider, model, selection }
+  const disabled = await page('toggleExperimental()')
+  return { off, on, disabled, groups, gemini, disabledRows, unmatched, provider, model, selection }
 }

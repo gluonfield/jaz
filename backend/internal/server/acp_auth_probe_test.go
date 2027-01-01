@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,5 +216,56 @@ exit 0
 	}
 	if !got.Settings.ACPAuth[acp.AgentCodex].Ready || !got.Settings.ACPAuth[acp.AgentAntigravity].Checking {
 		t.Fatalf("unexpected onboarding settings auth: %+v", got.Settings.ACPAuth)
+	}
+}
+
+func TestJazGeminiKeyIsSeparateFromAntigravity(t *testing.T) {
+	t.Setenv("JAZ_ACP_GEMINI_API_KEY", "")
+	root := t.TempDir()
+	store, err := sqlitestore.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	agents := acp.BuiltinAgents()
+	srv := &Server{Root: root, Store: store, ModelCatalog: modelcatalog.NewService(nil),
+		AgentCatalog: acp.AgentCatalog{acp.AgentJaz: agents[acp.AgentJaz]}}
+	if len(srv.probeACPAgentsFrom(srv.probeAllACPAuth(srv.agentSettingsSeed()))) != 0 {
+		t.Fatal("the harness alone cannot complete onboarding")
+	}
+	manager := acp.NewManager(nil, acp.Config{Root: root, Agents: acp.AgentCatalog{
+		acp.AgentJaz: agents[acp.AgentJaz], acp.AgentAntigravity: agents[acp.AgentAntigravity],
+	}}, nil)
+	defer manager.Close()
+	catalog, err := manager.DiscoverModels(t.Context(), acp.AgentJaz)
+	if err != nil || catalog.DefaultModel != "" || len(catalog.Models) == 0 {
+		t.Fatalf("unexpected unconfigured Gemini catalog: %v", err)
+	}
+	model := catalog.Models[0]
+	if !strings.Contains(model.Unavailable, "Gemini API key") || !strings.Contains(model.Unavailable, "Settings") {
+		t.Fatalf("missing key setup guidance: %q", model.Unavailable)
+	}
+	req := httptest.NewRequest(http.MethodPut, "/v1/settings/agents", strings.NewReader(`{
+		"acp":{"jaz":{"enabled":true}}, "acp_keys":{"jaz":"sample-gemini-key"}
+	}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	res := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, req)
+	var saved agentSettingsResponse
+	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &saved) != nil || !saved.ACPAuth[acp.AgentJaz].APIKeyConfigured {
+		t.Fatalf("key was not saved, status %d", res.Code)
+	}
+	if saved.ACPAuth[acp.AgentJaz].APIKey.TargetEnv != "GEMINI_API_KEY" {
+		t.Fatal("Jaz settings must advertise Gemini key support")
+	}
+	if strings.Contains(res.Body.String(), "sample-gemini-key") {
+		t.Fatal("settings returned the key")
+	}
+	available, err := manager.DiscoverModels(t.Context(), acp.AgentJaz)
+	if err != nil || available.DefaultModel != model.Value || available.Models[0].Unavailable != "" {
+		t.Fatalf("saved key did not unlock Gemini: %v", err)
+	}
+	if err := manager.CheckSpawn(acp.SpawnRequest{ACPAgent: acp.AgentJaz, Model: model.Value}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -486,49 +486,38 @@ func TestAgentSettingsRejectsEnabledACPWithoutAuth(t *testing.T) {
 		Root:  root,
 		AgentCatalog: acp.AgentCatalog{
 			acp.AgentCodex: {Command: exe, Model: "gpt-5.4-mini"},
+			acp.AgentJaz:   acp.BuiltinAgents()[acp.AgentJaz],
 		},
 	}).Handler()
 
-	missingProfile := filepath.Join(root, "missing-codex")
-	res := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPut, "/v1/settings/agents", jsonReader(t, map[string]any{
-		"acp": map[string]any{
-			"codex": map[string]any{
-				"enabled": true,
-				"command": exe,
-				"model":   "gpt-5.4-mini",
-				"auth": map[string]any{
-					"mode": "jaz_profile",
-					"path": missingProfile,
+	save := func(keys map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/v1/settings/agents", jsonReader(t, map[string]any{
+			"acp": map[string]any{
+				"codex": map[string]any{
+					"enabled": true,
+					"command": exe,
+					"model":   "gpt-5.4-mini",
+					"auth": map[string]string{
+						"mode": "jaz_profile",
+						"path": filepath.Join(root, "missing-codex"),
+					},
 				},
 			},
-		},
-	}))
-	req.Header.Set("Content-Type", "application/json")
-	req.RemoteAddr = "127.0.0.1:1234"
-	handler.ServeHTTP(res, req)
+			"acp_keys": keys,
+		}))
+		req.RemoteAddr = "127.0.0.1:1234"
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+	res := save(map[string]string{"jaz": "rejected-gemini-key"})
 	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "cannot be enabled without authentication") {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}
-
-	res = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPut, "/v1/settings/agents", jsonReader(t, map[string]any{
-		"acp": map[string]any{
-			"codex": map[string]any{
-				"enabled": true,
-				"command": exe,
-				"model":   "gpt-5.4-mini",
-				"auth": map[string]any{
-					"mode": "jaz_profile",
-					"path": missingProfile,
-				},
-			},
-		},
-		"acp_keys": map[string]any{"codex": "codex-key"},
-	}))
-	req.Header.Set("Content-Type", "application/json")
-	req.RemoteAddr = "127.0.0.1:1234"
-	handler.ServeHTTP(res, req)
+	if _, err := os.Stat(runtimeenv.Path(root)); !os.IsNotExist(err) {
+		t.Fatalf("failed agent validation wrote runtime keys: %v", err)
+	}
+	res = save(map[string]string{"codex": "codex-key"})
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
 	}

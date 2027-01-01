@@ -19,5 +19,6 @@ export default async function drive(window) {
   const set = await click('stop(1)')
   const missing = await open('gemini-4-retired', 'high', 'medium')
   const replaced = await click('row("Gemini Neon")')
-  return { inherited, saved, switched, chosen, dropped, unknown, set, missing, replaced }
+  const failed = await page("openPicker(null, '', 'Could not verify the Antigravity connection. Try again shortly.')")
+  return { failed, inherited, saved, switched, chosen, dropped, unknown, set, missing, replaced }
 }

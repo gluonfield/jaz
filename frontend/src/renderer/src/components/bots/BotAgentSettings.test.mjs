@@ -84,10 +84,10 @@ test('a bot saves picks one after another, so the last pick is the one kept', as
 
 test('a withdrawn bot model stays visible and replaceable once the account lists alternatives', () => {
   const current = { ...bot, agent: 'antigravity', model: 'neon-high' }
-  expect(picker({ current }).html).not.toContain('unavailable')
-  expect(picker({ current, models: [{ value: 'neon', aliases: ['neon-high'] }] }).html).not.toContain('unavailable')
+  expect(picker({ current }).html).not.toContain('no longer listed')
+  expect(picker({ current, models: [{ value: 'neon', aliases: ['neon-high'] }] }).html).not.toContain('no longer listed')
   const select = picker({ current, models: [{ value: 'helium' }] })
-  expect(select.html).toContain('unavailable with the current sign-in')
+  expect(select.html).toContain('no longer listed')
   expect(select.value).toBe('neon-high')
   expect(select.disabled).toBe(false)
 })

@@ -94,7 +94,12 @@ func PendingAgentAuthStatus(name string, cfg AgentConfig, root string, env map[s
 func ProbeAgentAuthWithProviders(name string, cfg AgentConfig, root string, env map[string]string, providers map[string]provider.ModelProviderConfig) AgentAuthStatus {
 	name = CanonicalAgentName(name)
 	if name == AgentJaz && cfg.BuiltinBridge {
-		return AgentAuthStatus{Authenticated: true, AuthKind: AuthKindNone, AuthMode: AuthModeAuto, RefreshOwner: RefreshOwnerAgentCLI}
+		var key resolvedAgentAuth
+		key.resolveAPIKey(name, root, env)
+		return AgentAuthStatus{
+			Authenticated: true, AuthKind: AuthKindNone, AuthMode: AuthModeAuto, RefreshOwner: RefreshOwnerAgentCLI,
+			APIKey: key.APIKey, APIKeyConfigured: key.APIKeySet,
+		}
 	}
 	if cfg.Local {
 		return AgentAuthStatus{

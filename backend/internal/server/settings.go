@@ -66,12 +66,8 @@ func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, agentSettingsValidationStatus(err), err)
 			return
 		}
-		if status, err := s.applyRuntimeKeyUpdates(r, input.ProviderKeys, input.ACPKeys); err != nil {
+		if status, err := s.applyRuntimeKeyUpdates(r, input.ProviderKeys, input.ACPKeys, &normalized); err != nil {
 			writeError(w, status, err)
-			return
-		}
-		if err := s.validateEnabledACPAgentAuth(normalized); err != nil {
-			writeError(w, http.StatusBadRequest, err)
 			return
 		}
 		saved, err := agentsettings.SaveAgentDefaults(store, normalized)
@@ -249,7 +245,8 @@ func modelProviderIDs(providers []settingsModelProvider) []string {
 	return ids
 }
 
-func (s *Server) validateEnabledACPAgentAuth(defaults agentsettings.AgentDefaults) error {
+func (s *Server) validateEnabledACPAgentAuth(defaults agentsettings.AgentDefaults, updates map[string]string) error {
+	providers := s.modelProviders()
 	for _, name := range s.allACPAgentNames() {
 		name = acp.CanonicalAgentName(name)
 		current, ok := defaults.ACP[name]
@@ -263,12 +260,12 @@ func (s *Server) validateEnabledACPAgentAuth(defaults agentsettings.AgentDefault
 		if !enabledACPAgentRequiresAuth(name, cfg) {
 			continue
 		}
-		auth := acp.ProbeAgentAuthWithProviders(name, cfg, s.runtimeRoot(), nil, s.modelProviders())
+		env := acp.PendingAgentKeyEnv(name, cfg, updates, providers)
+		auth, readiness := acp.ProbeAuthAndReadinessWithProviders(name, cfg, s.runtimeRoot(), env, providers)
 		if !auth.Authenticated {
 			reason := firstMessage(auth.Reason, "connect the agent or add an API key")
 			return fmt.Errorf("acp agent %q cannot be enabled without authentication: %s", name, reason)
 		}
-		readiness := acp.ProbeReadinessWithProviders(name, cfg, s.runtimeRoot(), nil, s.modelProviders())
 		if !readiness.Available {
 			return fmt.Errorf("acp agent %q is not ready: %s", name, readiness.Reason)
 		}

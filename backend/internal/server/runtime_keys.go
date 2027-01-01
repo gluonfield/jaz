@@ -3,12 +3,14 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz/backend/internal/acp"
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	"github.com/gluonfield/jaz/backend/internal/provider"
 	"github.com/gluonfield/jaz/backend/internal/runtimeenv"
+	agentsettings "github.com/gluonfield/jaz/backend/internal/settings"
 )
 
 // modelProviders returns a snapshot of the current effective provider set
@@ -54,20 +56,14 @@ func (s *Server) acpKeyUpdates(keys map[string]string) (map[string]string, error
 	if len(keys) == 0 {
 		return map[string]string{}, nil
 	}
-	allowed := map[string]struct{}{}
-	for _, name := range s.allACPAgentNames() {
-		name = acp.CanonicalAgentName(name)
-		if _, ok := acp.AgentAPIKey(name); ok {
-			allowed[name] = struct{}{}
-		}
-	}
+	agents := s.allACPAgentNames()
 	updates := map[string]string{}
 	for name, key := range keys {
 		name = acp.CanonicalAgentName(name)
-		if _, ok := allowed[name]; !ok {
+		spec, ok := acp.AgentAPIKey(name)
+		if !ok || !slices.Contains(agents, name) {
 			return nil, fmt.Errorf("unknown acp agent %q", name)
 		}
-		spec, _ := acp.AgentAPIKey(name)
 		if strings.TrimSpace(key) != "" {
 			updates[spec.SourceEnv] = key
 		}
@@ -75,11 +71,7 @@ func (s *Server) acpKeyUpdates(keys map[string]string) (map[string]string, error
 	return updates, nil
 }
 
-// applyRuntimeKeyUpdates collects model-provider + ACP agent key updates from a
-// request, enforces the host-only guard, and persists them. Returns the HTTP
-// status to use on failure (0 on success) so handlers stay one line. Shared by
-// the settings and onboarding endpoints.
-func (s *Server) applyRuntimeKeyUpdates(r *http.Request, providerKeys, acpKeys map[string]string) (int, error) {
+func (s *Server) applyRuntimeKeyUpdates(r *http.Request, providerKeys, acpKeys map[string]string, defaults *agentsettings.AgentDefaults) (int, error) {
 	keyUpdates, err := s.providerKeyUpdates(providerKeys)
 	if err != nil {
 		return http.StatusBadRequest, err
@@ -93,6 +85,11 @@ func (s *Server) applyRuntimeKeyUpdates(r *http.Request, providerKeys, acpKeys m
 	}
 	if len(keyUpdates) > 0 && !s.providerKeySetupAllowed(r) {
 		return http.StatusForbidden, fmt.Errorf("key setup is only available from the backend host")
+	}
+	if defaults != nil {
+		if err := s.validateEnabledACPAgentAuth(*defaults, keyUpdates); err != nil {
+			return http.StatusBadRequest, err
+		}
 	}
 	if err := s.saveRuntimeKeyUpdates(keyUpdates); err != nil {
 		return http.StatusBadRequest, err

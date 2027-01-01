@@ -28,6 +28,7 @@ function menuSide(trigger: DOMRect) {
 
 export function Select({
   value,
+  fallbackLabel,
   options,
   onChange,
   disabled,
@@ -36,6 +37,7 @@ export function Select({
   'aria-label': ariaLabel,
 }: {
   value: string
+  fallbackLabel?: string
   options: SelectOption[]
   onChange: (value: string) => void
   disabled?: boolean
@@ -53,11 +55,9 @@ export function Select({
   const rect = useAnchorRect(open, { anchor: triggerRef, menu: menuRef, onClose: () => setOpen(false) })
   const placed = usePlacement(menuRef, rect, 'below', 4, MENU_HEIGHT)
   const slide = reduce ? 0 : placed?.side === 'above' ? 4 : -4
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  )
-  const current = options[selectedIndex] ?? options[0]
+  const index = options.findIndex((option) => option.value === value)
+  const selectedIndex = Math.max(0, index)
+  const label = options[index]?.label ?? fallbackLabel ?? options[0]?.label
 
   const closeMenu = (restoreFocus = true) => {
     setOpen(false)
@@ -119,7 +119,7 @@ export function Select({
         }}
         className={`flex items-center gap-2 transition-colors duration-150 disabled:cursor-default disabled:opacity-50 ${TRIGGER[variant]} ${className}`}
       >
-        <span className="truncate">{current?.label}</span>
+        <span className="truncate">{label}</span>
         <ChevronDown size={13} className="shrink-0 text-ink-3" />
       </button>
       {createPortal(

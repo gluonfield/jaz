@@ -563,6 +563,8 @@ func AgentAPIKey(name string) (AgentAPIKeySpec, bool) {
 
 func resolveAgentAPIKeySpec(name string) (AgentAPIKeySpec, bool) {
 	switch CanonicalAgentName(name) {
+	case AgentJaz:
+		return AgentAPIKeySpec{SourceEnv: "JAZ_ACP_GEMINI_API_KEY", TargetEnv: "GEMINI_API_KEY"}, true
 	case AgentCodex:
 		return AgentAPIKeySpec{SourceEnv: "JAZ_ACP_CODEX_API_KEY", TargetEnv: "OPENAI_API_KEY"}, true
 	case AgentClaude:

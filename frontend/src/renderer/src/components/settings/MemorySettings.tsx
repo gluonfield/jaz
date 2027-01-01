@@ -24,7 +24,7 @@ import {
 } from '@/lib/api/memory'
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import type { MemoryHorizon, MemoryQueueStatus, MemoryStatus, MemoryTask } from '@/lib/api/types'
-import { enabledACPAgents, runtimeModelState } from '@/lib/agentRuntimes'
+import { localPickerAgents, runtimeModelState } from '@/lib/agentRuntimes'
 import { ReasoningEffortSlider } from '@/components/acp/ReasoningEffortSlider'
 import { modelSuggestionFor } from '@/lib/models'
 import { useModelReasoningState } from '@/lib/modelReasoning'
@@ -267,7 +267,7 @@ function LocalMemorySettings() {
   const horizons = memory.horizons
   const activeName = activeHorizon ?? horizons[0]?.name
   const active = horizons.find((h) => h.name === activeName)
-  const memoryAgents = enabledACPAgents(agentSettings.data)
+  const memoryAgents = localPickerAgents(agentSettings.data).agents
   const staleMemoryAgent = selectedMemoryAgent && !memoryAgents.includes(selectedMemoryAgent)
   const memoryAgentOptions = [
     { value: '', label: 'Not selected' },

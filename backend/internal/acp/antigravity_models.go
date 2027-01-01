@@ -31,7 +31,7 @@ const (
 )
 
 var (
-	errAntigravitySignedOut        = errors.New("Sign in with Antigravity")
+	errAntigravitySignedOut        = errors.New("Sign in with Google in Settings → Agents (ACP) → Antigravity.")
 	errAntigravityProbeUnavailable = errors.New("Could not verify the Antigravity connection. Try again shortly.")
 	antigravityProbes              = struct {
 		sync.Mutex
@@ -91,8 +91,6 @@ func antigravityModels(ctx context.Context, env map[string]string) (AgentModelCa
 	return cloneAgentModelCatalog(result.catalog), nil
 }
 
-// nativeModels are the models an agent lists for its own account, nil for one
-// Jaz's catalogue describes.
 func antigravityProbeKey(path string, env map[string]string) string {
 	return path + "\x00" + env["HOME"]
 }

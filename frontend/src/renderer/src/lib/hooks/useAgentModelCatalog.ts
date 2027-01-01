@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { agentLabel } from '@/lib/agentLabel'
-import { enabledACPAgents, runtimeModelState } from '@/lib/agentRuntimes'
+import { localPickerAgents, runtimeModelState } from '@/lib/agentRuntimes'
 import { resolveCloudModelSelection } from '@/lib/api/cloudThreads'
 import { agentSettingsQuery } from '@/lib/api/settings'
 import type { ReasoningEffortOption } from '@/lib/api/types'
 import { useCloudSession, useIsCloudOnly } from '@/lib/cloudSession'
+import { useExperimentalFeatures } from '@/lib/experimentalFeatures'
 import { useCloudModelProfilesQuery } from '@/lib/hooks/useCloudCatalogQueries'
 import type { ModelPickerOption, PickerAgentOption } from '@/lib/modelPicker'
 import { useModelReasoningState } from '@/lib/modelReasoning'
@@ -44,6 +45,7 @@ export interface AgentModelCatalogResult {
   defaultAgent: string
   model: string
   modelSuggestions: ModelPickerOption[]
+  modelsError?: string
   effort: string
   requestedEffort: string
   effortOptions: ReasoningEffortOption[]
@@ -65,7 +67,10 @@ export function useAgentModelCatalog(input: AgentModelCatalogInput = {}): AgentM
     () => (usingCloud ? (cloudProfilesQuery.data ?? []) : []),
     [cloudProfilesQuery.data, usingCloud],
   )
-  const localAgents = useMemo(() => enabledACPAgents(settings), [settings])
+  const experimental = useExperimentalFeatures()
+  const currentAgent = input.agent ?? ''
+  const localAgents = useMemo(() => localPickerAgents(settings, experimental).agents, [settings, experimental])
+  const localAgent = localAgents.includes(currentAgent) ? currentAgent : ''
   const cloudSelection = useMemo(
     () =>
       usingCloud
@@ -78,44 +83,27 @@ export function useAgentModelCatalog(input: AgentModelCatalogInput = {}): AgentM
         : null,
     [cloudProfiles, input.agent, input.effort, input.model, input.provider, usingCloud],
   )
-  const localRuntime = runtimeModelState(settings, input.agent ?? '', input.provider)
+  const localRuntime = runtimeModelState(settings, localAgent, input.provider)
   const localModel = input.model || localRuntime.defaultModel
   const localReasoning = useModelReasoningState({
-    settings: usingCloud ? undefined : settings,
-    agent: usingCloud ? '' : (input.agent ?? ''),
+    settings,
+    agent: localAgent,
     model: localModel,
     reasoningEffort: input.effort ?? '',
     provider: localRuntime.provider,
   })
 
   const agents = usingCloud ? (cloudSelection?.agents ?? []) : localAgents
-  const currentAgent = input.agent ?? ''
   const agent = usingCloud ? (cloudSelection?.profileId || currentAgent) : currentAgent
   const defaultAgent = usingCloud
     ? (cloudSelection?.profileId ?? '')
-    : (localAgents.includes(currentAgent) ? currentAgent : (localAgents[0] ?? ''))
+    : localAgent || localAgents[0] || ''
   const ready = usingCloud ? (!cloud.active || cloudProfilesQuery.isSuccess) : settingsQuery.isSuccess
 
   const agentOptions = useMemo<AgentSelectOption[]>(() => {
-    if (usingCloud) {
-      const options = cloudProfiles.map((profile) => ({
-        value: profile.profile_id,
-        label: profile.display_name || profile.provider || profile.profile_id,
-      }))
-      const lowered = currentAgent.toLowerCase()
-      const known =
-        !currentAgent ||
-        cloudProfiles.some(
-          (profile) =>
-            profile.profile_id === currentAgent ||
-            profile.provider === lowered ||
-            (profile.agent ?? '').toLowerCase() === lowered,
-        )
-      return known ? options : [{ value: currentAgent, label: agentLabel(currentAgent) }, ...options]
-    }
-    const list = !currentAgent || localAgents.includes(currentAgent) ? localAgents : [currentAgent, ...localAgents]
-    return list.map((id) => ({ value: id, label: agentLabel(id) }))
-  }, [cloudProfiles, currentAgent, localAgents, usingCloud])
+    const items: PickerAgentOption[] = cloudSelection?.agentItems ?? localAgents.map((id) => ({ id }))
+    return items.map(({ id, label }) => ({ value: id, label: label || agentLabel(id) }))
+  }, [cloudSelection, localAgents])
 
   const pickAgent = (nextAgent: string): PickedAgentSelection => {
     if (usingCloud) {
@@ -152,6 +140,7 @@ export function useAgentModelCatalog(input: AgentModelCatalogInput = {}): AgentM
     agent,
     defaultAgent,
     model: usingCloud ? (cloudSelection?.model ?? '') : localModel,
+    modelsError: localReasoning.modelsError,
     modelSuggestions: usingCloud ? (cloudSelection?.modelSuggestions ?? []) : localReasoning.modelSuggestions,
     effort: usingCloud ? (cloudSelection?.effort ?? '') : localReasoning.effectiveReasoningEffort,
     requestedEffort: usingCloud ? (cloudSelection?.effort ?? '') : input.effort || localRuntime.defaultEffort,

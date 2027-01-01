@@ -199,7 +199,7 @@ func TestJazExpiredLoginsCannotStartOrBecomeDefaults(t *testing.T) {
 		groups[item.Group] = item
 	}
 	model, ok := findCapabilityModel(catalog.Models, catalog.DefaultModel)
-	if !ok || model.Group != "Antigravity" || model.Unavailable != "" {
+	if !ok || model.Group != "Antigravity / Gemini" || model.Unavailable != "" {
 		t.Fatalf("unexpected default %q", catalog.DefaultModel)
 	}
 	for _, group := range []string{"Claude", "Grok"} {
@@ -210,5 +210,23 @@ func TestJazExpiredLoginsCannotStartOrBecomeDefaults(t *testing.T) {
 		if err := m.CheckSpawn(SpawnRequest{ACPAgent: AgentJaz, Model: expired.Value}); err == nil || !strings.Contains(err.Error(), expired.Unavailable) {
 			t.Fatalf("%s rejected inconsistently: %v", group, err)
 		}
+	}
+}
+
+func TestJazDoesNotUseAntigravityLoginForDirectGemini(t *testing.T) {
+	t.Setenv("JAZ_ACP_GEMINI_API_KEY", "")
+	agents := BuiltinAgents()
+	agy := antigravityConfig(t, "", "", antigravityListing)
+	m := NewManager(nil, Config{Root: t.TempDir(), Agents: AgentCatalog{
+		AgentJaz: agents[AgentJaz], AgentAntigravity: agy,
+	}, ModelCatalog: modelcatalog.NewService(nil)}, nil)
+	defer m.Close()
+	native, err := m.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentAntigravity})
+	if err != nil || len(native.Agents) != 1 || len(native.Agents[0].Models) == 0 || native.Agents[0].ModelsError != "" {
+		t.Fatalf("native account unavailable: %+v %v", native, err)
+	}
+	direct, err := m.AgentOptions(t.Context(), AgentOptionsRequest{Agent: AgentJaz})
+	if err != nil || len(direct.Agents) != 1 || len(direct.Agents[0].Models) != 0 || direct.Agents[0].DefaultModel != "" {
+		t.Fatalf("native account advertised as direct Gemini: %+v %v", direct, err)
 	}
 }

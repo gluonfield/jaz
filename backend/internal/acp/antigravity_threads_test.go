@@ -141,14 +141,14 @@ func TestAgentOptionsListTheAntigravityAccountsModels(t *testing.T) {
 func TestAgentOptionsKeepOtherAgentsWhenAntigravityCannotListModels(t *testing.T) {
 	manager := &Manager{
 		cfg:    Config{ModelCatalog: modelcatalog.NewService(nil)},
-		agents: AgentCatalog{AgentAntigravity: antigravityConfig(t, "", "", ""), AgentClaude: {}},
+		agents: AgentCatalog{AgentAntigravity: antigravityConfig(t, "neon-high", "high", ""), AgentClaude: {}},
 	}
 	out, err := manager.AgentOptions(t.Context(), AgentOptionsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, options := range out.Agents {
-		if options.Name == AgentAntigravity && (len(options.Models) != 0 || options.ModelsError != errAntigravityProbeUnavailable.Error()) {
+		if options.Name == AgentAntigravity && (len(options.Models) != 0 || options.DefaultModel != "" || options.DefaultReasoningEffort != "" || options.ModelsError != errAntigravityProbeUnavailable.Error()) {
 			t.Fatalf("antigravity does not say why it lists no models: %#v", options)
 		}
 		if options.Name == AgentClaude && (len(options.Models) == 0 || options.ModelsError != "") {
@@ -164,7 +164,7 @@ func TestAgentOptionsReportWithdrawnAntigravityDefault(t *testing.T) {
 	client, _, _ := threadTools(t, AgentAntigravity, antigravityConfig(t, "neon-high", "medium", "helium-high\tHelium (High)\n"))
 	out := structuredContent[AgentOptionsOutput](t, callThreadTool(t, client, ToolListAgentOptions, map[string]any{"agent": AgentAntigravity}))
 	got := out.Agents[0]
-	if got.DefaultModel != "" || got.DefaultReasoningEffort != "" || !strings.Contains(got.ModelsError, "neon-high") || len(got.Models) != 1 || got.Models[0].Model != "helium" {
+	if got.DefaultModel != "" || got.DefaultReasoningEffort != "" || !strings.Contains(got.ModelsError, "neon-high") || strings.Contains(got.ModelsError, "sign-in") || len(got.Models) != 1 || got.Models[0].Model != "helium" {
 		t.Fatalf("unavailable default hid the available choice or looked usable: %+v", got)
 	}
 }

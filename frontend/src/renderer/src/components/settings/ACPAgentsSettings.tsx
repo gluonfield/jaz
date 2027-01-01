@@ -31,6 +31,7 @@ import {
   normalizeACPAgentsEnabled,
   selectableACPModelProviders,
   selectedACPModelProvider,
+  visibleACPAgent,
 } from '@/lib/agentRuntimes'
 import { cloneAgentSettings } from '@/lib/agentSettings'
 import { disconnectACPAuth, startACPAuthLogin } from '@/lib/api/settings'
@@ -41,6 +42,7 @@ import type {
   AgentSettings as AgentSettingsData,
   ModelProviderOption,
 } from '@/lib/api/types'
+import { useExperimentalFeatures } from '@/lib/experimentalFeatures'
 import { useACPLoginPolling } from '@/lib/hooks/useACPLoginPolling'
 import { useModelReasoningState } from '@/lib/modelReasoning'
 import { keys } from '@/lib/query/keys'
@@ -89,6 +91,7 @@ function hasInvalidACPProvider(settings: AgentSettingsData): boolean {
 }
 
 export function ACPAgentsSettings({ onOpenProviders }: { onOpenProviders: () => void }) {
+  const experimental = useExperimentalFeatures()
   const { install, pending } = useACPInstall()
   const { settings, draft, setDraft, applyDisconnect, save, dirty } = useAgentSettingsDraft('agent settings', pending.length > 0)
   // This screen owns extra mutations (sign-in, disconnect) beyond the shared save.
@@ -161,7 +164,7 @@ export function ACPAgentsSettings({ onOpenProviders }: { onOpenProviders: () => 
         <SkeletonRows count={3} />
       ) : (
         <div className="flex flex-col gap-3">
-          {draft.agents.map((agent) => (
+          {draft.agents.filter((agent) => visibleACPAgent(agent, experimental)).map((agent) => (
             <ACPAgentRow
               key={agent}
               agent={agent}
@@ -226,7 +229,9 @@ function ACPAgentRow({
   const providerOptions = selectableACPModelProviders(settings, agent)
   const selectedProvider = selectedACPModelProvider(settings, agent)
   const selectedProviderNativeAuth = acpProviderUsesNativeAuth(settings, agent, current.model_provider)
-  const showAuthPanel = supportsAuth && (!usesModelProvider || selectedProviderNativeAuth)
+  const showAuthPanel = supportsAuth
+    ? !usesModelProvider || selectedProviderNativeAuth
+    : Boolean(authStatus?.api_key?.source_env)
   const providerReady = acpAgentEnableable(settings, agent)
   const checkingConnection = !installation && authStatus?.checking
   const enableDescription = installation
@@ -355,12 +360,8 @@ function ACPAgentRow({
               onAPIKeyChange={(value) =>
                 onChange({
                   ...settings,
-                  // Adding a key connects the agent — enable it so it's usable.
-                  acp: value.trim() ? { ...settings.acp, [agent]: { ...current, enabled: true } } : settings.acp,
-                  acp_keys: {
-                    ...(settings.acp_keys ?? {}),
-                    [agent]: value,
-                  },
+                  acp: supportsAuth && value.trim() ? { ...settings.acp, [agent]: { ...current, enabled: true } } : settings.acp,
+                  acp_keys: { ...settings.acp_keys, [agent]: value },
                 })
               }
             />
@@ -462,8 +463,7 @@ function AgentAuthPanel({
   onDisconnect: () => void
   onAPIKeyChange: (value: string) => void
 }) {
-  const apiKeyEnv = status?.api_key?.source_env
-  const canKey = Boolean(apiKeyEnv)
+  const canKey = Boolean(status?.api_key?.source_env)
   const canLogin = Boolean(status?.login_command && status.login_command_available)
   const keyCopy = agentAPIKeyCopy(agent, authProviderLabel(agent), Boolean(status?.api_key_configured))
   const hasDraftKey = apiKeyValue.trim().length > 0
@@ -474,6 +474,33 @@ function AgentAuthPanel({
   useEffect(() => {
     if (canKey && !canLogin && method === 'login') setMethod('key')
   }, [canKey, canLogin, method])
+
+  if (status?.checking && !running) {
+    return <p role="status" className="text-[12px] text-ink-2">Checking connection…</p>
+  }
+
+  const keyField = (label: string, placeholder: string, className: string) => (
+    <Input
+      type="password"
+      value={apiKeyValue}
+      disabled={disabled}
+      onChange={(event) => onAPIKeyChange(event.target.value)}
+      placeholder={placeholder}
+      autoComplete="off"
+      spellCheck={false}
+      className={className}
+      aria-label={label}
+    />
+  )
+  if (status?.api_key?.target_env === 'GEMINI_API_KEY') {
+    const label = 'Gemini API key'
+    const placeholder = status.api_key_configured ? 'Key saved · paste to replace' : 'Paste a Gemini API key'
+    return (
+      <SettingsRow title={label} description="Jaz uses an API key for Gemini. Choose Antigravity to use your Google sign-in.">
+        {keyField(label, placeholder, rowControlClass)}
+      </SettingsRow>
+    )
+  }
 
   const connected = status?.authenticated && !(agent === 'antigravity' && running)
   if (connected && status.ready === false) {
@@ -578,17 +605,7 @@ function AgentAuthPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <Input
-            type="password"
-            value={apiKeyValue}
-            disabled={disabled}
-            onChange={(event) => onAPIKeyChange(event.target.value)}
-            placeholder={keyCopy.placeholder}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-8 rounded-full bg-bg px-3 py-0 font-mono text-[12px]"
-            aria-label={`${agentLabel(agent)} API key`}
-          />
+          {keyField(`${agentLabel(agent)} API key`, keyCopy.placeholder, 'h-8 rounded-full bg-bg px-3 py-0 font-mono text-[12px]')}
           <p className="text-[12px] text-ink-3">
             {keyCopy.description}
           </p>

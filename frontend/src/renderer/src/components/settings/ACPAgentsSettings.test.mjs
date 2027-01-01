@@ -12,3 +12,10 @@ test('Pay-as-you-go keeps its project and prevents a second login while the brow
     },
   })
 }, 30_000)
+
+test('Antigravity stays connected while a Gemini API key enables direct models in Jaz', async () => {
+  expect(await offscreen('gemini-key', null)).toEqual({
+    seen: false,
+    result: { nativeConnected: true, locked: true, saved: true, masked: true, nativeReady: true },
+  })
+}, 20_000)

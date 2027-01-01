@@ -5,6 +5,7 @@ import { ModelSelect } from '@/components/session/ModelSelect'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Popover } from '@/components/ui/Popover'
 import { Select } from '@/components/ui/Select'
+import { agentLabel } from '@/lib/agentLabel'
 import { pluginsQuery } from '@/lib/api/plugins'
 import type { AgentSessionState, Bot } from '@/lib/api/types'
 import { useIsCloudViewer } from '@/lib/cloudSession'
@@ -37,7 +38,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
   const catalog = useAgentModelCatalog({ agent, model: shown.model, effort: shown.effort })
   const selectValue = catalog.agent
   const selectOptions = catalog.agentOptions
-  const unavailable = !catalog.usingCloud && unavailableModelMessage(agent, catalog.model, catalog.modelSuggestions)
+  const unavailable = !catalog.usingCloud && unavailableModelMessage(agent, catalog.model, catalog.modelSuggestions, catalog.modelsError)
   const effortOptions = pickerEffortOptions(catalog.effortOptions)
   const effort = unavailable ? shown.effort || catalog.effort : catalog.effort
   const inheritsAll = bot.plugins === undefined
@@ -68,6 +69,7 @@ export function BotAgentSettings({ bot, agentSession, working }: { bot: Bot; age
           variant="plain"
           className="h-10"
           value={selectValue}
+          fallbackLabel={agentLabel(agent)}
           options={selectOptions}
           disabled={disabled || selectOptions.length === 0}
           onChange={(next) => {

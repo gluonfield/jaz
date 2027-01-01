@@ -17,7 +17,7 @@ type jazRoute struct {
 var jazRoutes = []jazRoute{
 	{AgentCodex, "OpenAI", "openai"},
 	{AgentClaude, "Claude", "anthropic"},
-	{AgentAntigravity, "Antigravity", "gemini"},
+	{AgentAntigravity, "Antigravity / Gemini", "gemini"},
 	{AgentGrok, "Grok", "grok"},
 }
 

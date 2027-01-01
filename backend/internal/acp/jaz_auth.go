@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gluonfield/jaz-harness/auth"
@@ -43,10 +44,13 @@ func (m *Manager) jazProfile(ctx context.Context, route jazRoute, cfg AgentConfi
 		profile.APIKey = token
 		profile.BearerAuth = true
 	case AgentAntigravity:
-		// agy owns a CLI-only grant. A Gemini API key must be configured explicitly.
-		profile.APIKey = cfg.Env["GEMINI_API_KEY"]
+		// agy owns its Google grant. The harness calls the Gemini API directly.
+		profile.APIKey, _ = explicitAgentAPIKey(AgentJaz, root, m.cfg.Env)
 		if profile.APIKey == "" {
-			return profile, errors.New("Gemini key required")
+			profile.APIKey = strings.TrimSpace(cfg.Env["GEMINI_API_KEY"])
+		}
+		if profile.APIKey == "" {
+			return profile, errors.New("Add a Gemini API key in Settings → Agents (ACP) → Jaz.")
 		}
 	case AgentGrok:
 		login := resolveGrokAuth(cfg.Auth, cfg, root, m.cfg.Env)

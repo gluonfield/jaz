@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  acpAgentChecking,
   acpAgentEnableable,
   acpAgentModelsReady,
   acpStatusPending,
-  enabledACPAgents,
-  enabledACPAgentsChecking,
+  localPickerAgents,
   normalizeACPAgentsEnabled,
   selectableACPModelProviders,
   runtimeModelState,
@@ -70,11 +68,11 @@ test('saving settings preserves enabled preference throughout an ACP upgrade', (
   for (const state of ['missing', 'downloading', 'failed']) {
     settings.acp_auth.codex.managed_adapter.state = state
     expect(acpStatusPending(settings.acp_auth.codex)).toBe(state === 'downloading')
-    expect(enabledACPAgents(settings)).toEqual([])
+    expect(localPickerAgents(settings).agents).toEqual([])
     expect(normalizeACPAgentsEnabled(settings).acp.codex.enabled).toBe(true)
   }
   settings.acp_auth.codex.managed_adapter.state = 'ready'
-  expect(enabledACPAgents(settings)).toEqual(['codex'])
+  expect(localPickerAgents(settings).agents).toEqual(['codex'])
 })
 
 test.each(['copilot', 'claude', 'custom'])('%s discovery trusts server readiness, never draft credentials', (agent) => {
@@ -134,15 +132,16 @@ test('a slow checking agent does not block fast ready agents from appearing', ()
       antigravity: { authenticated: false, ready: false, checking: true },
     },
   }
-  expect(enabledACPAgents(settings)).toEqual(['codex', 'claude'])
-  expect(acpAgentChecking(settings, 'antigravity')).toBe(true)
-  expect(acpAgentChecking(settings, 'codex')).toBe(false)
-  expect(enabledACPAgentsChecking(settings)).toBe(true)
+  expect(localPickerAgents(settings)).toEqual({ agents: ['codex', 'claude'], checking: true, preferredChecking: false })
+  expect(localPickerAgents(settings, false, 'antigravity')).toEqual({
+    agents: ['codex', 'claude', 'antigravity'], checking: true, preferredChecking: true,
+  })
   expect(acpStatusPending(settings.acp_auth.antigravity)).toBe(true)
 
   settings.acp_auth.antigravity = { authenticated: true, ready: true }
-  expect(enabledACPAgents(settings)).toEqual(['codex', 'claude', 'antigravity'])
-  expect(enabledACPAgentsChecking(settings)).toBe(false)
+  expect(localPickerAgents(settings)).toEqual({
+    agents: ['codex', 'claude', 'antigravity'], checking: false, preferredChecking: false,
+  })
   expect(acpStatusPending(settings.acp_auth.antigravity)).toBe(false)
 })
 

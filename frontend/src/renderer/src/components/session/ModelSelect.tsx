@@ -67,16 +67,18 @@ function ModelList({
           />
         </label>
       ) : null}
-      <div role="menu" aria-label="Models" className={`overflow-x-hidden overflow-y-auto px-1 ${grouped ? 'h-64 max-h-[calc(100dvh-16rem)]' : 'h-40'}`}>
+      <div role="menu" aria-label="Models" className={`overflow-x-hidden overflow-y-auto px-1 ${grouped ? 'h-72 max-h-[calc(100dvh-16rem)]' : 'h-40'}`}>
         {[...groups].map(([name, entries]) => (
           <div key={name ?? ''} role="group" aria-label={name}>
             {name ? (
-              <div className="flex min-h-8 items-center justify-between gap-3 px-2.5 text-[12px] font-medium text-ink">
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 px-2.5 py-1.5 text-[12px] font-medium text-ink">
                 <span className="flex items-center gap-2">
                   <AgentLogo agent={name} size={14} />
                   {name}
                 </span>
-                <span className="text-right text-[11px] font-normal text-ink-3">{entries[0].unavailable}</span>
+                {entries[0].unavailable ? (
+                  <span className="text-[11px] font-normal leading-4 text-balance text-ink-2">{entries[0].unavailable}</span>
+                ) : null}
               </div>
             ) : null}
             {entries.filter((model) => !model.unavailable).map((model) => {
@@ -143,7 +145,7 @@ export function ModelSelect({
   const activeAgentItem = agent?.items?.find((item) => item.id === agent.value)
   const activeAgentLogo = activeAgentItem?.logoAgent || agent?.value || ''
   const activeAgentLabel = activeAgentItem?.label || (agent ? agentLabel(agent.value) : '')
-  disabled ||= (!tabs && suggestions.length === 0 && effortOptions.length === 0 && !fastMode)
+  disabled ||= (!tabs && suggestions.length === 0 && effortOptions.length === 0 && !fastMode && !modelError)
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (disabled) setOpen(false)

@@ -70,7 +70,8 @@ Object.assign(window, { consentChecks: {
   settings() {
     const shareTelemetry = document.querySelector('[role="switch"][aria-label="Share telemetry"]')
     check(shareTelemetry?.getAttribute('aria-checked') === 'true', 'Settings reflects the saved opt-in')
-    check(!showing('Enable experimental features'), 'General Settings has no experimental toggle')
+    const experimental = document.querySelector('[role="checkbox"][aria-label="Experimental features"]')
+    check(experimental?.getAttribute('aria-checked') === 'false', 'Experimental features default to off')
     click('Share telemetry')
     telemetry.loopRunStarted()
     check(events.join() === 'app_opened', 'Disabling in Settings stops capture')
