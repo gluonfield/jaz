@@ -32,6 +32,7 @@ function Panel() {
         session={session}
         panel={panel}
         canvas={() => null}
+        thread={() => null}
         newTab={<NewTabPage session={session} messages={messages} events={[]} readCanvas={false} working={false} onAdd={panel.addTab} onOpenFile={panel.openFile} onOpenURL={panel.openPreview} />}
         subagents={[]}
         spawnedThreads={[]}

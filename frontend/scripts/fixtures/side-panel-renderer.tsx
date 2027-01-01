@@ -85,6 +85,7 @@ function Panel() {
           session={session}
           panel={state}
           canvas={() => null}
+          thread={() => null}
           newTab={null}
           subagents={[]}
           spawnedThreads={[]}

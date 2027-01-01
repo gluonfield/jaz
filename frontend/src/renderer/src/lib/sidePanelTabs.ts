@@ -1,5 +1,5 @@
 import type { FileReference } from '@shared/fileReader'
-import type { PluginView, PresentationEvent, MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
+import type { ArtifactEvent, PluginView, PresentationEvent, MCPAppEvent, MCPEntrypoint } from '@/lib/api/types'
 import type { OpenedFile } from '@/lib/mcpAppFiles'
 
 export function fileTabId(file: FileReference) {
@@ -14,6 +14,7 @@ export type CanvasTarget = { page: string; item?: string; navigationKey?: string
 
 export type SidePanelTab =
   | { id: string; kind: 'new' | 'preview' | 'terminal' | 'side-chat' | 'swarm' }
+  | { id: string; kind: 'thread'; threadId: string; title: string }
   | { id: string; kind: 'canvas'; target?: CanvasTarget }
   | { id: string; kind: 'diff'; repo?: string }
   | { id: string; kind: 'file'; file: FileReference | null }
@@ -21,12 +22,13 @@ export type SidePanelTab =
   | { id: string; kind: 'app'; app: Pick<MCPEntrypoint, 'server_id' | 'tool' | 'title' | 'icon'>; file?: OpenedFile; call?: Pick<MCPAppEvent, 'arguments' | 'result'> }
   // A view tab shows a plugin's view, drawn from a file in the thread's folder.
   | { id: string; kind: 'view'; view: PanelView }
+  | { id: string; kind: 'widget'; widget: ArtifactEvent }
   | { id: string; kind: 'published-app'; app: PublishedAppRef }
   // The editor of the Cloud environment a setup thread is building.
   | { id: string; kind: 'environment'; environmentId: string }
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
-export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' }>
+export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' | 'thread' | 'widget' }>
 export type NewSidePanelTab = 'new' | 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
 export type SidePanelMode = 'tabs' | 'overview'
 export const OVERVIEW_PANEL_WIDTH = 300
@@ -84,6 +86,10 @@ export function sidePanelTabs(state: SidePanelTabs, action: SidePanelTabAction):
     tabs,
     activeId: state.activeId === action.id ? tabs[Math.min(index, tabs.length - 1)]?.id ?? null : state.activeId,
   }
+}
+
+export function threadTab({ id, title }: { id: string; title: string }): Extract<SidePanelTab, { kind: 'thread' }> {
+  return { id: `thread:${id}`, kind: 'thread', threadId: id, title }
 }
 
 export function publishedAppTab(app: PublishedAppRef): PublishedAppTab {

@@ -1,9 +1,8 @@
-import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react'
-import { motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { botThreadsQuery } from '@/lib/api/bots'
 import { QuestionPermissionCard } from '@/components/session/QuestionPermissionCard'
-import { ThreadView } from '@/components/session/ThreadView'
 import type { BotThreadPage, BotThreadRow, SessionEvent } from '@/lib/api/canonicalThreadTypes'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { relativeTime } from '@/lib/format/time'
@@ -15,7 +14,7 @@ const bands = {
   stopped: 'Stopped',
 }
 
-type Select = (id: string) => void
+type Select = (row: BotThreadRow) => void
 
 export function BotThreads({ page, select, more }: { page: BotThreadPage; select: Select; more: () => void }) {
   return (
@@ -78,7 +77,7 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
         type="button"
         data-worker={row.id}
         aria-expanded={waiting ? open : undefined}
-        onClick={() => waiting ? setOpen(!open) : select(row.id)}
+        onClick={() => waiting ? setOpen(!open) : select(row)}
         title={row.title}
         className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg p-[9px] text-left transition-colors hover:bg-list-hover focus-visible:-outline-offset-2"
       >
@@ -99,7 +98,7 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
         <div className={`bot-thread-band grid ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`} inert={!open}>
           <div className="min-h-0 overflow-hidden">
             <Questions events={row.questions} />
-            <button type="button" onClick={() => select(row.id)}
+            <button type="button" onClick={() => select(row)}
               className="mb-2 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-list-hover hover:text-ink">
               Open thread <ArrowUpRight size={12} aria-hidden />
             </button>
@@ -119,25 +118,9 @@ function Questions({ events }: { events?: SessionEvent[] }) {
   ))
 }
 
-export function BotThread({ id, row, back }: { id: string; row?: BotThreadRow; back: () => void }) {
-  const reduced = useReducedMotion()
-  const present = useIsPresent()
-  return (
-    <motion.div data-thread-input="" className="bot-worker-view absolute inset-y-0 left-0 flex flex-col bg-bg" inert={!present}
-      initial={{ x: 18, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 18, opacity: 0 }}
-      transition={{ duration: reduced ? 0 : 0.24, ease: [0.32, 0.72, 0, 1], opacity: { duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] } }}>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 text-[13px]">
-        <button type="button" autoFocus onClick={back} className="flex cursor-pointer items-center rounded-lg px-2 py-1.5 hover:bg-list-hover">
-          <ChevronLeft size={15} aria-hidden />Back
-        </button>
-        <span className="min-w-0 flex-1 truncate font-medium" title={row?.title}>{row?.title ?? 'Thread'}</span>
-        <Link to="/sessions/$sessionId" params={{ sessionId: id }} className="flex items-center gap-1 text-xs text-ink-2 hover:text-ink">
-          Open full <ExternalLink size={13} aria-hidden />
-        </Link>
-      </header>
-      <div className="relative min-h-0 flex-1 overflow-hidden [--titlebar-height:0px]">
-        <ThreadView sessionId={id} embedded={{ questions: <Questions events={row?.questions?.filter((event) => event.session_id !== id)} /> }} />
-      </div>
-    </motion.div>
-  )
+export function BotThreadQuestions({ botId, threadId }: { botId: string; threadId: string }) {
+  const { data } = useQuery(botThreadsQuery(botId))
+  const row = data?.threads.find((thread) => thread.id === threadId)
+  // The transcript already renders questions asked by the worker itself.
+  return <Questions events={row?.questions?.filter((event) => event.session_id !== threadId)} />
 }

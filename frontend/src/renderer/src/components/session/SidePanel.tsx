@@ -1,5 +1,5 @@
 import { Maximize2, Minimize2 } from 'lucide-react'
-import { useContext, useState, type ReactNode } from 'react'
+import { Activity, useContext, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SidePanelExpansion } from '@/lib/sidePanelSlot'
@@ -11,10 +11,13 @@ import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
 import { PublishedAppPanel } from '@/components/apps/PublishedAppPanel'
 import { EnvironmentEditor } from '@/components/environments/EnvironmentEditor'
 import { ViewPanel } from '@/components/session/ViewPanel'
+import { BotThreadQuestions } from '@/components/bots/BotThreads'
 import { BrowserPanelSlot } from '@/components/browser/BrowserWorkspace'
 import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 import type { TaskSurface } from '@/lib/taskSurface'
+import { ArtifactBlock } from '@/components/session/ArtifactBlock'
+import { SidePanelShell } from '@/components/session/SidePanelShell'
 import { CodeDiffPanel } from '@/components/session/CodeDiffPanel'
 import { FileReaderPanel } from '@/components/session/FileReaderPanel'
 import { OverviewPanel } from '@/components/session/OverviewPanel'
@@ -38,12 +41,13 @@ function TabBody({ id, active, visible, children }: { id: string; active: boolea
 export function SidePanel({
   session, cloudRunId, panel, progress, subagents, spawnedThreads, working, asking,
   sideChatEvents, onAddBrowserAnnotation, onUploadAttachment,
-  onSend, queue, onSendSideChat, overview, overviewLabel, canvas, newTab,
+  onSend, queue, onSendSideChat, overview, overviewLabel, canvas, newTab, thread,
 }: {
   session: Session
   cloudRunId?: string
   canvas: (target?: CanvasTarget) => ReactNode
   newTab: ReactNode
+  thread: (id: string, questions: ReactNode) => ReactNode
   panel: ReturnType<typeof useSidePanelState>
   progress?: TaskSurface
   subagents: ProviderSubagentView[]
@@ -100,6 +104,12 @@ export function SidePanel({
                   onAddBrowserAnnotation={onAddBrowserAnnotation}
                   onUploadAttachment={onUploadAttachment}
                 />
+              ) : tab.kind === 'thread' ? (
+                <Activity mode={visible ? 'visible' : 'hidden'}>
+                  <div data-thread-input="" className="relative h-full overflow-hidden [--titlebar-height:0px]">
+                    {thread(tab.threadId, <BotThreadQuestions botId={session.id} threadId={tab.threadId} />)}
+                  </div>
+                </Activity>
               ) : tab.kind === 'canvas' ? (
                 <div className="canvas-panel relative h-full">{canvas(tab.target)}</div>
               ) : tab.kind === 'terminal' ? (
@@ -112,6 +122,10 @@ export function SidePanel({
                 <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />
               ) : tab.kind === 'app' ? (
                 <MCPAppFrame app={tab.app} file={tab.file} call={tab.call} active={visible} />
+              ) : tab.kind === 'widget' ? (
+                <SidePanelShell scroll className="items-center px-4 pb-4">
+                  <ArtifactBlock artifact={tab.widget} onSendPrompt={visible ? onSend : undefined} />
+                </SidePanelShell>
               ) : tab.kind === 'published-app' ? (
                 <PublishedAppPanel appId={tab.app.id} />
               ) : tab.kind === 'environment' ? (
@@ -160,7 +174,7 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
           {expansion && (
             <Button
               size="sm"
-              className={expanded ? 'h-10! whitespace-nowrap' : 'size-10! px-0!'}
+              className={expanded ? 'h-10! whitespace-nowrap' : 'size-7! rounded-lg! px-0! pointer-coarse:size-10!'}
               aria-label={label}
               title={label}
               onClick={() => expansion.setExpanded(!expanded)}

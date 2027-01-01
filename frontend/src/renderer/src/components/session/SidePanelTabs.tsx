@@ -1,6 +1,6 @@
-import { AppWindow, Box, Copy, PencilRuler, Network, Presentation, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Box, Copy, PencilRuler, Network, Presentation, FileSpreadsheet, FileText, FileType, FolderGit2, Globe, LayoutDashboard, MessageCirclePlus, MessagesSquare, Plus, RotateCw, Terminal, X, type LucideIcon } from 'lucide-react'
 import { motion, Reorder } from 'motion/react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppIcon } from '@/components/apps/AppIcon'
 import { CopyPathMenuRow } from '@/components/session/FileActions'
 import { ActionRow } from '@/components/ui/ActionMenu'
@@ -15,6 +15,7 @@ import type { TabMenuRows } from '@/components/session/SidePanelState'
 
 export const TAB_TYPES = {
   new: { label: 'New tab', icon: Plus },
+  thread: { label: 'Thread', icon: MessagesSquare },
   file: { label: 'Files', icon: FileText },
   'side-chat': { label: 'Side chat', icon: MessageCirclePlus },
   preview: { label: 'Browser', icon: Globe },
@@ -22,6 +23,7 @@ export const TAB_TYPES = {
   diff: { label: 'Code diff', icon: FolderGit2 },
   swarm: { label: 'Swarm', icon: Network },
   canvas: { label: 'Canvas', icon: PencilRuler },
+  widget: { label: 'Widget', icon: LayoutDashboard },
   'published-app': { label: 'Artifact', icon: AppWindow },
   environment: { label: 'Cloud environment', icon: Box },
 }
@@ -32,6 +34,24 @@ export function KindIcon({ kind, path = '' }: { kind: keyof typeof TAB_TYPES; pa
   if (format === 'spreadsheet') return <FileSpreadsheet size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
   const Icon = format === 'docx' ? FileType : TAB_TYPES[kind].icon
   return <Icon size={14} className="shrink-0 text-ink-3" aria-hidden />
+}
+
+function tabLabel(tab: SidePanelTab) {
+  switch (tab.kind) {
+    case 'app': return tab.file?.name ?? tab.app.title
+    case 'view': return tab.view.title
+    case 'widget': return tab.widget.title || TAB_TYPES.widget.label
+    case 'published-app': return tab.app.title
+    case 'thread': return tab.title || TAB_TYPES.thread.label
+    default: return TAB_TYPES[tab.kind].label
+  }
+}
+
+function fadeClippedEdges(strip: HTMLDivElement) {
+  const end = strip.scrollWidth - strip.clientWidth
+  const left = strip.scrollLeft > 0 ? 'transparent, black 12px' : 'black'
+  const right = strip.scrollLeft < end - 1 ? 'black calc(100% - 12px), transparent' : 'black'
+  strip.style.maskImage = end > 0 ? `linear-gradient(to right, ${left}, ${right})` : ''
 }
 
 export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, onAdd, onDuplicate, tabMenu }: {
@@ -57,9 +77,19 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
   const menuTab = tabs[menuIndex]
   const menuBrowser = browsers.find((browser) => browser.id === menuTab?.id)
   const menuPath = menuTab?.kind === 'file' || menuTab?.kind === 'app' ? menuTab.file?.path : undefined
-  useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeId])
+  useLayoutEffect(() => {
+    const strip = list.current
+    const active = strip?.querySelector('[aria-selected="true"]')?.parentElement
+    if (!strip || !active) return
+    const reveal = () => {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      fadeClippedEdges(strip)
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [activeId, tabs.length])
   const focusTab = (id: string) => {
     onSelect(id)
     requestAnimationFrame(() => document.getElementById(`panel-tab-${id}`)?.focus())
@@ -76,18 +106,17 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
   const menuRow = (icon: LucideIcon, label: string, onSelect: () => void) => <ActionRow onClose={closeMenu} action={{ label, icon, onSelect }} />
   return (
     <div className="flex h-11 min-w-0 flex-1 items-center gap-1 px-1">
-      <Reorder.Group as="div" axis="x" values={tabs.map((tab) => tab.id)} onReorder={onReorder} layoutScroll ref={list} role="tablist" aria-label="Side panel tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]">
+      <Reorder.Group as="div" axis="x" values={tabs.map((tab) => tab.id)} onReorder={onReorder} layoutScroll ref={list}
+        role="tablist" aria-label="Side panel tabs" onScroll={(event) => fadeClippedEdges(event.currentTarget)}
+        className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]">
         {tabs.map((tab, index) => {
-          const label = tab.kind === 'app' ? tab.file?.name ?? tab.app.title
-            : tab.kind === 'view' ? tab.view.title
-              : tab.kind === 'published-app' ? tab.app.title
-                : TAB_TYPES[tab.kind].label
+          const label = tabLabel(tab)
           const browser = browsers.find((entry) => entry.id === tab.id)
           const target = browser?.target
           const title = tab.kind === 'file' ? tab.file?.path.split(/[\\/]/).pop() || label : target?.title || target?.displayUrl || label
           const active = activeId === tab.id
           return (
-            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-9 min-w-0 max-w-full shrink-0 select-none items-center rounded-full transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-list-hover font-medium text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
+            <Reorder.Item as="div" value={tab.id} key={tab.id} data-tab-id={tab.id} {...menuTriggers} layout="position" transition={{ layout: { duration: 0 } }} dragMomentum={false} className={`group relative flex h-7 min-w-[min(100%,6.5rem)] max-w-full select-none items-center overflow-hidden rounded-full transition-[background-color,color,box-shadow] duration-150 pointer-coarse:h-10 ${active ? 'bg-list-hover font-medium text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}>
               <motion.button
                 id={`panel-tab-${tab.id}`}
                 type="button"
@@ -106,7 +135,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                       const ids = tabs.map((tab) => tab.id)
                       ids.splice(destination, 0, ids.splice(index, 1)[0])
                       onReorder(ids)
-                      requestAnimationFrame(() => document.getElementById(`panel-tab-${tab.id}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+                      requestAnimationFrame(() => document.getElementById(`panel-tab-${tab.id}`)?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
                     }
                     return
                   }
@@ -124,13 +153,13 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
                     onSelect(tab.id)
                   }
                 }}
-                className="flex h-9 min-w-0 max-w-44 touch-none cursor-grab items-center gap-2 rounded-full pl-2.5 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
+                className="flex h-7 min-w-0 max-w-44 touch-none overflow-hidden cursor-grab items-center gap-2 rounded-full pl-2.5 pr-1 text-xs active:cursor-grabbing pointer-coarse:h-10"
               >
                 {tab.kind === 'preview' ? <Favicon url={browser?.popup ? '' : target?.displayUrl || ''} iconUrl={target?.favicon} />
-                  : tab.kind === 'app' ? <span className="text-ink-3"><AppIcon app={tab.app} size={14} /></span>
+                  : tab.kind === 'app' ? <span className="shrink-0 text-ink-3"><AppIcon app={tab.app} size={14} /></span>
                     : tab.kind === 'view' ? <LayoutDashboard size={14} className="shrink-0 text-ink-3" aria-hidden />
                       : <KindIcon kind={tab.kind} path={tab.kind === 'file' ? tab.file?.path : undefined} />}
-                <span className="truncate">{title}</span>
+                <span className="min-w-0 truncate">{title}</span>
               </motion.button>
               <button type="button" aria-label={`Close ${title}`} title={`Close ${title}`} onPointerDownCapture={(event) => event.stopPropagation()} onClick={() => closeTabs([tab])} className={`mr-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 transition-[background-color,color,opacity,scale] duration-150 hover:bg-list-hover hover:text-ink active:scale-[0.96] pointer-coarse:mr-0 pointer-coarse:size-10 ${active ? '' : 'pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}>
                 <X size={12} />
@@ -139,7 +168,7 @@ export function SidePanelTabs({ tabs, activeId, onSelect, onReorder, onClose, on
           )
         })}
       </Reorder.Group>
-      <IconButton size="sm" className="size-10!" aria-label="New tab" title="New tab" onClick={() => {
+      <IconButton size="sm" className="rounded-lg! pointer-coarse:size-10!" aria-label="New tab" title="New tab" onClick={() => {
         onAdd('new')
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#panel-body-new input')?.focus())
       }}>

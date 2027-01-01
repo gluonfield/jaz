@@ -8,17 +8,20 @@ import { BotDetails } from '@/components/bots/BotDetails'
 import { BrowserWorkspace } from '@/components/browser/BrowserWorkspace'
 import { SidePanelStateProvider } from '@/components/session/SidePanelState'
 import { ThreadView } from '@/components/session/ThreadView'
+import { TooltipLayer } from '@/components/ui/Tooltip'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiServerMode, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { botsQuery } from '@/lib/api/bots'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
-import { TitlebarActionsOutlet, TitlebarProvider, TitlebarSlotOutlet } from '@/lib/titlebar'
+import { TitlebarProvider } from '@/lib/titlebar'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
 import { VoiceProvider } from '@/lib/voice/VoiceProvider'
+import { Route as shell } from '@/routes/__root'
 import { Route as BotRoute } from '@/routes/bots.$botId'
 import { captureBubble, exerciseBotArrivals } from './bot-arrivals'
+import { exercisePanelControls, exerciseTabWidths } from './bot-panel-controls'
 import { exerciseHistoryHydration } from './history-hydration'
 
 export async function exerciseBotChat() {
@@ -47,9 +50,17 @@ export async function exerciseBotChat() {
   let chatEnabled = true
   function ChatRoute() {
     const { message } = route.useSearch()
-    return <TitlebarProvider><BrowserWorkspace><SidePanelStateProvider>
-      <ThreadView sessionId={id} message={message} openDetails={openDetails} details={(view) => <BotDetails bot={bot} focusName={false} {...view} />} chat={chatEnabled ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined} />
-    </SidePanelStateProvider></BrowserWorkspace></TitlebarProvider>
+    return (
+      <TitlebarProvider>
+        <ThreadView
+          sessionId={id}
+          message={message}
+          openDetails={openDetails}
+          details={(view) => <BotDetails bot={bot} focusName={false} {...view} />}
+          chat={chatEnabled ? (view) => <BotChat {...view} bot={bot} bots={[bot]} newBot={false} /> : undefined}
+        />
+      </TitlebarProvider>
+    )
   }
   const rootRoute = createRootRoute()
   const route = createRoute({ getParentRoute: () => rootRoute, path: '/bots/$botId', validateSearch: (search): { message?: number } => ({ message: Number(search.message) || undefined }), component: ChatRoute })
@@ -63,7 +74,23 @@ export async function exerciseBotChat() {
     }, [])
     return null
   }
-  const mount = (current: AnyRouter = router) => flushSync(() => root.render(<StrictMode><StrictProbe /><QueryClientProvider client={client}><ToastProvider><VoiceProvider><SidePanelSlot.Provider value={{ slot, row: element }}><RouterProvider router={current} /></SidePanelSlot.Provider></VoiceProvider></ToastProvider></QueryClientProvider></StrictMode>))
+  const mount = (current: AnyRouter = router) => flushSync(() => root.render(
+    <StrictMode>
+      <StrictProbe />
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <VoiceProvider>
+            <TooltipLayer />
+            <BrowserWorkspace>
+              <SidePanelStateProvider>
+                <SidePanelSlot value={{ slot, row: element }}><RouterProvider router={current} /></SidePanelSlot>
+              </SidePanelStateProvider>
+            </BrowserWorkspace>
+          </VoiceProvider>
+        </ToastProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  ))
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const until = async (label: string, check: () => boolean) => {
     const deadline = performance.now() + 15_000
@@ -177,8 +204,10 @@ export async function exerciseBotChat() {
     await sleep(450)
     const linked = await painted('Bot response 05', 'bot-chat-question-deep-link')
     viewport().scrollTop = viewport().scrollHeight
-    const click = async (label: string) => {
-      const find = () => [...document.querySelectorAll<HTMLElement>('button,a')].find((node) => node.textContent?.trim().startsWith(label))
+    const click = async (label: string, scope: Element = element) => {
+      const find = () => [...scope.querySelectorAll<HTMLElement>('button,a')].find((node) =>
+        node.getBoundingClientRect().height && !node.closest('[inert]') &&
+        (node.getAttribute('aria-label') === label || node.textContent?.trim().startsWith(label)))
       await until('missing control ' + label, () => Boolean(find()))
       const control = find()!
       control.scrollIntoView({ block: 'nearest' })
@@ -199,15 +228,16 @@ export async function exerciseBotChat() {
     await click('Revisit the saved question')
     await until('inline question did not open', () => !!element.querySelector('.bot-thread-row [type=radio]:not([inert] *)'))
     await sleep(350)
-    if (element.querySelector('.bot-worker-view')) throw new Error('Answer navigated away from the row')
+    const strip = () => element.querySelector('[role=tablist][aria-label="Side panel tabs"]')
+    const reading = () => document.getElementById(strip()?.querySelector('[aria-selected=true]')?.getAttribute('aria-controls') ?? '')
+    if (strip() || !element.querySelector('[aria-label="Bot details"]')) throw new Error('Answer navigated away from the row')
     await click('Open thread')
-    const reading = () => element.querySelector('.bot-worker-view')
-    await until('missing worker conversation or composer', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('textarea, [contenteditable=true]') && reading()?.querySelector('input[type=radio]')))
+    await until('missing worker conversation or composer', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('textarea[placeholder="Ask anything…"]') && reading()?.querySelector('input[type=radio]')))
     await sleep(350)
     await window.smoke.capture('bot-chat-thread')
     await emit('A later response while reading the saved question')
     await sleep(350)
-    await click('Back')
+    await click('Details')
     await sleep(350)
     viewport().removeEventListener('scroll', count)
     if (scrolls || viewport().scrollTop !== before) throw new Error('Bot chat: task drill-in moved the conversation')
@@ -243,19 +273,7 @@ export async function exerciseBotChat() {
     // details button, as on iOS, in a Local and a Cloud workspace and in a group.
     flushSync(() => root.render(null))
     const group: Bot = { ...bot, id: 'paint-room', kind: 'group', name: 'Paint Room', members: [id] }
-    content.style.display = 'flex'
     client.setQueryData(botsQuery.queryKey, [bot, group])
-    const shell = createRootRoute({
-      component: () => <TitlebarProvider>
-        <div className="relative flex min-w-0 flex-1 overflow-hidden bg-bg sm:mr-2 sm:mb-2 sm:rounded-[14px] sm:shadow-[var(--shadow-raised)] sm:[--titlebar-height:2.5rem]">
-          <div className="titlebar-drag absolute inset-x-0 top-0 z-shell flex h-10 items-center pr-3 pl-2 bg-gradient-to-b from-bg from-60% to-transparent">
-            <div id="titlebar-slot" className="relative z-shell ml-3 flex min-w-0 flex-1 items-center gap-1.5"><TitlebarSlotOutlet /></div>
-            <div id="titlebar-actions" className="relative z-shell ml-auto flex min-w-0 items-center gap-1.5"><TitlebarActionsOutlet /></div>
-          </div>
-          <main className="min-w-0 flex-1 overflow-y-auto bg-bg pt-[var(--titlebar-height,0px)]"><BrowserWorkspace><SidePanelStateProvider><Outlet /></SidePanelStateProvider></BrowserWorkspace></main>
-        </div>
-      </TitlebarProvider>,
-    })
     const app = createRouter({
       routeTree: shell.addChildren([BotRoute.update({ id: '/bots/$botId', path: '/bots/$botId', getParentRoute: () => shell } as never)]),
       history: createMemoryHistory({ initialEntries: [`/bots/${id}`] }),
@@ -287,17 +305,13 @@ export async function exerciseBotChat() {
       await window.smoke.capture(`bot-pill-${label}-open`)
       if (label.endsWith('-bot')) {
         const mode = label.split('-')[0]
-        const card = () => element.querySelector('.bot-drawer .panel-card')!.getBoundingClientRect()
+        const card = () => element.querySelector('.panel-card')!.getBoundingClientRect()
         const tabs = [...botDetails()!.querySelectorAll('svg')]
-        const list = element.querySelector<HTMLElement>('[role=tabpanel]')!
-        const thread = element.querySelector<HTMLElement>('[data-worker]')!
         const log = paragraph('Bot response 19')!.closest<HTMLElement>('.overflow-y-auto')!
         log.scrollTop = Math.max(1, (log.scrollHeight - log.clientHeight) / 2)
         await sleep(200)
         if (log.scrollTop <= 0) throw new Error('Left chat must already be scrolled')
-        const chatWidth = log.clientWidth
         const chatTop = log.scrollTop
-        const listTop = list.scrollTop
         const initial = card()
         const widths = tabs.map((tab) => tab.getBoundingClientRect().width)
         if (initial.width !== 520 || widths.length !== 4 || widths.some((width) => width < 12)) throw new Error('Missing icons or wrong width ' + [initial.width, ...widths])
@@ -313,36 +327,115 @@ export async function exerciseBotChat() {
           document.documentElement.classList.remove('dark')
         }
         await frames('rest')
-        await click('Revisit the saved question')
+        const resize = () => element.querySelector<HTMLElement>('[aria-label="Resize side panel"]')
+        const waiting = 'Revisit the saved question'
+        await click(waiting)
         await sleep(350)
+        if (!botDetails() || strip()) throw new Error('Inline answer opened a tab')
         await click('Open thread')
-        await until('missing direct thread', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('input[type=radio]')))
-        await sleep(380)
-        const expanded = card()
-        if (expanded.right !== initial.right || expanded.width !== innerWidth / 2 || log.clientWidth !== chatWidth || !reading()?.querySelector('a[href="/sessions/' + worker + '"]')) throw new Error('Unexpected expansion ' + [expanded.right,initial.right,expanded.width,innerWidth,log.clientWidth,chatWidth,reading()?.querySelector('a')?.href])
+        await until('missing worker in the active tab', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('input[type=radio]')))
+        await sleep(450)
+        const tab = strip()?.querySelector('[aria-selected=true]')
+        const composer = reading()?.querySelector<HTMLTextAreaElement>('textarea[placeholder="Ask anything…"]')
+        if (!tab || !client.getQueryData(keys.sessionMessages(worker)) || tab.textContent !== waiting || !composer || !shown(resize()) || botDetails() || element.querySelectorAll('.panel-card').length !== 1) {
+          throw new Error('Expected one native split with the worker tab, resize handle and composer')
+        }
+        const split = card().width
         await frames('thread')
-        await click('Back')
-        await sleep(350)
-        if (card().width !== 520 || document.activeElement !== thread || moved || list.scrollTop !== listTop || log.scrollTop !== chatTop) throw new Error('Lost position or focus ' + [card().width, document.activeElement?.tagName, moved, list.scrollTop, listTop,log.scrollTop,chatTop])
-        await click('Revisit the saved question')
+        resize()!.focus()
+        await window.smoke.key('Left')
+        await until('resize did not widen the thread', () => card().width > split)
+        await sleep(450)
+        const resized = card().width
+        await click('Expand side panel')
+        await until('full view did not replace the split', () => !resize() && card().width > resized)
+        await frames('expanded')
+        const expanded = card().width
+        await click('Exit full view')
+        await until('resized split did not return', () => shown(resize()) && card().width === resized)
+        if (!reading()?.contains(composer)) throw new Error('Expand remounted the worker')
+        const draft = 'Run the ' + mode + ' checks'
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, draft)
+        composer.dispatchEvent(new Event('input', { bubbles: true }))
+        await click('New tab')
+        await until('new tab was not selected', () => Boolean(reading()?.querySelector('[role=combobox]')))
+        await click('Files')
+        await until('files and worker did not share the strip', () => strip()?.querySelector('[aria-selected=true]')?.textContent === 'Files')
+        await click(waiting)
+        await until('worker draft did not survive a tab switch', () => reading()?.contains(composer) === true && composer.value === draft)
+        await frames('files')
+        await click('Close Files')
+        const details = async () => {
+          await click('Details')
+          await until('Bot details did not return', () => shown(botDetails()) && card().width === 520)
+          await sleep(430)
+        }
+        await details()
+        await click(waiting)
         await sleep(320)
+        await click('Open thread')
+        await until('existing worker tab was not selected', () => reading()?.contains(composer) === true)
+        if (strip()?.querySelectorAll('[role=tab]').length !== 1) throw new Error('Duplicate worker tab')
         for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Stopped', 'Compare deployment options']]) {
+          await details()
           if (name !== 'Working') await click(name)
           await sleep(320)
           await click(title)
           await until(name + ' did not open the worker directly', () => Boolean(reading()?.textContent?.includes('Worker report for ' + title)))
-          await sleep(310)
-          await click('Back')
-          await sleep(310)
-          if (!document.activeElement?.textContent?.startsWith(title)) throw new Error('Lost ' + name + ' focus')
+        }
+        if (strip()?.querySelectorAll('[role=tab]').length !== 4) throw new Error('Other worker tabs were lost')
+        await exerciseTabWidths(strip()!, resize()!, frames)
+        await click('Close Compare deployment options')
+        await until('closing the selected worker did not reveal its neighbour', () => Boolean(reading()?.textContent?.includes('Worker report for Publish test summary')))
+        await details()
+        const saved = { id: 'release-checks', title: 'Release checklist', kind: 'artifact' as const, in_library: true, entry_path: 'index.html', updated_at: bot.updated_at }
+        const chart = { id: 'widget:20', title: 'Check duration', updated_at: bot.updated_at, widget: {
+          title: 'Check duration', widget_code: '<svg viewBox="0 0 300 140"><path d="M8 99 Q60 15 150 80 T292 40" fill="none" stroke="#518fdc" stroke-width="4"/></svg>',
+        } }
+        const fetchOriginal = window.fetch
+        window.fetch = async (input, init) => {
+          const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
+          if (path === `/v1/bots/${id}/artifacts`) return Response.json({ items: [saved, chart] })
+          if (path === `/v1/apps/${saved.id}`) return Response.json({ app: saved })
+          if (path === `/v1/apps/${saved.id}/ticket`) return Response.json({ app_id: saved.id, ticket: 'ticket', entry_path: saved.entry_path })
+          if (path === `/app-content/${saved.id}/index.html`) return new Response('<h2>Release checklist</h2><label><input type="checkbox" checked> Run tests</label>')
+          return fetchOriginal(input, init)
+        }
+        try {
+          for (const [kind, title] of [['widget', chart.title], ['app', saved.title]]) {
+            await click('Artifacts', botDetails()!)
+            await click(title)
+            await until(title + ' did not open in the active SidePanel tab', () => Boolean(reading()?.querySelector(`iframe[title="${title}"]`)))
+            if (botDetails() || !shown(resize()) || strip()?.querySelector('[aria-selected=true]')?.textContent !== title) {
+              throw new Error(title + ' bypassed the standard tab strip')
+            }
+            await frames(kind)
+            if (kind === 'widget') await details()
+          }
+          await click(waiting, strip()!)
+          await until('Worker did not return', () => reading()?.contains(composer) === true)
+          const events = keys.sessionEvents(worker)
+          const previous = client.getQueryData<SessionEvent[]>(events) ?? []
+          client.setQueryData<SessionEvent[]>(events, [...previous, {
+            session_id: worker, seq: 80, type: 'artifact', at: bot.updated_at,
+            artifact: { kind: 'app', presented: true, app: saved },
+          }])
+          await click('Open', reading()!)
+          await until('Worker artifact missed its existing tab', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
+          if (strip()?.querySelectorAll('[role=tab]').length !== 5) throw new Error('Worker duplicated the saved app')
+          client.setQueryData(events, previous)
+          await details()
+        } finally {
+          window.fetch = fetchOriginal
         }
         log.removeEventListener('scroll', track)
         if (moved || chatTop !== log.scrollTop) throw new Error('Selecting a thread moved chat')
-        console.warn(JSON.stringify({ splitWidths: { mode, resting:initial.width, expanded:expanded.width, window:innerWidth, icons:widths, scrolls:moved, chatTop } }))
+        console.warn(JSON.stringify({ splitWidths: { mode, resting: initial.width, split, resized, expanded, window: innerWidth, icons: widths, scrolls: moved, chatTop } }))
       }
       pill()!.focus()
       await window.smoke.key('Enter')
       await until(`${label} pill Enter did not close its details`, () => pill()?.getAttribute('aria-expanded') === 'false' && !shown(details()))
+      if (label.endsWith('-bot')) await exercisePanelControls(label)
       return { label, resting, hover }
     }
     const botDetails = () => document.querySelector('[role="tablist"][aria-label="Bot details"]')

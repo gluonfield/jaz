@@ -1,8 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { AppThumbnail } from '@/components/apps/AppThumbnail'
-import { ArtifactBlock } from '@/components/session/ArtifactBlock'
 import type { ThreadDetailsView } from '@/components/session/ThreadView'
 import { botArtifactsQuery } from '@/lib/api/bots'
 import type { BotArtifact } from '@/lib/api/canonicalThreadTypes'
@@ -10,7 +8,6 @@ import { publishedAppTab } from '@/lib/sidePanelTabs'
 
 export function BotArtifacts({ session, onAdd }: ThreadDetailsView) {
   const { data, isPending, isError, isFetching, hasNextPage, fetchNextPage } = useInfiniteQuery(botArtifactsQuery(session.id))
-  const [opened, setOpened] = useState<BotArtifact>()
   const end = useRef<HTMLButtonElement>(null)
   const items = useMemo(() => {
     const records = new Map<string, BotArtifact>()
@@ -25,23 +22,15 @@ export function BotArtifacts({ session, onAdd }: ThreadDetailsView) {
   }, [data])
   useEffect(() => {
     const target = end.current
-    if (!target || isFetching || isError || !hasNextPage || opened) return
+    if (!target || isFetching || isError || !hasNextPage) return
     const observer = new IntersectionObserver(([entry]) => {
       const panel = target.closest('[role=tabpanel]')
       if (entry.isIntersecting && panel?.scrollTop) void fetchNextPage({ cancelRefetch: false })
     })
     observer.observe(target)
     return () => observer.disconnect()
-  }, [fetchNextPage, hasNextPage, isError, isFetching, opened])
+  }, [fetchNextPage, hasNextPage, isError, isFetching])
 
-  if (opened) return (
-    <>
-      <button type="button" className="mb-3 flex cursor-pointer items-center gap-1 text-sm" onClick={() => setOpened(undefined)}>
-        <ChevronLeft size={14} aria-hidden />Back
-      </button>
-      <ArtifactBlock artifact={opened.widget} />
-    </>
-  )
   if (!items.length) {
     if (isError) return <p role="alert" className="text-[13px] text-danger">Couldn’t load artifacts.</p>
     return <p className="p-2 text-[13px] text-ink-3">{isPending ? 'Loading artifacts…' : 'No artifacts yet.'}</p>
@@ -53,7 +42,7 @@ export function BotArtifacts({ session, onAdd }: ThreadDetailsView) {
           key={item.id}
           type="button"
           title={item.title}
-          onClick={() => item.widget ? setOpened(item) : onAdd(publishedAppTab(item))}
+          onClick={() => onAdd(item.widget ? { id: item.id, kind: 'widget', widget: item.widget } : publishedAppTab(item))}
           className="bot-artifact group/card min-w-0 cursor-pointer overflow-hidden rounded-xl text-left transition-colors hover:bg-list-hover"
         >
           <AppThumbnail app={{ ...item, kind: 'artifact' }} html={item.widget?.widget_code} />

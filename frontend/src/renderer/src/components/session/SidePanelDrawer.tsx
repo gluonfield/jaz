@@ -28,7 +28,7 @@ export function SidePanelDrawer({ panel, isMobile, details, children }: {
       </SidePanelExpansion>
     )
   }
-  const width = botDetails ? 'min(532px, max(0px, 100% - 360px))' : panel.widthStyle
+  const width = botDetails ? 'clamp(240px, 100% - 360px, 532px)' : panel.widthStyle
 
   // Keep the split column in flow. Only its card stretches to the workspace
   // row, so the thread never rewraps or loses its scroll position.
@@ -37,7 +37,7 @@ export function SidePanelDrawer({ panel, isMobile, details, children }: {
       width: isMobile ? undefined : panel.open ? width : 0,
       transition: isMobile || panel.resizing || reducedMotion ? 'none' : widthTransition,
     }}
-    className={`${botDetails ? 'bot-drawer' : ''} ${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
+    className={`${expanded ? '' : 'relative'} h-full shrink-0 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-shell max-sm:w-full! max-sm:overflow-hidden`}
     inert={!panel.open}
     aria-hidden={!panel.open}
     initial={false}
@@ -54,16 +54,16 @@ export function SidePanelDrawer({ panel, isMobile, details, children }: {
       onResize={panel.resize}
       onResizeEnd={() => panel.setResizing(false)}
     /> : null}
-    <SidePanelCard open={panel.open} expanded={expanded}>{children}</SidePanelCard>
+    <SidePanelCard open={panel.open} expanded={expanded} details={botDetails}>{children}</SidePanelCard>
   </motion.div>
 }
 
 // Desktop: a side panel floats as its own card beside the content card; the
 // card clips its contents while the panel's width animates.
-export function SidePanelCard({ open, expanded, children }: { open: boolean; expanded?: boolean; children: ReactNode }) {
+export function SidePanelCard({ open, expanded, details, children }: { open: boolean; expanded?: boolean; details?: boolean; children: ReactNode }) {
   return (
     <div className={`h-full sm:pr-3 sm:pb-3 ${expanded ? 'absolute inset-0 motion-safe:animate-[expand-panel_150ms_ease-out]' : ''}`}>
-      <div className={`panel-card h-full overflow-hidden bg-bg transition-opacity duration-200 sm:rounded-[14px] sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
+      <div className={`panel-card h-full overflow-hidden bg-bg transition-opacity duration-200 ${details ? 'sm:rounded-[16px]' : 'sm:rounded-[14px]'} sm:shadow-(--shadow-workspace) motion-reduce:transition-none ${open ? '' : 'sm:opacity-0'}`}>
         {children}
       </div>
     </div>

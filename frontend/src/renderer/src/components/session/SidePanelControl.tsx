@@ -1,7 +1,4 @@
 import { LayoutList, PanelRight } from 'lucide-react'
-import { useIsMobile } from '@/lib/hooks/useIsMobile'
-import { useMetaHeld } from '@/lib/hooks/useMetaHeld'
-import { KeyboardShortcut } from '@/components/ui/KeyboardShortcut'
 import type { SidePanelMode } from '@/lib/sidePanelTabs'
 
 export function SidePanelControl({ open, mode, modes = ['tabs', 'overview'], overviewLabel = 'Overview', onToggle }: {
@@ -11,10 +8,8 @@ export function SidePanelControl({ open, mode, modes = ['tabs', 'overview'], ove
   overviewLabel?: string
   onToggle: (mode: SidePanelMode) => void
 }) {
-  const isMobile = useIsMobile()
-  const metaHeld = useMetaHeld(!isMobile)
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
       {modes.map((option) => {
         const active = open && mode === option
         const label = option === 'tabs' ? 'Side Panel' : overviewLabel
@@ -28,11 +23,10 @@ export function SidePanelControl({ open, mode, modes = ['tabs', 'overview'], ove
             aria-keyshortcuts={option === 'tabs' ? 'Meta+Shift+S' : 'Meta+O'}
             title={`${active ? 'Hide' : 'Open'} ${label}`}
             onClick={() => onToggle(option)}
-            className={`flex h-10 min-w-10 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${active ? 'bg-list-hover text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`}
+            className="group/control grid size-10 cursor-pointer place-items-center rounded-none"
           >
-            <Icon size={16} aria-hidden className="shrink-0" />
-            <span aria-hidden={!metaHeld} className={`inline-flex max-w-0 overflow-hidden transition-[max-width,margin-left,opacity] duration-200 ease-out motion-reduce:transition-none ${metaHeld ? 'ml-1 max-w-12 opacity-100' : 'opacity-0'}`}>
-              <KeyboardShortcut value={option === 'tabs' ? '⇧S' : 'O'} />
+            <span className={`pointer-events-none grid size-7 place-items-center rounded-lg transition-[background-color,color,scale] duration-150 motion-safe:group-active/control:scale-[0.96] ${active ? 'bg-list-hover text-ink' : 'text-ink-2 group-hover/control:bg-list-hover group-hover/control:text-ink'}`}>
+              <Icon size={16} aria-hidden className="shrink-0" />
             </span>
           </button>
         )

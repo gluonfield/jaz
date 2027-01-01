@@ -429,7 +429,9 @@ body{font:16px system-ui;padding:60px;background:#faf9f6;color:#242424}form{disp
     }
     await window.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
       type: { mouseDown: 'mousePressed', mouseMove: 'mouseMoved', mouseUp: 'mouseReleased' }[type],
-      x, y, button, buttons: pointerPressed ? button === 'left' ? 1 : 2 : 0,
+      x, y,
+      button: type === 'mouseMove' && !pointerPressed ? 'none' : button,
+      buttons: pointerPressed ? button === 'left' ? 1 : 2 : 0,
       clickCount: type === 'mouseMove' ? 0 : 1,
     })
     await window.webContents.executeJavaScript('new Promise(requestAnimationFrame)')

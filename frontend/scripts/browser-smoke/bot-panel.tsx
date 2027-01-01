@@ -166,7 +166,12 @@ export async function exerciseBotPanel(): Promise<void> {
             session={{ id: bot.id }}
             events={events}
             onOpenFile={(file) => opened.push(file.path)}
-            onAdd={(tab) => { if (typeof tab === 'object' && 'kind' in tab && tab.kind === 'published-app') opened.push(tab.app.id) }}
+            onAdd={(tab) => {
+              if (typeof tab !== 'object' || !('kind' in tab)) return
+              if (tab.kind === 'published-app') opened.push(tab.app.id)
+              if (tab.kind === 'widget') opened.push(tab.id)
+              if (tab.kind === 'thread') opened.push(tab.threadId)
+            }}
             focusName={false}
             working={false}
             threads={[]}
@@ -320,7 +325,7 @@ export async function exerciseBotPanel(): Promise<void> {
       await click(threads[0].title)
       await settle()
       const choice = waiting.querySelector<HTMLInputElement>('input[type=radio]')!
-      if (!choice.getBoundingClientRect().height || choice.closest('[inert]') || document.querySelector('.bot-worker-view')) {
+      if (!choice.getBoundingClientRect().height || choice.closest('[inert]') || opened.length) {
         throw new Error('Question did not expand in place')
       }
       choice.click()
@@ -347,7 +352,8 @@ export async function exerciseBotPanel(): Promise<void> {
         throw new Error('Document, premature page fetch or eager previews in the artifact gallery')
       }
       await click('Sync report')
-      if (opened.splice(0).join() !== 'app-0') throw new Error('Artifact missed its app tab')
+      await click('Interactive chart')
+      if (opened.splice(0).join() !== 'app-0,widget:1' || selected() !== find('Artifacts')) throw new Error('Artifact missed its panel tab')
       tabpanel().scrollTop = tabpanel().scrollHeight
       await until('Older page never loaded', () => !!find('Older report'))
       await until('Offscreen previews kept running', () => !find('Sync report')?.querySelector('iframe'))

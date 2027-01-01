@@ -231,7 +231,8 @@ export function ThreadView({
   // Board threads keep the browser out of sight until the user opens it.
   const environmentId = detailSession?.source_type === ENVIRONMENT_SETUP_SOURCE ? detailSession.source_id : undefined
   const sidePanel = useSidePanelState(sessionId, { embedded: !!embedded, sideChatAvailable, canvasAvailable: !canvas, startOpen: openDetails, pluginViews, followBrowser: Boolean(detailSession) && !canvas, environmentId, cloudRunId })
-  const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView, openPublishedApp } = sidePanel
+  const { open: panelOpen, mode: panelMode, toggleMode: togglePanel, openView } = sidePanel
+  const openPublishedApp = useContext(ArtifactPanelContext)?.openPublishedApp ?? sidePanel.openPublishedApp
   const takeArtifacts = useMemo(() => liveArtifacts(sessionId, queryClient), [sessionId, queryClient])
   const handleSessionEvent = useCallback((event: SessionEvent, live: boolean) => {
     const at = event.at || new Date().toISOString()
@@ -307,7 +308,7 @@ export function ThreadView({
     openView,
   }), [sessionId, handleSend, appContexts.report, sidePanel.openApp, openView])
   const markdownArtifacts = useMemo(() => ({ mode: 'source' as const, onSendPrompt: handleSend }), [handleSend])
-  const artifactPanel = useMemo(() => ({ openPublishedApp: sidePanel.openPublishedApp }), [sidePanel.openPublishedApp])
+  const artifactPanel = useMemo(() => ({ openPublishedApp }), [openPublishedApp])
   const threadFind = useThreadFind(sessionId, scrollRef, pauseFollowing, !!embedded)
   const { jumping, toMessage: jumpToMessage, toReply: jumpToReply } = useThreadJump(scrollRef, pauseFollowing)
   const jumpedMessageRef = useRef(0)
@@ -543,6 +544,7 @@ export function ThreadView({
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile} details={!!details}>
       <SidePanel
         canvas={canvasBoard}
+        thread={(id, questions) => <ThreadView sessionId={id} embedded={{ questions }} />}
         newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
           readCanvas={!canvas && !isCloudThreadView} working={sessionRunning}
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile} onOpenURL={sidePanel.openPreview}
