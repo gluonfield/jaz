@@ -1,9 +1,10 @@
-import { MathUtils, PerspectiveCamera } from 'three'
+import { MathUtils, PerspectiveCamera, Spherical, type Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { motionReduced } from '@/lib/motionReduced'
 
 const fov = 30
 const halfFov = MathUtils.degToRad(fov / 2)
+const smoothTime = 350
 
 export type CadCamera = ReturnType<typeof cadCamera>
 
@@ -12,8 +13,6 @@ export function cadCamera(modelRadius: number) {
   const camera = new PerspectiveCamera(fov, 1, modelRadius / 100, modelRadius * 40)
   camera.position.set(1, 0.85, 1).setLength(distance)
   const orbit = new OrbitControls(camera)
-  const homeTheta = orbit.getAzimuthalAngle()
-  const homePhi = orbit.getPolarAngle()
   let frame = 0
 
   function resize(width: number, height: number) {
@@ -28,17 +27,20 @@ export function cadCamera(modelRadius: number) {
   }
   orbit.addEventListener('start', stop)
 
-  function turn(theta: number, phi: number) {
+  function turn(direction: Vector3) {
     stop()
+    const { theta, phi } = new Spherical().setFromVector3(direction)
     const startTheta = orbit.getAzimuthalAngle()
     const startPhi = orbit.getPolarAngle()
     const delta = theta - startTheta
     const shortest = Math.atan2(Math.sin(delta), Math.cos(delta))
     const radius = orbit.getDistance()
     const start = performance.now()
-    const duration = motionReduced() ? 0 : 320
+    const instant = motionReduced()
     const step = (now: number) => {
-      const t = duration ? MathUtils.smoothstep(now - start, 0, duration) : 1
+      const elapsed = 2 * Math.max(0, now - start) / smoothTime
+      const remaining = (1 + elapsed) * Math.exp(-elapsed)
+      const t = instant || remaining < 0.0001 ? 1 : 1 - remaining
       camera.position.setFromSphericalCoords(radius, MathUtils.lerp(startPhi, phi, t), startTheta + shortest * t).add(orbit.target)
       orbit.update()
       if (t < 1) frame = requestAnimationFrame(step)
@@ -46,17 +48,5 @@ export function cadCamera(modelRadius: number) {
     step(start)
   }
 
-  function fit() {
-    stop()
-    camera.position.sub(orbit.target).setLength(distance)
-    orbit.target.set(0, 0, 0)
-    orbit.update()
-  }
-
-  function home() {
-    fit()
-    turn(homeTheta, homePhi)
-  }
-
-  return { orbit, turn, fit, home, resize, stop }
+  return { orbit, turn, resize, stop }
 }
