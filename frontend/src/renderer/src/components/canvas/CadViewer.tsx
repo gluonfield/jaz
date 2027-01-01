@@ -9,7 +9,7 @@ import { PLYLoader } from 'three/addons/loaders/PLYLoader.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import { extension } from '@/components/canvas/board'
 import { cadCamera } from '@/components/canvas/cadCamera'
-import { viewCube } from '@/components/canvas/ViewCube'
+import { faceShortcuts, viewCube } from '@/components/canvas/ViewCube'
 import '@/components/canvas/cad.css'
 
 type OcctMesh = {
@@ -183,7 +183,7 @@ export default function CadViewer({ load, path, active }: {
         ref={canvas}
         className="size-full"
         tabIndex={active && typeof viewer !== 'string' ? 0 : undefined}
-        aria-label="Face views: 1 Front, 2 Back, 3 Top, 4 Bottom, 5 Left, 6 Right"
+        aria-label={`Face views: ${faceShortcuts}`}
       />
       {typeof viewer === 'string' && (
         <p role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-xs text-ink-2">{viewer}</p>

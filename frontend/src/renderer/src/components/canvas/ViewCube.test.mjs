@@ -9,6 +9,7 @@ test('the view cube follows orbit, picks faces, edges and corners at board zoom 
       steady: true,
       views: [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [1, 0, 0]],
       missed: [],
+      hoverRepaints: 3,
       edgePick: [1, 0, 1],
       dragged: [-1, 0, 0],
       cancelled: [1, 0, 0],

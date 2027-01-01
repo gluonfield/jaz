@@ -1,6 +1,17 @@
 import * as THREE from 'three'
 
-const hover = 0xa6baf7
+export const margin = 80
+export const views = {
+  Front: new THREE.Vector3(0, 0, 1),
+  Back: new THREE.Vector3(0, 0, -1),
+  Top: new THREE.Vector3(0, 1, 0),
+  Bottom: new THREE.Vector3(0, -1, 0),
+  Left: new THREE.Vector3(-1, 0, 0),
+  Right: new THREE.Vector3(1, 0, 0),
+}
+
+const boxOrder = ['Right', 'Left', 'Top', 'Bottom', 'Front', 'Back'] as const
+const hoverColor = 0xa6baf7
 
 function label(size: number, paint: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -22,7 +33,7 @@ function face(name: string, anisotropy: number) {
     ctx.strokeRect(0, 0, 128, 128)
     ctx.font = '600 24px "Inter Variable", Arial, sans-serif'
     ctx.fillStyle = '#334155'
-    ctx.fillText(name, 64, 76)
+    ctx.fillText(name.toUpperCase(), 64, 76)
   })
   map.anisotropy = anisotropy
   return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.78 })
@@ -50,23 +61,25 @@ function axis(name: string, direction: THREE.Vector3, color: string) {
   return { arrow, sprite }
 }
 
-export function viewCubeScene(anisotropy: number) {
+export function viewCubeScene(orientation: THREE.Quaternion, anisotropy: number) {
+  const camera = new THREE.OrthographicCamera(-margin, margin, margin, -margin, 0.1, 400)
   const scene = new THREE.Scene()
   const geometry = new THREE.BoxGeometry()
-  const faces = ['RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'FRONT', 'BACK'].map((name) => face(name, anisotropy))
+  const faces = boxOrder.map((name) => face(name, anisotropy))
   const cube = new THREE.Mesh(geometry, faces)
   cube.scale.setScalar(60)
   scene.add(cube)
 
-  const region = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: hover, transparent: true, opacity: 0.6 }))
-  region.visible = false
+  const highlight = new THREE.MeshBasicMaterial({ color: hoverColor, transparent: true, opacity: 0.6 })
   const signs = [-1, 0, 1]
   for (const x of signs) {
     for (const y of signs) {
       for (const z of signs) {
-        if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 2) continue
-        const box = region.clone()
-        box.position.set(x, y, z).multiplyScalar(0.38)
+        const direction = new THREE.Vector3(x, y, z)
+        if (direction.lengthSq() < 2) continue
+        const box = new THREE.Mesh(geometry, highlight)
+        box.visible = false
+        box.position.copy(direction).multiplyScalar(0.38)
         box.scale.set(x ? 0.25 : 0.5, y ? 0.25 : 0.5, z ? 0.25 : 0.5).multiplyScalar(1.01)
         cube.add(box)
       }
@@ -86,26 +99,51 @@ export function viewCubeScene(anisotropy: number) {
   scene.updateMatrixWorld()
 
   const ray = new THREE.Raycaster()
-  function pick(camera: THREE.Camera, point: THREE.Vector2) {
-    ray.setFromCamera(point, camera)
-    const hit = ray.intersectObject<typeof cube | typeof region>(cube)[0]
-    if (!hit?.face) return
-    const { material, position } = hit.object
-    return Array.isArray(material)
-      ? { target: material[hit.face.materialIndex], direction: hit.face.normal }
-      : { target: hit.object, direction: position }
+  function align() {
+    camera.quaternion.copy(orientation)
+    camera.position.set(0, 0, 200).applyQuaternion(orientation)
+    camera.updateMatrixWorld()
   }
 
-  type Target = THREE.Mesh | THREE.MeshBasicMaterial
-  let selected: Target | undefined
-  function highlight(target?: Target) {
-    if (target === selected) return false
-    if (selected instanceof THREE.Mesh) selected.visible = false
-    else selected?.color.set(0xffffff)
-    if (target instanceof THREE.Mesh) target.visible = true
-    else target?.color.set(hover)
-    selected = target
+  function pick(point?: THREE.Vector2) {
+    if (!point) return
+    align()
+    ray.setFromCamera(point, camera)
+    const hit = ray.intersectObject(cube)[0]
+    if (!hit?.face) return
+    return hit.object === cube ? views[boxOrder[hit.face.materialIndex]] : hit.object.position
+  }
+
+  let pointer: THREE.Vector2 | undefined
+  let selected: THREE.Vector3 | undefined
+  function hover(point?: THREE.Vector2) {
+    pointer = point
+    const direction = pick(point)
+    if (selected === direction) return false
+    selected = direction
+    faces.forEach((face, i) => face.color.set(views[boxOrder[i]] === direction ? hoverColor : 0xffffff))
+    for (const box of cube.children) box.visible = box.position === direction
     return true
+  }
+
+  const viewport = new THREE.Vector4()
+  function render(renderer: THREE.WebGLRenderer) {
+    align()
+    if (pointer) hover(pointer)
+    const { autoClear, toneMapping } = renderer
+    renderer.getViewport(viewport)
+    const size = margin * 2
+    try {
+      renderer.autoClear = false
+      renderer.clearDepth()
+      renderer.setViewport(viewport.x + viewport.z - size, viewport.y + viewport.w - size, size, size)
+      renderer.toneMapping = THREE.NeutralToneMapping
+      renderer.render(scene, camera)
+    } finally {
+      renderer.toneMapping = toneMapping
+      renderer.setViewport(viewport)
+      renderer.autoClear = autoClear
+    }
   }
 
   function dispose() {
@@ -114,7 +152,7 @@ export function viewCubeScene(anisotropy: number) {
       material.map!.dispose()
       material.dispose()
     }
-    region.material.dispose()
+    highlight.dispose()
     for (const { arrow, sprite } of axes) {
       arrow.dispose()
       sprite.material.map!.dispose()
@@ -122,5 +160,5 @@ export function viewCubeScene(anisotropy: number) {
     }
   }
 
-  return { scene, pick, highlight, dispose }
+  return { render, pick, hover, dispose }
 }

@@ -28,7 +28,10 @@ function face(key: string) {
 Object.assign(window, {
   scenario() {
     document.documentElement.classList.add('jaz-no-effects')
-    const cube = viewCube(canvas, navigation, () => {}, 1)
+    let repaints = 0
+    const cube = viewCube(canvas, navigation, () => {
+      repaints++
+    }, 1)
     navigation.resize(320, 640)
     camera.updateMatrixWorld()
     const edge = new Vector3(10, 0, 0).applyQuaternion(camera.quaternion).project(camera)
@@ -63,6 +66,11 @@ Object.assign(window, {
       }
     }
     face('1')
+    pointer('pointermove', 0, 0)
+    pointer('pointermove', 1, 0)
+    pointer('pointermove', 23, 0)
+    pointer('pointerleave', 60, 60)
+    const hoverRepaints = repaints
     pointer('pointerdown', 23, 0)
     pointer('pointerup', 24, 1)
     const edgePick = direction()
@@ -82,6 +90,7 @@ Object.assign(window, {
       steady,
       views,
       missed,
+      hoverRepaints,
       edgePick,
       dragged,
       cancelled,
