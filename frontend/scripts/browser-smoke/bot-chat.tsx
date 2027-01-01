@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, type AnyRouter } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, type AnyRouter } from '@tanstack/react-router'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -12,7 +12,7 @@ import { TooltipLayer } from '@/components/ui/Tooltip'
 import { ToastProvider } from '@/components/ui/toast'
 import { apiBaseUrl, apiServerMode, cachedApiAuthToken, setApiAuthToken, setApiBaseUrl, setApiServerMode } from '@/lib/api/client'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
-import { botsQuery } from '@/lib/api/bots'
+import { botsQuery, botThreadsQuery } from '@/lib/api/bots'
 import type { Bot, SessionEvent, SessionMessages } from '@/lib/api/types'
 import { keys } from '@/lib/query/keys'
 import { TitlebarProvider } from '@/lib/titlebar'
@@ -283,7 +283,152 @@ export async function exerciseBotChat() {
       const box = node?.getBoundingClientRect()
       return Boolean(box?.width && !node!.closest('[inert]') && node!.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)))
     }
-    const toggle = async (label: string, name: string, details: () => Element | null | undefined) => {
+    const botDetails = () => document.querySelector('[role="tablist"][aria-label="Bot details"]')
+    const exerciseTabs = async (mode: string) => {
+      const card = () => element.querySelector('.panel-card')!.getBoundingClientRect()
+      const tabs = [...botDetails()!.querySelectorAll('svg')]
+      const log = paragraph('Bot response 19')!.closest<HTMLElement>('.overflow-y-auto')!
+      log.scrollTop = Math.max(1, (log.scrollHeight - log.clientHeight) / 2)
+      await sleep(200)
+      if (log.scrollTop <= 0) throw new Error('Left chat must already be scrolled')
+      const chatTop = log.scrollTop
+      const initial = card()
+      const widths = tabs.map((tab) => tab.getBoundingClientRect().width)
+      if (initial.width !== 520 || widths.length !== 4 || widths.some((width) => width < 12)) throw new Error('Missing icons or wrong width ' + [initial.width, ...widths])
+      let moved = 0
+      const track = () => { moved++ }
+      log.addEventListener('scroll', track)
+      const frames = async (state: string) => {
+        for (const theme of ['light', 'dark']) {
+          document.documentElement.classList.toggle('dark', theme === 'dark')
+          await sleep(250)
+          await window.smoke.capture(`details-${mode}-${state}-${theme}`)
+        }
+        document.documentElement.classList.remove('dark')
+      }
+      await frames('rest')
+      const resize = () => element.querySelector<HTMLElement>('[aria-label="Resize side panel"]')
+      const waiting = 'Revisit the saved question'
+      await click(waiting)
+      await sleep(350)
+      if (!botDetails() || strip()) throw new Error('Inline answer opened a tab')
+      await click('Open thread')
+      await until('missing worker in the active tab', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('input[type=radio]')))
+      await sleep(450)
+      const tab = strip()?.querySelector('[aria-selected=true]')
+      const composer = reading()?.querySelector<HTMLTextAreaElement>('textarea[placeholder="Ask anything…"]')
+      if (!tab || !client.getQueryData(keys.sessionMessages(worker)) || tab.textContent !== waiting || !composer || !shown(resize()) || botDetails() || element.querySelectorAll('.panel-card').length !== 1) {
+        throw new Error('Expected one native split with the worker tab, resize handle and composer')
+      }
+      const list = botThreadsQuery(id).queryKey
+      const snapshot = client.getQueryData(list)!
+      const own = snapshot.threads.find((row) => row.id === worker)!.questions![0]
+      const forwarded: SessionEvent = {
+        ...own, session_id: id, permission: {
+          ...own.permission!, id: 'approval', questions: [{ id: 'timing', question: 'When should I publish the report?' }],
+        },
+      }
+      client.setQueryData(list, { ...snapshot, threads: snapshot.threads.map((row) => row.id === worker ? { ...row, questions: [own, forwarded] } : row) })
+      const questions = () => [...reading()!.querySelectorAll('legend')].map((item) => item.textContent)
+      await until('Coordinator question missing from the worker', () => questions().includes('When should I publish the report?'))
+      if (questions().filter((text) => text === 'Where should I run the final test?').length !== 1) throw new Error('Expected one worker question')
+      client.setQueryData(list, snapshot)
+      const split = card().width
+      await frames('thread')
+      resize()!.focus()
+      await window.smoke.key('Left')
+      await until('resize did not widen the thread', () => card().width > split)
+      await sleep(450)
+      const resized = card().width
+      await click('Expand side panel')
+      await until('full view did not replace the split', () => !resize() && card().width > resized)
+      await frames('expanded')
+      const expanded = card().width
+      await click('Exit full view')
+      await until('resized split did not return', () => shown(resize()) && card().width === resized)
+      if (!reading()?.contains(composer)) throw new Error('Expand remounted the worker')
+      const draft = 'Run the ' + mode + ' checks'
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, draft)
+      composer.dispatchEvent(new Event('input', { bubbles: true }))
+      await click('New tab')
+      await until('new tab was not selected', () => Boolean(reading()?.querySelector('[role=combobox]')))
+      await click('Files')
+      await until('files and worker did not share the strip', () => strip()?.querySelector('[aria-selected=true]')?.textContent === 'Files')
+      await click(waiting)
+      await until('worker draft did not survive a tab switch', () => reading()?.contains(composer) === true && composer.value === draft)
+      await frames('files')
+      await click('Close Files')
+      const details = async () => {
+        await click('Details')
+        await until('Bot details did not return', () => shown(botDetails()) && card().width === 520)
+        await sleep(430)
+      }
+      await details()
+      await click(waiting)
+      await sleep(320)
+      await click('Open thread')
+      await until('existing worker tab was not selected', () => reading()?.contains(composer) === true)
+      if (strip()?.querySelectorAll('[role=tab]').length !== 1) throw new Error('Duplicate worker tab')
+      for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Stopped', 'Compare deployment options']]) {
+        await details()
+        if (name !== 'Working') await click(name)
+        await sleep(320)
+        await click(title)
+        await until(name + ' did not open the worker directly', () => Boolean(reading()?.textContent?.includes('Worker report for ' + title)))
+      }
+      if (strip()?.querySelectorAll('[role=tab]').length !== 4) throw new Error('Other worker tabs were lost')
+      await exerciseTabWidths(strip()!, resize()!, frames)
+      await click('Close Compare deployment options')
+      await until('closing the selected worker did not reveal its neighbour', () => Boolean(reading()?.textContent?.includes('Worker report for Publish test summary')))
+      await details()
+      const saved = { id: 'release-checks', title: 'Release checklist', kind: 'artifact' as const, in_library: true, entry_path: 'index.html', updated_at: bot.updated_at }
+      const chart = { id: 'widget:20', title: 'Check duration', updated_at: bot.updated_at, widget: {
+        title: 'Check duration', widget_code: '<svg viewBox="0 0 300 140"><path d="M8 99 Q60 15 150 80 T292 40" fill="none" stroke="#518fdc" stroke-width="4"/></svg>',
+      } }
+      const fetchOriginal = window.fetch
+      window.fetch = async (input, init) => {
+        const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
+        if (path === `/v1/bots/${id}/artifacts`) return Response.json({ items: [saved, chart] })
+        if (path === `/v1/apps/${saved.id}`) return Response.json({ app: saved })
+        if (path === `/v1/apps/${saved.id}/ticket`) return Response.json({ app_id: saved.id, ticket: 'ticket', entry_path: saved.entry_path })
+        if (path === `/app-content/${saved.id}/index.html`) return new Response('<h2>Release checklist</h2><label><input type="checkbox" checked> Run tests</label>')
+        return fetchOriginal(input, init)
+      }
+      try {
+        for (const [kind, title] of [['widget', chart.title], ['app', saved.title]]) {
+          await click('Artifacts', botDetails()!)
+          await click(title)
+          await until(title + ' did not open in the active SidePanel tab', () => Boolean(reading()?.querySelector(`iframe[title="${title}"]`)))
+          if (botDetails() || !shown(resize()) || strip()?.querySelector('[aria-selected=true]')?.textContent !== title) {
+            throw new Error(title + ' bypassed the standard tab strip')
+          }
+          await frames(kind)
+          if (kind === 'widget') await details()
+        }
+        await click(waiting, strip()!)
+        await until('Worker did not return', () => reading()?.contains(composer) === true)
+        const events = keys.sessionEvents(worker)
+        const previous = client.getQueryData<SessionEvent[]>(events) ?? []
+        client.setQueryData<SessionEvent[]>(events, [...previous, {
+          session_id: worker, seq: 80, type: 'artifact', at: bot.updated_at,
+          artifact: { kind: 'app', presented: true, app: saved },
+        }])
+        await click('Open', reading()!)
+        await until('Worker artifact missed its existing tab', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
+        if (strip()?.querySelectorAll('[role=tab]').length !== 5) throw new Error('Worker duplicated the saved app')
+        client.setQueryData(events, previous)
+        await details()
+      } finally {
+        window.fetch = fetchOriginal
+      }
+      log.removeEventListener('scroll', track)
+      if (moved || chatTop !== log.scrollTop) throw new Error('Selecting a thread moved chat')
+      console.warn(JSON.stringify({ splitWidths: { mode, resting: initial.width, split, resized, expanded, window: innerWidth, icons: widths, scrolls: moved, chatTop } }))
+    }
+    const toggle = async (mode: 'local' | 'cloud', entry: Bot) => {
+      const { name, kind } = entry
+      const label = mode + '-' + kind
+      const details = kind === 'bot' ? botDetails : () => document.querySelector(`[aria-label="Remove ${bot.name}"]`)
       await window.smoke.pointer('mouseMove', 2, 2)
       await until(`${label} pill missing`, () => pill()?.textContent === name)
       const button = pill()!
@@ -303,155 +448,26 @@ export async function exerciseBotChat() {
       await until(`${label} pill click did not open its details`, () => pill()?.getAttribute('aria-expanded') === 'true' && shown(details()))
       await sleep(450)
       await window.smoke.capture(`bot-pill-${label}-open`)
-      if (label.endsWith('-bot')) {
-        const mode = label.split('-')[0]
-        const card = () => element.querySelector('.panel-card')!.getBoundingClientRect()
-        const tabs = [...botDetails()!.querySelectorAll('svg')]
-        const log = paragraph('Bot response 19')!.closest<HTMLElement>('.overflow-y-auto')!
-        log.scrollTop = Math.max(1, (log.scrollHeight - log.clientHeight) / 2)
-        await sleep(200)
-        if (log.scrollTop <= 0) throw new Error('Left chat must already be scrolled')
-        const chatTop = log.scrollTop
-        const initial = card()
-        const widths = tabs.map((tab) => tab.getBoundingClientRect().width)
-        if (initial.width !== 520 || widths.length !== 4 || widths.some((width) => width < 12)) throw new Error('Missing icons or wrong width ' + [initial.width, ...widths])
-        let moved = 0
-        const track = () => { moved++ }
-        log.addEventListener('scroll', track)
-        const frames = async (state: string) => {
-          for (const theme of ['light', 'dark']) {
-            document.documentElement.classList.toggle('dark', theme === 'dark')
-            await sleep(250)
-            await window.smoke.capture(`details-${mode}-${state}-${theme}`)
-          }
-          document.documentElement.classList.remove('dark')
-        }
-        await frames('rest')
-        const resize = () => element.querySelector<HTMLElement>('[aria-label="Resize side panel"]')
-        const waiting = 'Revisit the saved question'
-        await click(waiting)
-        await sleep(350)
-        if (!botDetails() || strip()) throw new Error('Inline answer opened a tab')
-        await click('Open thread')
-        await until('missing worker in the active tab', () => Boolean(reading()?.textContent?.includes('The release checks passed') && reading()?.querySelector('input[type=radio]')))
-        await sleep(450)
-        const tab = strip()?.querySelector('[aria-selected=true]')
-        const composer = reading()?.querySelector<HTMLTextAreaElement>('textarea[placeholder="Ask anything…"]')
-        if (!tab || !client.getQueryData(keys.sessionMessages(worker)) || tab.textContent !== waiting || !composer || !shown(resize()) || botDetails() || element.querySelectorAll('.panel-card').length !== 1) {
-          throw new Error('Expected one native split with the worker tab, resize handle and composer')
-        }
-        const split = card().width
-        await frames('thread')
-        resize()!.focus()
-        await window.smoke.key('Left')
-        await until('resize did not widen the thread', () => card().width > split)
-        await sleep(450)
-        const resized = card().width
-        await click('Expand side panel')
-        await until('full view did not replace the split', () => !resize() && card().width > resized)
-        await frames('expanded')
-        const expanded = card().width
-        await click('Exit full view')
-        await until('resized split did not return', () => shown(resize()) && card().width === resized)
-        if (!reading()?.contains(composer)) throw new Error('Expand remounted the worker')
-        const draft = 'Run the ' + mode + ' checks'
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, draft)
-        composer.dispatchEvent(new Event('input', { bubbles: true }))
-        await click('New tab')
-        await until('new tab was not selected', () => Boolean(reading()?.querySelector('[role=combobox]')))
-        await click('Files')
-        await until('files and worker did not share the strip', () => strip()?.querySelector('[aria-selected=true]')?.textContent === 'Files')
-        await click(waiting)
-        await until('worker draft did not survive a tab switch', () => reading()?.contains(composer) === true && composer.value === draft)
-        await frames('files')
-        await click('Close Files')
-        const details = async () => {
-          await click('Details')
-          await until('Bot details did not return', () => shown(botDetails()) && card().width === 520)
-          await sleep(430)
-        }
-        await details()
-        await click(waiting)
-        await sleep(320)
-        await click('Open thread')
-        await until('existing worker tab was not selected', () => reading()?.contains(composer) === true)
-        if (strip()?.querySelectorAll('[role=tab]').length !== 1) throw new Error('Duplicate worker tab')
-        for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Stopped', 'Compare deployment options']]) {
-          await details()
-          if (name !== 'Working') await click(name)
-          await sleep(320)
-          await click(title)
-          await until(name + ' did not open the worker directly', () => Boolean(reading()?.textContent?.includes('Worker report for ' + title)))
-        }
-        if (strip()?.querySelectorAll('[role=tab]').length !== 4) throw new Error('Other worker tabs were lost')
-        await exerciseTabWidths(strip()!, resize()!, frames)
-        await click('Close Compare deployment options')
-        await until('closing the selected worker did not reveal its neighbour', () => Boolean(reading()?.textContent?.includes('Worker report for Publish test summary')))
-        await details()
-        const saved = { id: 'release-checks', title: 'Release checklist', kind: 'artifact' as const, in_library: true, entry_path: 'index.html', updated_at: bot.updated_at }
-        const chart = { id: 'widget:20', title: 'Check duration', updated_at: bot.updated_at, widget: {
-          title: 'Check duration', widget_code: '<svg viewBox="0 0 300 140"><path d="M8 99 Q60 15 150 80 T292 40" fill="none" stroke="#518fdc" stroke-width="4"/></svg>',
-        } }
-        const fetchOriginal = window.fetch
-        window.fetch = async (input, init) => {
-          const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
-          if (path === `/v1/bots/${id}/artifacts`) return Response.json({ items: [saved, chart] })
-          if (path === `/v1/apps/${saved.id}`) return Response.json({ app: saved })
-          if (path === `/v1/apps/${saved.id}/ticket`) return Response.json({ app_id: saved.id, ticket: 'ticket', entry_path: saved.entry_path })
-          if (path === `/app-content/${saved.id}/index.html`) return new Response('<h2>Release checklist</h2><label><input type="checkbox" checked> Run tests</label>')
-          return fetchOriginal(input, init)
-        }
-        try {
-          for (const [kind, title] of [['widget', chart.title], ['app', saved.title]]) {
-            await click('Artifacts', botDetails()!)
-            await click(title)
-            await until(title + ' did not open in the active SidePanel tab', () => Boolean(reading()?.querySelector(`iframe[title="${title}"]`)))
-            if (botDetails() || !shown(resize()) || strip()?.querySelector('[aria-selected=true]')?.textContent !== title) {
-              throw new Error(title + ' bypassed the standard tab strip')
-            }
-            await frames(kind)
-            if (kind === 'widget') await details()
-          }
-          await click(waiting, strip()!)
-          await until('Worker did not return', () => reading()?.contains(composer) === true)
-          const events = keys.sessionEvents(worker)
-          const previous = client.getQueryData<SessionEvent[]>(events) ?? []
-          client.setQueryData<SessionEvent[]>(events, [...previous, {
-            session_id: worker, seq: 80, type: 'artifact', at: bot.updated_at,
-            artifact: { kind: 'app', presented: true, app: saved },
-          }])
-          await click('Open', reading()!)
-          await until('Worker artifact missed its existing tab', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
-          if (strip()?.querySelectorAll('[role=tab]').length !== 5) throw new Error('Worker duplicated the saved app')
-          client.setQueryData(events, previous)
-          await details()
-        } finally {
-          window.fetch = fetchOriginal
-        }
-        log.removeEventListener('scroll', track)
-        if (moved || chatTop !== log.scrollTop) throw new Error('Selecting a thread moved chat')
-        console.warn(JSON.stringify({ splitWidths: { mode, resting: initial.width, split, resized, expanded, window: innerWidth, icons: widths, scrolls: moved, chatTop } }))
-      }
+      if (kind === 'bot') await exerciseTabs(mode)
       pill()!.focus()
       await window.smoke.key('Enter')
       await until(`${label} pill Enter did not close its details`, () => pill()?.getAttribute('aria-expanded') === 'false' && !shown(details()))
-      if (label.endsWith('-bot')) await exercisePanelControls(label)
+      if (kind === 'bot') await exercisePanelControls(label)
       return { label, resting, hover }
     }
-    const botDetails = () => document.querySelector('[role="tablist"][aria-label="Bot details"]')
     const previousMode = apiServerMode()
     try {
       mount(app)
-      const pills = [await toggle('local-bot', bot.name, botDetails)]
+      const pills = [await toggle('local', bot)]
       await app.navigate({ to: '/bots/$botId', params: { botId: group.id } })
-      pills.push(await toggle('local-group', group.name, () => document.querySelector(`[aria-label="Remove ${bot.name}"]`)))
+      pills.push(await toggle('local', group))
       flushSync(() => root.render(null))
       await exerciseBotArrivals(client, group, () => mount(app), until)
       flushSync(() => root.render(null))
       setApiServerMode('cloud')
       await app.navigate({ to: '/bots/$botId', params: { botId: id } })
       mount(app)
-      pills.push(await toggle('cloud-bot', bot.name, botDetails))
+      pills.push(await toggle('cloud', bot))
       console.warn(JSON.stringify({ botPill: pills }))
     } finally {
       setApiServerMode(previousMode)

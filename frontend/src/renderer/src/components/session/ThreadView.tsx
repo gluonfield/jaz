@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, Play } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { type ComponentProps, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BottomDock } from '@/components/session/BottomDock'
 import { Composer, PlanDecisionCard } from '@/components/session/Composer'
@@ -69,7 +69,7 @@ import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
 import { SidePanelSlot } from '@/lib/sidePanelSlot'
-import { isPanelPresentation, type CanvasTarget } from '@/lib/sidePanelTabs'
+import { isPanelPresentation, type CanvasTarget, type DetailTab } from '@/lib/sidePanelTabs'
 import { useSessionEvents } from '@/lib/hooks/useSessionEvents'
 import { historyAccessDenied, type HistoryPaging, useSessionHistory } from '@/lib/hooks/useSessionHistory'
 import { useSessionQueue } from '@/lib/hooks/useSessionQueue'
@@ -80,8 +80,6 @@ import { keys } from '@/lib/query/keys'
 import { type PlanApprovalAction } from '@/lib/taskSurface'
 import { preparedSendMessage, type ReplyTarget, type SendMessageHandler, type SendMessageOptions } from '@/lib/sendMessage'
 import { latestEventTimeISO } from '@/lib/sessionLiveness'
-import type { ProviderSubagentView } from '@/lib/providerSubagents'
-import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 import type { PendingUserMessage, TranscriptMessage } from '@/lib/outbox'
 
 function ScrollToBottomButton({ visible, onClick }: { visible: boolean; onClick: () => void }) {
@@ -132,11 +130,10 @@ export interface ThreadChatView {
   jumpToReply: (id: string) => void
 }
 
-export interface ThreadDetailsView extends Pick<ComponentProps<typeof NewTabPage>, 'session' | 'events' | 'onAdd' | 'onOpenFile'> {
+export interface ThreadDetailsView {
+  onAdd: (tab: DetailTab) => void
   agentSession?: AgentSessionState
   working: boolean
-  threads: SpawnedThreadView[]
-  subagents: ProviderSubagentView[]
 }
 
 // One thread's full view: transcript, composer, and side panel. An owning
@@ -155,6 +152,7 @@ export function ThreadView({
   embedded,
   header,
   details,
+  threadQuestions,
   openDetails,
   placeholder,
   chat,
@@ -168,6 +166,7 @@ export function ThreadView({
   initialPrompt?: PendingUserMessage
   header?: TitlebarHeader
   details?: (view: ThreadDetailsView) => ReactNode
+  threadQuestions?: (id: string) => ReactNode
   openDetails?: boolean
   placeholder?: string
   chat?: (view: ThreadChatView) => ReactNode
@@ -544,7 +543,7 @@ export function ThreadView({
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile} details={!!details}>
       <SidePanel
         canvas={canvasBoard}
-        thread={(id, questions) => <ThreadView sessionId={id} embedded={{ questions }} />}
+        thread={(id) => <ThreadView sessionId={id} embedded={{ questions: threadQuestions?.(id) }} />}
         newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
           readCanvas={!canvas && !isCloudThreadView} working={sessionRunning}
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile} onOpenURL={sidePanel.openPreview}
@@ -558,7 +557,7 @@ export function ThreadView({
         asking={hasBlockingPendingPermission}
         panel={sidePanel}
         sideChatEvents={sideChatEvents}
-        overview={details?.({ session, events: displayEvents, onOpenFile: sidePanel.openFile, onAdd: sidePanel.addTab, agentSession: derived.agentSession, working: sessionRunning, threads: spawnedThreads, subagents: providerSubagents })}
+        overview={details?.({ onAdd: sidePanel.addTab, agentSession: derived.agentSession, working: sessionRunning })}
         overviewLabel={overviewLabel}
         onAddBrowserAnnotation={isReadOnly ? undefined : composerContexts.addBrowserAnnotation}
         onUploadAttachment={isReadOnly ? undefined : uploadAttachment}

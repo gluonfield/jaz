@@ -11,7 +11,6 @@ import { MCPAppFrame } from '@/components/apps/MCPAppFrame'
 import { PublishedAppPanel } from '@/components/apps/PublishedAppPanel'
 import { EnvironmentEditor } from '@/components/environments/EnvironmentEditor'
 import { ViewPanel } from '@/components/session/ViewPanel'
-import { BotThreadQuestions } from '@/components/bots/BotThreads'
 import { BrowserPanelSlot } from '@/components/browser/BrowserWorkspace'
 import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
 import type { SpawnedThreadView } from '@/lib/spawnedThreads'
@@ -26,7 +25,7 @@ import { TerminalPanel } from '@/components/session/TerminalPanel'
 import { SidePanelControl } from '@/components/session/SidePanelControl'
 import { SwarmOverviewPanel } from '@/components/session/SwarmOverviewPanel'
 import { SidePanelTabs } from '@/components/session/SidePanelTabs'
-import type { CanvasTarget } from '@/lib/sidePanelTabs'
+import type { CanvasTarget, SidePanelTab } from '@/lib/sidePanelTabs'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { SidePanelTabBody, type useSidePanelState } from '@/components/session/SidePanelState'
 
@@ -47,7 +46,7 @@ export function SidePanel({
   cloudRunId?: string
   canvas: (target?: CanvasTarget) => ReactNode
   newTab: ReactNode
-  thread: (id: string, questions: ReactNode) => ReactNode
+  thread: (id: string) => ReactNode
   panel: ReturnType<typeof useSidePanelState>
   progress?: TaskSurface
   subagents: ProviderSubagentView[]
@@ -65,6 +64,71 @@ export function SidePanel({
 }) {
   const isMobile = useIsMobile() && !panel.embedded
   const isCloudSession = Boolean(cloudRunId)
+
+  function tabContent(tab: SidePanelTab, visible: boolean) {
+    switch (tab.kind) {
+      case 'new':
+        return newTab
+      case 'preview':
+        return (
+          <BrowserPanelSlot
+            sessionId={tab.id}
+            visible={visible}
+            onShowTab={panel.showPreview}
+            onAddBrowserAnnotation={onAddBrowserAnnotation}
+            onUploadAttachment={onUploadAttachment}
+          />
+        )
+      case 'thread':
+        return (
+          <Activity mode={visible ? 'visible' : 'hidden'}>
+            <div data-thread-input="" className="relative h-full overflow-hidden [--titlebar-height:0px]">
+              {thread(tab.threadId)}
+            </div>
+          </Activity>
+        )
+      case 'canvas':
+        return <div className="canvas-panel relative h-full">{canvas(tab.target)}</div>
+      case 'terminal':
+        return <TerminalPanel session={session} visible={visible} />
+      case 'file':
+        return (
+          <SidePanelTabBody value={panel.tabBody(tab.id)}>
+            <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRoot={session.runtime_ref?.cwd} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
+          </SidePanelTabBody>
+        )
+      case 'diff':
+        return <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />
+      case 'app':
+        return <MCPAppFrame app={tab.app} file={tab.file} call={tab.call} active={visible} />
+      case 'widget':
+        return (
+          <SidePanelShell scroll className="items-center px-4 pb-4">
+            <ArtifactBlock artifact={tab.widget} onSendPrompt={visible ? onSend : undefined} />
+          </SidePanelShell>
+        )
+      case 'published-app':
+        return <PublishedAppPanel appId={tab.app.id} />
+      case 'environment':
+        return <EnvironmentEditor environmentId={tab.environmentId} agentWorking={working} />
+      case 'swarm':
+        return <SwarmOverviewPanel key={session.id} threadId={session.id} visible={visible} />
+      case 'view':
+        return <ViewPanel sessionId={session.id} cloudRunId={cloudRunId} view={tab.view} visible={visible} working={working} asking={asking} onOpenFile={panel.openFile} onOpenView={panel.openView} />
+      case 'side-chat':
+        return (
+          <SideChatPanel
+            sessionId={session.id}
+            events={sideChatEvents}
+            visible={visible}
+            fileRoot={session.runtime_ref?.cwd}
+            onUploadAttachment={onUploadAttachment}
+            onSend={onSendSideChat}
+          />
+        )
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-thread-find-shortcuts="off">
       {!isMobile && <PanelHeader panel={panel} overviewLabel={overviewLabel} />}
@@ -90,60 +154,8 @@ export function SidePanel({
           const active = panel.activeTab?.id === tab.id
           const visible = panel.open && panel.mode === 'tabs' && active
           return (
-            <TabBody
-              key={tab.id}
-              id={tab.id}
-              active={active}
-              visible={visible}
-            >
-              {tab.kind === 'new' ? newTab : tab.kind === 'preview' ? (
-                <BrowserPanelSlot
-                  sessionId={tab.id}
-                  visible={visible}
-                  onShowTab={panel.showPreview}
-                  onAddBrowserAnnotation={onAddBrowserAnnotation}
-                  onUploadAttachment={onUploadAttachment}
-                />
-              ) : tab.kind === 'thread' ? (
-                <Activity mode={visible ? 'visible' : 'hidden'}>
-                  <div data-thread-input="" className="relative h-full overflow-hidden [--titlebar-height:0px]">
-                    {thread(tab.threadId, <BotThreadQuestions botId={session.id} threadId={tab.threadId} />)}
-                  </div>
-                </Activity>
-              ) : tab.kind === 'canvas' ? (
-                <div className="canvas-panel relative h-full">{canvas(tab.target)}</div>
-              ) : tab.kind === 'terminal' ? (
-                <TerminalPanel session={session} visible={visible} />
-              ) : tab.kind === 'file' ? (
-                <SidePanelTabBody value={panel.tabBody(tab.id)}>
-                  <FileReaderPanel sessionId={session.id} cloudRunId={cloudRunId} fileRoot={session.runtime_ref?.cwd} fileRef={tab.file} visible={visible} working={working} onSend={onSend} onOpenFile={panel.openFile} />
-                </SidePanelTabBody>
-              ) : tab.kind === 'diff' ? (
-                <CodeDiffPanel sessionId={session.id} visible={visible} isCloud={isCloudSession} repo={tab.repo} onSelectRepo={panel.openDiff} />
-              ) : tab.kind === 'app' ? (
-                <MCPAppFrame app={tab.app} file={tab.file} call={tab.call} active={visible} />
-              ) : tab.kind === 'widget' ? (
-                <SidePanelShell scroll className="items-center px-4 pb-4">
-                  <ArtifactBlock artifact={tab.widget} onSendPrompt={visible ? onSend : undefined} />
-                </SidePanelShell>
-              ) : tab.kind === 'published-app' ? (
-                <PublishedAppPanel appId={tab.app.id} />
-              ) : tab.kind === 'environment' ? (
-                <EnvironmentEditor environmentId={tab.environmentId} agentWorking={working} />
-              ) : tab.kind === 'swarm' ? (
-                <SwarmOverviewPanel key={session.id} threadId={session.id} visible={visible} />
-              ) : tab.kind === 'view' ? (
-                <ViewPanel sessionId={session.id} cloudRunId={cloudRunId} view={tab.view} visible={visible} working={working} asking={asking} onOpenFile={panel.openFile} onOpenView={panel.openView} />
-              ) : (
-                <SideChatPanel
-                  sessionId={session.id}
-                  events={sideChatEvents}
-                  visible={visible}
-                  fileRoot={session.runtime_ref?.cwd}
-                  onUploadAttachment={onUploadAttachment}
-                  onSend={onSendSideChat}
-                />
-              )}
+            <TabBody key={tab.id} id={tab.id} active={active} visible={visible}>
+              {tabContent(tab, visible)}
             </TabBody>
           )
         })}

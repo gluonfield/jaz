@@ -30,35 +30,40 @@ async function settle() {
     .map((animation) => animation.finished))
 }
 
+async function clickControl(label: string, dx: number, dy: number, open: boolean) {
+  const button = control(label)
+  const box = button.getBoundingClientRect()
+  const x = Math.round(box.left + dx * (box.width - 1))
+  const y = Math.round(box.top + dy * (box.height - 1))
+  await window.smoke.pointer('mouseMove', x, y)
+  await new Promise(requestAnimationFrame)
+  let points = checkBounds(button)
+  await window.smoke.pointer('mouseDown', x, y)
+  await new Promise(requestAnimationFrame)
+  points += checkBounds(button)
+  await window.smoke.pointer('mouseUp', x, y)
+  if (open) {
+    await new Promise(requestAnimationFrame)
+    points += checkBounds(control(label))
+  }
+  await settle()
+  if (control(label).getAttribute('aria-pressed') !== String(!open)) {
+    throw new Error(`${label} missed the pointer at ${x},${y}`)
+  }
+  return points
+}
+
 export async function exercisePanelControls(mode: string) {
   await settle()
   let points = 0
   let clicks = 0
+  const offsets = [0, 0.5, 1]
   for (const label of labels) {
-    for (const dy of [0, 0.5, 1]) {
-      for (const dx of [0, 0.5, 1]) {
-        for (const open of [false, true]) {
-          const button = control(label)
-          const box = button.getBoundingClientRect()
-          const x = Math.round(box.left + dx * (box.width - 1))
-          const y = Math.round(box.top + dy * (box.height - 1))
-          await window.smoke.pointer('mouseMove', x, y)
-          await new Promise(requestAnimationFrame)
-          points += checkBounds(button)
-          await window.smoke.pointer('mouseDown', x, y)
-          await new Promise(requestAnimationFrame)
-          points += checkBounds(button)
-          await window.smoke.pointer('mouseUp', x, y)
-          if (open) {
-            await new Promise(requestAnimationFrame)
-            points += checkBounds(control(label))
-          }
-          await settle()
-          if (control(label).getAttribute('aria-pressed') !== String(!open)) {
-            throw new Error(`${label} missed the pointer at ${x},${y}`)
-          }
-          clicks++
-        }
+    for (const x of offsets) {
+      for (const y of offsets) {
+        points += await clickControl(label, x, y, false)
+        points += await clickControl(label, x, y, true)
+        clicks += 2
       }
     }
   }

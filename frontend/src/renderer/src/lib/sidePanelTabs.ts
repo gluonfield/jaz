@@ -28,8 +28,9 @@ export type SidePanelTab =
   | { id: string; kind: 'environment'; environmentId: string }
 export type PublishedAppRef = { id: string; title: string }
 type PublishedAppTab = Extract<SidePanelTab, { kind: 'published-app' }>
-export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' | 'thread' | 'widget' }>
-export type NewSidePanelTab = 'new' | 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab
+export type ThreadContentTab = Extract<SidePanelTab, { kind: 'canvas' | 'published-app' }>
+export type DetailTab = Extract<SidePanelTab, { kind: 'published-app' | 'thread' | 'widget' }>
+export type NewSidePanelTab = 'new' | 'file' | 'side-chat' | 'swarm' | 'preview' | 'terminal' | 'diff' | MCPEntrypoint | ThreadContentTab | DetailTab
 export type SidePanelMode = 'tabs' | 'overview'
 export const OVERVIEW_PANEL_WIDTH = 300
 

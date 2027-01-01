@@ -89,7 +89,7 @@ export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: b
           threads.data ? <BotThreads page={threads.data} select={(row) => view.onAdd(threadTab(row))} more={() => setLimit(limit + 50)} /> :
             <p className="p-2 text-[13px] text-ink-3">{threads.isPending ? 'Loading threads…' : 'Couldn’t load threads.'}</p>
         ) : tab === 'Artifacts' ? (
-          <BotArtifacts {...view} />
+          <BotArtifacts botId={bot.id} onAdd={view.onAdd} />
         ) : tab === 'Routines' ? (
           <BotRoutines bot={bot} />
         ) : (

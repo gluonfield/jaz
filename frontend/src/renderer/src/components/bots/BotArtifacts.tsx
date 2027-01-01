@@ -1,13 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { AppThumbnail } from '@/components/apps/AppThumbnail'
-import type { ThreadDetailsView } from '@/components/session/ThreadView'
 import { botArtifactsQuery } from '@/lib/api/bots'
 import type { BotArtifact } from '@/lib/api/canonicalThreadTypes'
-import { publishedAppTab } from '@/lib/sidePanelTabs'
+import { publishedAppTab, type DetailTab } from '@/lib/sidePanelTabs'
 
-export function BotArtifacts({ session, onAdd }: ThreadDetailsView) {
-  const { data, isPending, isError, isFetching, hasNextPage, fetchNextPage } = useInfiniteQuery(botArtifactsQuery(session.id))
+export function BotArtifacts({ botId, onAdd }: { botId: string; onAdd: (tab: DetailTab) => void }) {
+  const { data, isPending, isError, isFetching, hasNextPage, fetchNextPage } = useInfiniteQuery(botArtifactsQuery(botId))
   const end = useRef<HTMLButtonElement>(null)
   const items = useMemo(() => {
     const records = new Map<string, BotArtifact>()

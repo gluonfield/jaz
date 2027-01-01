@@ -47,9 +47,6 @@ export async function exerciseBotPanel(): Promise<void> {
   const question: SessionEvent = { session_id: bot.id, at: minutes(17), seq: 17, type: 'permission_request', permission: {
     id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', is_other: true, options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
   } }
-  const events: SessionEvent[] = [question, { session_id: bot.id, seq: 18, at: minutes(15), type: 'room_message', room_message: {
-    name: bot.name, speaker: 'bot', text: '[Release notes](/workspace/release.md) [Log](/workspace/run.txt)',
-  } }]
   const threads: BotThreadRow[] = [
     { id: 'sync', title: 'Choose the bot chat sync direction', description: 'Keep messages in sync across Jaz and connected agents.', section: 'waiting', updated_at: minutes(17), questions: [question] },
     { id: 'review', title: 'Keep delegated work visible', description: 'Check how results survive a restart and follow-up conversations.', section: 'working', updated_at: minutes(1) },
@@ -163,19 +160,9 @@ export async function exerciseBotPanel(): Promise<void> {
         <div className="w-[var(--side-panel-width,520px)] shrink-0 bg-bg">
           <BotDetails
             bot={bot}
-            session={{ id: bot.id }}
-            events={events}
-            onOpenFile={(file) => opened.push(file.path)}
-            onAdd={(tab) => {
-              if (typeof tab !== 'object' || !('kind' in tab)) return
-              if (tab.kind === 'published-app') opened.push(tab.app.id)
-              if (tab.kind === 'widget') opened.push(tab.id)
-              if (tab.kind === 'thread') opened.push(tab.threadId)
-            }}
+            onAdd={(tab) => opened.push(tab.id)}
             focusName={false}
             working={false}
-            threads={[]}
-            subagents={[{ key: 'helper', seq: 1, id: 'helper', name: 'Reviewer', status: 'running', started_at_ms: Date.now() - 6 * 60_000, updated_at: minutes(1) }]}
           />
         </div>
       </>
@@ -348,12 +335,12 @@ export async function exerciseBotPanel(): Promise<void> {
       await until('Missing visual artifacts', () => !!find('Sync report') && !!find('Interactive chart'))
       await until('Visible previews were not rendered', () => !!find('Sync report')?.querySelector('iframe') && !!find('Interactive chart')?.querySelector('iframe'))
       await both('artifacts')
-      if (find('Release notes') || find('Log') || find('Audit results') || moreReads || tabpanel().querySelectorAll('iframe').length >= 24) {
+      if (find('Audit results') || moreReads || tabpanel().querySelectorAll('iframe').length >= 24) {
         throw new Error('Document, premature page fetch or eager previews in the artifact gallery')
       }
       await click('Sync report')
       await click('Interactive chart')
-      if (opened.splice(0).join() !== 'app-0,widget:1' || selected() !== find('Artifacts')) throw new Error('Artifact missed its panel tab')
+      if (opened.splice(0).join() !== 'published-app:app-0,widget:1' || selected() !== find('Artifacts')) throw new Error('Artifact missed its panel tab')
       tabpanel().scrollTop = tabpanel().scrollHeight
       await until('Older page never loaded', () => !!find('Older report'))
       await until('Offscreen previews kept running', () => !find('Sync report')?.querySelector('iframe'))
