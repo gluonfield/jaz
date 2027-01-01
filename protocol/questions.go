@@ -7,8 +7,9 @@ import (
 )
 
 type AskUserInput struct {
-	Task      int64          `json:"task,omitempty"`
-	Questions []UserQuestion `json:"questions"`
+	WorkerThreadID string         `json:"worker_thread_id,omitempty"`
+	Task           int64          `json:"task,omitempty"`
+	Questions      []UserQuestion `json:"questions"`
 }
 
 type UserQuestion struct {
@@ -23,7 +24,7 @@ type InteractiveAnswerValue struct {
 }
 
 func (input AskUserInput) Permission(session, id string) (ACPPermission, error) {
-	if input.Task < 0 {
+	if input.Task < 0 || input.Task == 0 && input.WorkerThreadID != "" {
 		return ACPPermission{}, fmt.Errorf("invalid task id")
 	}
 	if len(input.Questions) == 0 {
@@ -53,7 +54,7 @@ func (input AskUserInput) Permission(session, id string) (ACPPermission, error) 
 			ID: id, Question: text, IsOther: true, Options: options, MultiSelect: question.MultiSelect,
 		})
 	}
-	return ACPPermission{ID: id, SessionID: session, Title: "Questions", Questions: questions, Status: "pending"}, nil
+	return ACPPermission{ID: id, SessionID: session, WorkerThreadID: input.WorkerThreadID, Title: "Questions", Questions: questions, Status: "pending"}, nil
 }
 
 func TrimmedAnswers(values []string) []string {

@@ -268,6 +268,9 @@
           },
           "vault_request": {
             "$ref": "#/components/schemas/VaultRequestSpec"
+          },
+          "worker_thread_id": {
+            "type": "string"
           }
         },
         "required": [
@@ -882,6 +885,118 @@
         "required": [
           "kind",
           "label"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BotArtifact": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "widget": {
+            "$ref": "#/components/schemas/ArtifactEvent"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BotArtifactPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BotArtifact"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BotThreadPage": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionEvent"
+            },
+            "type": "array"
+          },
+          "threads": {
+            "items": {
+              "$ref": "#/components/schemas/BotThreadRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "threads"
+        ],
+        "type": "object",
+        "x-jaz-generated": true
+      },
+      "BotThreadRow": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionEvent"
+            },
+            "type": "array"
+          },
+          "reviewing": {
+            "type": "boolean"
+          },
+          "section": {
+            "enum": [
+              "waiting",
+              "working",
+              "resolved",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at",
+          "section"
         ],
         "type": "object",
         "x-jaz-generated": true
@@ -1794,7 +1909,7 @@
             "type": "string",
             "minLength": 1,
             "description": "An emoji sequence of at most 64 UTF-8 bytes.",
-            "example": "❤️"
+            "example": "\u2764\ufe0f"
           },
           "action": {
             "type": "string",
@@ -4620,6 +4735,77 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/bots/{bot}/threads": {
+      "get": {
+        "operationId": "listBotThreads",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "description": "Number of historical rows. Open work is always included.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Worker threads, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotThreadPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bots/{bot}/artifacts": {
+      "get": {
+        "operationId": "listBotArtifacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active apps and presented widgets, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotArtifactPage"
+                }
+              }
+            }
           }
         }
       }

@@ -110,7 +110,7 @@
   },
   "ask_user": {
     "description": "Ask for missing decisions, including questions raised by workers. Offer short choices when useful. The user can always type an answer. Pass task for a bot task. The form is posted immediately and the task waits for your follow-up. Resume only when the user answers via the form or in chat, using answered_question with the current question_seq. Unrelated messages never count.",
-    "inputSchema": {"type":"object","required":["questions"],"additionalProperties":false,"properties":{"task":{"type":"integer","minimum":1,"description":"Bot task ID. Posts a single form and sets waiting_for_user."},"questions":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["id","question"],"properties":{"id":{"type":"string"},"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"multi_select":{"type":"boolean"}}}}}}
+    "inputSchema": {"type":"object","required":["questions"],"additionalProperties":false,"properties":{"task":{"type":"integer","minimum":1,"description":"Bot task ID. Posts a single form and sets waiting_for_user."},"worker_thread_id":{"type":"string","description":"The worker on whose behalf you ask, when a task has multiple threads."},"questions":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["id","question"],"properties":{"id":{"type":"string"},"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"multi_select":{"type":"boolean"}}}}}}
   },
   "bot_task_create": {
     "description": "Record work owed before delegating. Include the requested outcome and completion check. Pass the returned id as task to create_thread or send_message_to_thread.",

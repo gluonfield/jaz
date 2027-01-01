@@ -62,6 +62,7 @@ export type ACPPermission = {
   turn_started_at?: string
   vault_approval?: VaultApprovalSpec
   vault_request?: VaultRequestSpec
+  worker_thread_id?: string
 }
 
 export type ACPPermissionLocation = {
@@ -243,6 +244,35 @@ export type BotActivityEvent = {
   kind: "routine" | "message_sent" | "message_received" | "group" | "unreachable" | "file_changed" | "file_edited"
   label: string
   text?: string
+}
+
+export type BotArtifact = {
+  id: string
+  source_key?: string
+  title: string
+  updated_at: string
+  widget?: ArtifactEvent
+}
+
+export type BotArtifactPage = {
+  items: Array<BotArtifact>
+  next?: string
+}
+
+export type BotThreadPage = {
+  more?: boolean
+  questions?: Array<SessionEvent>
+  threads: Array<BotThreadRow>
+}
+
+export type BotThreadRow = {
+  description?: string
+  id: string
+  questions?: Array<SessionEvent>
+  reviewing?: boolean
+  section: "waiting" | "working" | "resolved" | "stopped"
+  title: string
+  updated_at: string
 }
 
 export type BrowserAnnotation = {

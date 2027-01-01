@@ -404,6 +404,7 @@ func (r ACPToolRuntime) IsZero() bool {
 }
 
 type ACPPermission struct {
+	WorkerThreadID   string                  `json:"worker_thread_id,omitempty"`
 	Origin           string                  `json:"origin,omitempty"`
 	AfterMessageSeq  *int64                  `json:"after_message_seq,omitempty"`
 	TurnStartedAt    time.Time               `json:"turn_started_at,omitzero"`

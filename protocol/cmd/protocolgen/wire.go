@@ -16,9 +16,10 @@ const schemaRef = "#/components/schemas/"
 
 func wireSchemas() map[string]shape {
 	schemas := make(map[string]shape)
-	for _, value := range []any{protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.AgentInput{}, protocol.InputResult{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
+	for _, value := range []any{protocol.BotArtifactPage{}, protocol.BotThreadPage{}, protocol.SubmitTurn{}, protocol.SteerTurn{}, protocol.AgentInput{}, protocol.InputResult{}, protocol.TurnSubmission{}, protocol.Queue{}, protocol.SessionEvent{}, protocol.HistoryCursor{}, protocol.HistoryValidators{}, swarm.Swarm{}, swarm.SwarmOverview{}} {
 		describe(reflect.TypeOf(value), schemas)
 	}
+	schemas["BotThreadRow"]["properties"].(shape)["section"] = stringEnum("waiting", "working", "resolved", "stopped")
 	delete(schemas["SubmitTurn"]["properties"].(shape), "execution_mode")
 	mode := stringEnum("steer", "queue")
 	mode["default"] = "steer"
