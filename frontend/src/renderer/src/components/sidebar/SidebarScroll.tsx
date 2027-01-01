@@ -1,13 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { useRailSections } from './NavRail'
+import { useRailSections } from '@/components/sidebar/NavRail'
 
 export const NAV_LINK_CLASS =
-  'group flex h-[30px] items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-list-hover max-sm:h-11 max-sm:px-3 max-sm:text-[15px]'
+  'group flex h-[30px] items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-list-hover aria-[current=page]:bg-list-active max-sm:h-11 max-sm:px-3 max-sm:text-[15px]'
 
 export const PANEL_ICON_BUTTON_CLASS =
-  'grid size-10 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-list-hover hover:text-ink focus-visible:bg-list-hover focus-visible:ring-2 focus-visible:ring-primary/40 max-sm:size-11'
+  'grid size-[30px] shrink-0 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-list-hover hover:text-ink focus-visible:bg-list-hover focus-visible:ring-2 focus-visible:ring-primary/40 max-sm:size-11'
 
 const ACTIVE_ROW_SPRING = { type: 'spring', duration: 0.3, bounce: 0 } as const
 
@@ -30,8 +30,8 @@ export function ActiveRowHighlight({ layoutId }: { layoutId: string }) {
 // holds the rows that stay under it while the list scrolls.
 export function SidebarHeader({ children, below }: { children: ReactNode; below?: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col gap-2 pl-2 pr-3 pt-1.5 pb-px max-sm:px-4 max-sm:pt-2">
-      <div className="flex items-center gap-1.5">{children}</div>
+    <div className="flex shrink-0 flex-col gap-px pl-2 pr-3 pt-[11px] pb-px max-sm:px-4 max-sm:pt-2">
+      <div className="flex items-center gap-px">{children}</div>
       {below}
     </div>
   )
@@ -98,12 +98,7 @@ export function SidebarScroll({ mobile, children }: { mobile: boolean; children:
         {mobile && (
           <div className="flex flex-col gap-px">
             {sections.map((section) => (
-              <Link
-                key={section.path}
-                {...section.link}
-                className={NAV_LINK_CLASS}
-                activeProps={{ className: 'bg-list-active!' }}
-              >
+              <Link key={section.path} {...section.link} className={NAV_LINK_CLASS}>
                 <span className="grid size-[18px] shrink-0 place-items-center text-ink-2 [&_svg]:size-[18px]">
                   {section.icon}
                 </span>

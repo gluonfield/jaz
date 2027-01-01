@@ -62,7 +62,6 @@ export function NewSessionHome({
           goalAvailable={goalAvailable}
           disabled={creating || disabled}
           trailingSlot={model}
-          size="lg"
           optionsSlot={optionsSlot}
           draftStorageKey={draftStorageKey}
           clearTiming="never"

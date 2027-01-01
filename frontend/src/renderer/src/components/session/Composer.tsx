@@ -45,7 +45,6 @@ export function ComposerCard({
   clearTiming = 'resolved',
   trailingSlot,
   chat = false,
-  size = 'md',
   fileRoot,
   attachmentSessionId,
   contexts = [],
@@ -82,8 +81,6 @@ export function ComposerCard({
   trailingSlot?: ReactNode
   /** bot chats: + attaches files directly instead of opening the options menu */
   chat?: boolean
-  /** the buttons' size: md rests at 48px, lg (New task) at 52px */
-  size?: 'md' | 'lg'
   /** server-side directory the @-mention file picker indexes (a project path,
       session cwd, or '' for the workspace root). undefined disables files */
   fileRoot?: string
@@ -469,7 +466,6 @@ export function ComposerCard({
                 attachable ? (
                   <IconButton
                     variant="ghost"
-                    size={size}
                     aria-label="Attach files"
                     title="Attach files"
                     disabled={disabled}
@@ -485,7 +481,6 @@ export function ComposerCard({
                   trigger={
                     <IconButton
                       variant="ghost"
-                      size={size}
                       aria-haspopup="menu"
                       aria-expanded={optionsOpen}
                       aria-label="Composer options"
@@ -543,7 +538,6 @@ export function ComposerCard({
               {dictation.showButton && !voiceActive ? (
                 <IconButton
                   variant="ghost"
-                  size={size}
                   className="relative after:absolute after:-inset-1"
                   aria-label="Dictate"
                   title={dictation.availability.available ? 'Dictate' : dictation.availability.reason || 'Checking dictation availability…'}
@@ -560,7 +554,6 @@ export function ComposerCard({
               {showStopButton ? (
                 <IconButton
                   variant="primary"
-                  size={size}
                   className="relative after:absolute after:-inset-1"
                   aria-label="Stop response"
                   title="Stop response"
@@ -571,7 +564,6 @@ export function ComposerCard({
               ) : voiceActive && !hasDraftContent ? null : showVoiceButton ? (
                 <IconButton
                   variant="primary"
-                  size={size}
                   className="relative after:absolute after:-inset-1"
                   aria-label="Voice mode"
                   title="Voice mode"
@@ -581,12 +573,12 @@ export function ComposerCard({
                   <AudioLines size={16} />
                 </IconButton>
               ) : (
-                <SendButton size={size} disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
+                <SendButton disabled={submitDisabled} onSend={() => void submit()} onQueue={queue} />
               )}
             </div>
           </div>
           {dictation.phase ? (
-            <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} size={size} />
+            <DictationControls dictation={dictation} canSend={!sendBlocked} queue={Boolean(queueHandler)} />
           ) : null}
         </div>
       </ComposerFrame>

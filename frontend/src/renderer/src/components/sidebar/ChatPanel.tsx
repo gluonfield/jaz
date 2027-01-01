@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Folders, Search, SquarePen } from 'lucide-react'
-import { NAV_LINK_CLASS, PANEL_ICON_BUTTON_CLASS, SidebarHeader, SidebarScroll } from './SidebarScroll'
-import { SidebarSessions } from './SidebarSessions'
+import { NAV_LINK_CLASS, PANEL_ICON_BUTTON_CLASS, SidebarHeader, SidebarScroll } from '@/components/sidebar/SidebarScroll'
+import { SidebarSessions } from '@/components/sidebar/SidebarSessions'
 
 // Chat's side of the panel: a new task, search, the projects, and the threads.
 export function ChatPanel({ open, mobile, onOpenCommandPalette }: { open: boolean; mobile: boolean; onOpenCommandPalette: () => void }) {
@@ -9,7 +9,7 @@ export function ChatPanel({ open, mobile, onOpenCommandPalette }: { open: boolea
     <>
       <SidebarHeader
         below={
-          <Link to="/projects" className={NAV_LINK_CLASS} activeProps={{ className: 'bg-list-active!' }}>
+          <Link to="/projects" className={NAV_LINK_CLASS}>
             <span className="grid size-[18px] shrink-0 place-items-center">
               <Folders size={15} className="text-ink-2 max-sm:size-[18px]" />
             </span>
@@ -17,7 +17,7 @@ export function ChatPanel({ open, mobile, onOpenCommandPalette }: { open: boolea
           </Link>
         }
       >
-        <Link to="/new" className={`${NAV_LINK_CLASS} min-h-10 min-w-0 flex-1 motion-safe:active:scale-[0.96]`}>
+        <Link to="/new" className={`${NAV_LINK_CLASS} min-w-0 flex-1`}>
           <span className="grid size-[18px] shrink-0 place-items-center">
             <SquarePen size={15} className="text-ink-2 max-sm:size-[18px]" />
           </span>

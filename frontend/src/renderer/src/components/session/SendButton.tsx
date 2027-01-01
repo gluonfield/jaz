@@ -1,6 +1,6 @@
 import { ArrowUp, ListEnd } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { IconButton, type IconButtonSize } from '@/components/ui/IconButton'
+import { IconButton } from '@/components/ui/IconButton'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { KeyboardShortcut } from '@/components/ui/KeyboardShortcut'
 import { MenuRow, Popover } from '@/components/ui/Popover'
@@ -16,14 +16,12 @@ import { useMetaHeld } from '@/lib/hooks/useMetaHeld'
 export function SendButton({
   disabled,
   label = 'Send message',
-  size = 'md',
   shortcuts = true,
   onSend,
   onQueue,
 }: {
   disabled: boolean
   label?: string
-  size?: IconButtonSize
   shortcuts?: boolean
   onSend: () => void
   onQueue?: () => void
@@ -63,7 +61,6 @@ export function SendButton({
         trigger={
           <IconButton
             variant="primary"
-            size={size}
             className="relative after:absolute after:-inset-1"
             aria-label={label}
             aria-keyshortcuts={shortcuts ? 'Enter' : undefined}

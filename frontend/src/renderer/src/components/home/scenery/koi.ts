@@ -1,4 +1,4 @@
-import { type Landscape, W, H, repeat, tau } from '@/components/home/scenery/drawing'
+import { type DrawingContext, type Landscape, W, H, repeat, tau } from '@/components/home/scenery/drawing'
 
 const { atan2, cos, sin, sqrt } = Math
 const pads = [
@@ -113,7 +113,7 @@ export const koi: Landscape = (brush) => {
     back.closePath()
     transform(3, 11, 0, () => path(back, shadow, 0.52))
 
-    function at(i: number, offset: number, turn: number, side: number, paint: (ctx: CanvasRenderingContext2D) => void) {
+    function at(i: number, offset: number, turn: number, side: number, paint: (ctx: DrawingContext) => void) {
       const p = spine[i]
       transform(p.x + p.nx * offset, p.y + p.ny * offset, p.angle + turn, (ctx) => {
         ctx.scale(scale, scale * side)

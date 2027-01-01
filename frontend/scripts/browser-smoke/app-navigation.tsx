@@ -363,6 +363,24 @@ export async function exerciseAppNavigation() {
       throw new Error('The workspace name did not return above the rail and list')
     }
     await window.smoke.capture('rail-sidebar-open')
+    const newTask = element.querySelector('aside a[href$="/new"]')!
+    const projects = element.querySelector('aside a[href$="/projects"]')!
+    const row = newTask.getBoundingClientRect()
+    if (row.height !== projects.getBoundingClientRect().height) throw new Error('New task and All projects have different row heights')
+    let pressedWidth = 0
+    newTask.addEventListener('mousedown', () => {
+      pressedWidth = newTask.getBoundingClientRect().width
+    }, { once: true })
+    await click(newTask)
+    await until(() => router.state.location.pathname === '/new' && Boolean(main.querySelector('textarea:focus')))
+    if (pressedWidth !== row.width) throw new Error('New task shifted on press')
+    const pixel = new OffscreenCanvas(1, 1).getContext('2d')!
+    await until(() => {
+      const landscape = main.querySelector<HTMLCanvasElement>('canvas.absolute.object-cover')
+      if (!landscape) return false
+      pixel.drawImage(landscape, 0, 0, 1, 1)
+      return pixel.getImageData(0, 0, 1, 1).data[3] > 0
+    })
     await router.navigate({ to: '/new', search: { space: 'repo' } })
     const projectChip = () => element.querySelector<HTMLButtonElement>('button[aria-label="Project: repo"]')
     await until(() => opaque(projectChip()) && settled())

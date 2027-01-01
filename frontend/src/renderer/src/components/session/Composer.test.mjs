@@ -17,7 +17,8 @@ test('threads, bot chats and New task share one capsule that rests thin and open
   expect(pill(rest.thread)).toEqual({ height: 48, radius: 24, plus: 24, draft: 24, send: 24 })
   expect(pill(rest.bot)).toEqual({ height: 48, radius: 24, plus: 24, draft: 24, send: 24 })
   expect(pill(rest.phone)).toEqual({ height: 48, radius: 24, plus: 24, draft: 24, send: 24 })
-  expect({ ...pill(rest.home), model: rest.home.model.middle }).toEqual({ height: 52, radius: 24, plus: 26, draft: 26, send: 26, model: 26 })
+  expect(pill(rest.home)).toEqual(pill(rest.thread))
+  expect(rest.home.model.middle).toBe(rest.home.height / 2)
 
   // A thread's + holds its options; a bot chat's + attaches files directly.
   expect(rest.thread.menu).toBe('menu')
@@ -59,7 +60,7 @@ test('threads, bot chats and New task share one capsule that rests thin and open
   expect({ right: phone.send.right, bottom: phone.send.bottom, radius: phone.radius }).toEqual({ right: 8, bottom: 8, radius: 24 })
 
   // New task opens downward too: its top edge, setup and logo stay where they were.
-  expect(home.height).toBeGreaterThan(52 + 22)
+  expect(home.height).toBeGreaterThan(rest.home.height + 22)
   expect({ top: home.top, setup: home.setup.top + home.top, logo: home.logo.top + home.top, radius: home.radius }).toEqual({
     top: rest.home.top,
     setup: rest.home.setup.top + rest.home.top,

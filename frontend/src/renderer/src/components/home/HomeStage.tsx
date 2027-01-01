@@ -27,19 +27,19 @@ function HomeLogo() {
 
 // The composer grows downward from where it rests: the space below it gives
 // way first and the space above only once that runs out. Its region's basis
-// is its resting height, so at rest the whole stack sits centred.
+// is its resting height plus the gap below the setup controls.
 export function HomeStage({ setup, children }: { setup?: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative isolate flex h-full flex-col items-center overflow-hidden px-10 py-6 max-sm:px-4 [container-type:size]">
+    <div className="relative isolate flex h-full flex-col items-center overflow-hidden py-6 [container-type:size]">
       <SceneryArt />
       <div aria-hidden className="flex-[0.7]" />
-      <div className="flex w-full max-w-[768px] flex-col gap-[min(2.6cqh,24px)]">
+      <div className="flex new-thread-column flex-col gap-[min(2.6cqh,24px)]">
         <div className="flex h-[clamp(64px,17cqh,136px)] items-center justify-center">
           <HomeLogo />
         </div>
         {setup}
       </div>
-      <div className="w-full max-w-[768px] flex-[1.3_1_60px] pt-2">{children}</div>
+      <div className="new-thread-column flex-[1.3_1_56px] pt-2">{children}</div>
     </div>
   )
 }

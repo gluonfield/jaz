@@ -176,7 +176,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
     <div ref={panel.measureWorkspace} className="flex h-full min-w-0">
       <FileDropScope className="flex h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-8 px-8 pt-10 pb-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-6">
+          <div className="new-thread-column mx-auto flex flex-1 flex-col gap-8 pt-10 pb-8 max-sm:gap-6 max-sm:pt-6">
             <header className="flex items-start gap-4">
               <span className="grid size-12 shrink-0 place-items-center rounded-card bg-surface text-ink-2" aria-hidden>
                 <Folder size={23} strokeWidth={1.65} />

@@ -1,5 +1,5 @@
 export const TAB_CLASS =
-  'relative grid size-10 shrink-0 place-items-center rounded-[12px] transition-[background-color,color,scale] duration-150 motion-safe:active:scale-[0.96] [&_svg]:size-[19px] [&_svg]:stroke-[1.75]'
+  'relative grid size-10 shrink-0 place-items-center rounded-[12px] transition-colors duration-150 [&_svg]:size-[19px] [&_svg]:stroke-[1.75]'
 
 export const tabClass = (active: boolean) =>
   `${TAB_CLASS} ${active ? 'bg-list-hover text-ink' : 'text-ink-2 hover:bg-list-hover hover:text-ink'}`

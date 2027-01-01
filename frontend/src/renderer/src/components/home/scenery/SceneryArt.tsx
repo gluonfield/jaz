@@ -1,31 +1,22 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { afterglow } from '@/components/home/scenery/afterglow'
-import { beacon } from '@/components/home/scenery/beacon'
-import { bloom } from '@/components/home/scenery/bloom'
-import { crossing } from '@/components/home/scenery/crossing'
-import { H, W, type Frame, type Landscape, renderLandscape, renderSky } from '@/components/home/scenery/drawing'
-import { drift } from '@/components/home/scenery/drift'
-import { koi } from '@/components/home/scenery/koi'
-import { lanterns } from '@/components/home/scenery/lanterns'
-import { rings } from '@/components/home/scenery/rings'
+import { H, W, renderSky } from '@/components/home/scenery/drawing'
+import type { Scene, SceneOptions, StartScene } from '@/components/home/scenery/scenery.worker'
+import SceneryWorker from '@/components/home/scenery/scenery.worker?worker'
 import { useAppearance } from '@/lib/appearance'
 import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { useShown } from '@/lib/hooks/useShown'
-import type { Scenery } from '@/lib/scenery'
 import { useTheme } from '@/lib/theme'
 
-type Scene = Exclude<Scenery, 'blank'>
-
-const landscapes: Record<Scene, [Landscape, number, string]> = {
-  afterglow: [afterglow, 471, 'object-center'],
-  crossing: [crossing, 612, 'object-[62%_50%]'],
-  rings: [rings, 753, 'object-[50%_90%] dark:origin-bottom-right dark:scale-200 dark:object-[74%_82%]'],
-  beacon: [beacon, 894, 'object-left'],
-  lanterns: [lanterns, 1035, 'object-[96%_50%]'],
-  bloom: [bloom, 1176, 'object-[12%_50%]'],
-  drift: [drift, 1317, 'origin-right scale-125 object-right'],
-  koi: [koi, 738, 'object-left'],
+const thumbnails: Record<Scene, string> = {
+  afterglow: 'object-center',
+  crossing: 'object-[62%_50%]',
+  rings: 'object-[50%_90%] dark:origin-bottom-right dark:scale-200 dark:object-[74%_82%]',
+  beacon: 'object-left',
+  lanterns: 'object-[96%_50%]',
+  bloom: 'object-[12%_50%]',
+  drift: 'origin-right scale-125 object-right',
+  koi: 'object-left',
 }
 
 function Sky() {
@@ -76,49 +67,49 @@ export function SceneryArt() {
   )
 }
 
+// Home and the settings thumbnails share one painter while mounted.
+let painter: Worker | undefined
+let scenes = 0
+
 export function SceneCanvas({ scenery, preview = false }: { scenery: Scene; preview?: boolean }) {
   const { settings } = useAppearance()
   const reduced = useReducedEffectsMotion()
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const frame = useRef<Frame | null>(null)
-  const seconds = useRef(0)
+  const host = useRef<HTMLDivElement>(null)
+  const control = useRef<MessagePort>(null)
   const { resolved } = useTheme()
-  const shown = useShown(canvas)
+  const shown = useShown(host)
   const playing = shown && !reduced && scenery === settings.scenery
-  const space = scenery === 'rings'
-  const width = preview ? 460 : space ? 1680 : 2400
-  const [draw, seed, thumbnail] = landscapes[scenery]
-  const position = preview ? thumbnail : space ? 'object-[74%_82%]' : 'object-[50%_35%]'
-
-  useLayoutEffect(() => {
-    frame.current = renderLandscape(canvas.current!, draw, resolved === 'dark', seed)
-    seconds.current = 0
-    frame.current(0)
-  }, [draw, seed, resolved, width])
 
   useEffect(() => {
-    if (!playing) return
-    let last = performance.now()
-    let id = requestAnimationFrame(tick)
-    function tick(now: number) {
-      const elapsed = now - last
-      if (elapsed >= 32) {
-        last = now
-        seconds.current += Math.min(100, elapsed) / 1000
-        frame.current!(seconds.current)
+    const space = scenery === 'rings'
+    const width = preview ? 460 : space ? 1680 : 2400
+    const position = preview ? thumbnails[scenery] : space ? 'object-[74%_82%]' : 'object-[50%_35%]'
+    // A transferred canvas cannot be reused when React remounts the effect.
+    const element = document.createElement('canvas')
+    element.className = `absolute inset-0 size-full object-cover ${position}`
+    element.width = width
+    element.height = space ? width : width * H / W
+    const canvas = element.transferControlToOffscreen()
+    const { port1, port2 } = new MessageChannel()
+    painter ??= new SceneryWorker()
+    painter.postMessage({ canvas, scenery } satisfies StartScene, [canvas, port2])
+    scenes++
+    host.current!.append(element)
+    control.current = port1
+    return () => {
+      port1.postMessage(null)
+      port1.close()
+      element.remove()
+      if (--scenes === 0) {
+        painter!.terminate()
+        painter = undefined
       }
-      id = requestAnimationFrame(tick)
     }
-    return () => cancelAnimationFrame(id)
-  }, [playing])
+  }, [scenery, preview])
 
-  return (
-    <canvas
-      ref={canvas}
-      aria-hidden
-      width={width}
-      height={space ? width : width * H / W}
-      className={`absolute inset-0 size-full object-cover ${position}`}
-    />
-  )
+  useEffect(() => {
+    control.current!.postMessage({ night: resolved === 'dark', playing } satisfies SceneOptions)
+  }, [scenery, preview, resolved, playing])
+
+  return <div ref={host} aria-hidden className="absolute inset-0" />
 }

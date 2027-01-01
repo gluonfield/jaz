@@ -36,13 +36,11 @@ export function DictationControls({
   dictation,
   canSend,
   queue,
-  size = 'md',
   surface = 'composer',
 }: {
   dictation: ReturnType<typeof useDictation>
   canSend: boolean
   queue: boolean
-  size?: 'md' | 'lg'
   surface?: 'composer' | 'launcher'
 }) {
   const previewRef = useRef<HTMLDivElement>(null)
@@ -69,8 +67,7 @@ export function DictationControls({
   const launcher = surface === 'launcher'
   // Match each host's resting height, button size, trailing gap, and text
   // metrics so entering/exiting dictation has zero height jump when empty.
-  const buttonSize = launcher ? 'md' : size
-  const rowHeight = launcher ? 'h-10' : size === 'lg' ? 'h-9' : 'h-8'
+  const rowHeight = launcher ? 'h-10' : 'h-8'
   const gap = launcher ? 'gap-1.5' : 'gap-1'
   const previewPadding = launcher ? 'px-1.5 pt-1.5 pb-0.5' : 'px-2 py-[5px]'
   const previewText = launcher
@@ -108,7 +105,6 @@ export function DictationControls({
       ) : null}
       <div className={`flex ${rowHeight} shrink-0 items-center gap-2`}>
         <IconButton
-          size={buttonSize}
           className="relative after:absolute after:-inset-0.5"
           aria-label="Cancel dictation"
           aria-keyshortcuts="Escape"
@@ -147,7 +143,6 @@ export function DictationControls({
         </div>
         <div className={`flex shrink-0 items-center ${gap}`}>
           <IconButton
-            size={buttonSize}
             className="relative dictation-stop after:absolute after:-inset-0.5"
             disabled={!recording}
             aria-label="Finish dictation"
@@ -164,7 +159,6 @@ export function DictationControls({
               />
             ) : null}
             <SendButton
-              size={buttonSize}
               label="Finish and send"
               shortcuts={false}
               disabled={!recording || !canSend}
