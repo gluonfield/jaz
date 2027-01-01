@@ -108,6 +108,10 @@
     "description": "Save standing directions for how this bot should act in instructions. Use memory only for learned user facts and context. Replace the full document using the version from bot_document_get. On conflict read again and merge.",
     "inputSchema": {"type":"object","properties":{"kind":{"type":"string","enum":["instructions","memory"]},"content":{"type":"string"},"version":{"type":"string"}},"required":["kind","content","version"],"additionalProperties":false}
   },
+  "ask_user": {
+    "description": "Ask for missing decisions, including questions raised by workers. Offer short choices when useful. The user can always type an answer. Pass task for a bot task. The form is posted immediately and the task waits for your follow-up. Resume only when the user answers via the form or in chat, using answered_question with the current question_seq. Unrelated messages never count.",
+    "inputSchema": {"type":"object","required":["questions"],"additionalProperties":false,"properties":{"task":{"type":"integer","minimum":1,"description":"Bot task ID. Posts a single form and sets waiting_for_user."},"questions":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["id","question"],"properties":{"id":{"type":"string"},"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"multi_select":{"type":"boolean"}}}}}}
+  },
   "bot_task_create": {
     "description": "Record work owed before delegating. Include the requested outcome and completion check. Pass the returned id as task to create_thread or send_message_to_thread.",
     "inputSchema": {"type":"object","properties":{"name":{"type":"string","maxLength":40,"description":"Two to five plain words for task lists."},"request":{"type":"string"},"next":{"type":"string"}},"required":["request"],"additionalProperties":false}
@@ -117,7 +121,7 @@
     "inputSchema": {"type":"object","properties":{},"additionalProperties":false}
   },
   "bot_task_update": {
-    "description": "To complete, cancel or stop, send only id, status and message. Resume stopped work with pending and a justification. Ask with waiting_for_user and message. Omit unchanged fields.",
+    "description": "To complete, cancel or stop, send only id, status and message. Resume stopped work with pending and a justification. Use ask_user with task for questions. Omit unchanged fields.",
     "inputSchema": {
       "type":"object", "required":["id"], "additionalProperties":false,
       "properties":{
