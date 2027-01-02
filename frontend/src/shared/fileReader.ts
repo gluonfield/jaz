@@ -27,8 +27,12 @@ export function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown)$/i.test(path)
 }
 
-export function documentFormat(path: string) {
+export function playbackFormat(path: string) {
+  if (/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path)) return 'audio'
   if (/\.(mp4|webm|mov)$/i.test(path)) return 'video'
+}
+
+export function documentFormat(path: string) {
   if (isMarkdownPath(path)) return 'md'
   if (isSpreadsheetPath(path)) return 'spreadsheet'
   if (/\.html?$/i.test(path)) return 'html'
@@ -38,6 +42,7 @@ export function documentFormat(path: string) {
   if (/\.svg$/i.test(path)) return 'svg'
   if (/\.(step|stp|iges|igs|brep|brp|stl|obj|gltf|glb|3mf|ply)$/i.test(path)) return 'cad'
   if (/\.txt$/i.test(path)) return 'txt'
+  return playbackFormat(path)
 }
 
 export function isFileURL(value: string): boolean {

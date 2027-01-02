@@ -77,8 +77,8 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     reader = <WordFileView load={loadBytes} location={location} visible={visible} />
   } else if (format === 'pptx') {
     reader = <PptxFileView {...source} working={working} visible={visible} location={location} onSend={onSend} />
-  } else if (format === 'video') {
-    reader = <SessionMediaFileView {...source} kind="video" visible={visible} />
+  } else if (format === 'audio' || format === 'video') {
+    reader = <SessionMediaFileView {...source} visible={visible} />
   } else if (format === 'cad' && modelViewer) {
     reader = <CadViewer load={loadBytes} path={filePath} active={visible} />
   }
@@ -148,7 +148,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
             <img src={`data:image/svg+xml,${encodeURIComponent(content)}`} alt={filePath} className="max-h-full max-w-full object-contain" />
           </div>
         ) : image || (format === 'svg' && !file.isPending) ? (
-          <SessionMediaFileView key={readerKey} {...source} kind="image" visible={visible} />
+          <SessionMediaFileView key={readerKey} {...source} visible={visible} />
         ) : reader ? (
           <Suspense key={readerKey} fallback={<p className="p-3 text-[12px] text-ink-3">Loading document…</p>}>
             {reader}

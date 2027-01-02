@@ -9,6 +9,12 @@ import (
 
 // These types vary by host. In particular, Go defaults .webm to audio.
 var fileTypes = map[string]string{
+	".mp3":     "audio/mpeg",
+	".wav":     "audio/wav",
+	".m4a":     "audio/mp4",
+	".aac":     "audio/aac",
+	".ogg":     "audio/ogg",
+	".flac":    "audio/flac",
 	".mp4":     "video/mp4",
 	".mov":     "video/quicktime",
 	".webm":    "video/webm",

@@ -34,7 +34,7 @@ export function useProjectPanelLayout() {
   const [splitOpen, setSplitOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [preferredWidth, setPreferredWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH)
-  const [video, setVideo] = useState<string>()
+  const [media, setMedia] = useState<string>()
   const [resizing, setResizing] = useState(false)
   useEffect(() => localStorage.setItem(OPEN_KEY, String(splitOpen)), [splitOpen])
   useEffect(() => {
@@ -45,40 +45,40 @@ export function useProjectPanelLayout() {
   const overview = overlay ? dialogOpen : splitOpen
   const width = Math.max(MIN_WIDTH, Math.min(preferredWidth, maxWidth))
   const toggle = () => {
-    if (video) setVideo(undefined)
+    if (media) setMedia(undefined)
     else if (overlay) setDialogOpen((value) => !value)
     else setSplitOpen((value) => !value)
   }
-  const label = video ? 'Close video' : overview ? 'Hide overview' : 'Show overview'
-  return { overview, visible: Boolean(video) || overview, label, toggle, width, maxWidth, setPreferredWidth, setResizing, video, setVideo, overlay, measureWorkspace }
+  const label = media ? 'Close media' : overview ? 'Hide overview' : 'Show overview'
+  return { overview, visible: Boolean(media) || overview, label, toggle, width, maxWidth, setPreferredWidth, setResizing, media, setMedia, overlay, measureWorkspace }
 }
 
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
-  const { video, setVideo, overview, overlay, width, maxWidth } = layout
+  const { media, setMedia, overview, overlay, width, maxWidth } = layout
   if (!layout.visible) return null
-  const label = video ? 'Video preview' : 'Project overview'
-  const videoContent = video ? (
+  const label = media ? 'Media preview' : 'Project overview'
+  const mediaContent = media ? (
     <>
       <header className="flex min-h-12 shrink-0 items-center gap-2 px-3">
-        <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={video}>{video.split('/').at(-1)}</span>
-        <IconButton aria-label="Close video" onClick={layout.toggle}><X size={15} /></IconButton>
+        <span className="min-w-0 flex-1 truncate px-2 text-[13px]" title={media}>{media.split('/').at(-1)}</span>
+        <IconButton aria-label="Close media" onClick={layout.toggle}><X size={15} /></IconButton>
       </header>
       <div className="min-h-0 flex-1">
-        <MediaFileView key={video} kind="video" visible path={video} source={() => projectFileUrl(project.id, video)} />
+        <MediaFileView key={media} visible path={media} source={() => projectFileUrl(project.id, media)} />
       </div>
     </>
   ) : null
   const overviewContent = overview ? (
-    <div hidden={Boolean(video)} className={`relative flex min-h-0 flex-1 flex-col ${overlay ? 'pt-9' : ''}`}>
+    <div hidden={Boolean(media)} className={`relative flex min-h-0 flex-1 flex-col ${overlay ? 'pt-9' : ''}`}>
       {overlay ? <IconButton aria-label="Close project overview" className="absolute top-1 right-1 size-10!" onClick={layout.toggle}><X size={16} /></IconButton> : null}
-      <ProjectPanel project={project} onOpenVideo={setVideo} />
+      <ProjectPanel project={project} onOpenMedia={setMedia} />
     </div>
   ) : null
 
   if (overlay) {
     return (
       <Dialog open onClose={layout.toggle} title={label} className="flex h-[calc(100dvh-3rem)] w-full max-w-lg flex-col overflow-hidden rounded-card bg-panel shadow-(--shadow-dialog) max-sm:h-[calc(100dvh-2rem)]">
-        {videoContent}
+        {mediaContent}
         {overviewContent}
       </Dialog>
     )
@@ -96,14 +96,14 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         onResizeEnd={() => layout.setResizing(false)}
         onReset={() => layout.setPreferredWidth(DEFAULT_WIDTH)}
       />
-      {videoContent}{overviewContent}
+      {mediaContent}{overviewContent}
     </aside>
   )
 }
 
 // The live right-hand panel of a project: who runs it, the status canvas its
 // coordinator writes, and the work under way.
-function ProjectPanel({ project, onOpenVideo }: { project: Project; onOpenVideo: (path: string) => void }) {
+function ProjectPanel({ project, onOpenMedia }: { project: Project; onOpenMedia: (path: string) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const shown = useShown(root)
   const overview = useProjectOverview(project.id)
@@ -126,7 +126,7 @@ function ProjectPanel({ project, onOpenVideo }: { project: Project; onOpenVideo:
         </section>
       ) : null}
       {data ? (
-        <ProjectOverviewTabs overview={data} onOpenVideo={onOpenVideo} canEditMemory={project.role !== 'viewer'} />
+        <ProjectOverviewTabs overview={data} onOpenMedia={onOpenMedia} canEditMemory={project.role !== 'viewer'} />
       ) : overview.error ? (
         <p role="alert" className="text-[12.5px] text-danger">{overview.error.message}</p>
       ) : (

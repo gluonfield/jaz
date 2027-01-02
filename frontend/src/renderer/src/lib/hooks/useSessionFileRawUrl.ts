@@ -3,7 +3,7 @@ import type { FileReference } from '@shared/fileReader'
 import { sessionFileGrantQuery, sessionFileRawUrl } from '@/lib/api/sessions'
 
 export function useSessionFileRawUrl(sessionId: string, file: FileReference | undefined, cloudRunId?: string) {
-  const query = sessionFileGrantQuery(sessionId, file?.path ?? '', cloudRunId)
+  const query = sessionFileGrantQuery(sessionId, file ?? '', cloudRunId)
   const { data, error, isPending, isStale, refetch } = useQuery(query)
   const renewExpired = () => {
     if (!query.enabled || !data || !isStale) return false

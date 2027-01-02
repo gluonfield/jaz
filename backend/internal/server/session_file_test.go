@@ -101,6 +101,12 @@ func TestSessionFileRead(t *testing.T) {
 		disposition string
 		content     []byte
 	}{
+		{"Track #1.MP3", "audio/mpeg", "inline", []byte("0123456789")},
+		{"sample.wav", "audio/wav", "inline", []byte("0123456789")},
+		{"recording.m4a", "audio/mp4", "inline", []byte("0123456789")},
+		{"speech.aac", "audio/aac", "inline", []byte("0123456789")},
+		{"note.ogg", "audio/ogg", "inline", []byte("0123456789")},
+		{"music.flac", "audio/flac", "inline", []byte("0123456789")},
 		{"demo.MP4", "video/mp4", "inline", []byte("0123456789")},
 		{"clip.webm", "video/webm", "inline", []byte("0123456789")},
 		{"take.mov", "video/quicktime", "inline", []byte("0123456789")},
@@ -123,7 +129,7 @@ func TestSessionFileRead(t *testing.T) {
 					params := url.Values{"path": {reference}, "raw": {"1"}}
 					req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/file?"+params.Encode(), nil)
 					req.Header.Set("Authorization", "Bearer "+key)
-					if strings.HasPrefix(asset.contentType, "video/") {
+					if strings.HasPrefix(asset.contentType, "video/") || strings.HasPrefix(asset.contentType, "audio/") {
 						req.Header.Set("Range", "bytes=4-7")
 					}
 					res := httptest.NewRecorder()

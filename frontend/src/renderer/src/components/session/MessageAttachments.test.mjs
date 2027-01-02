@@ -16,6 +16,7 @@ test('attached documents show as typed cards that open in the reader, in threads
     'Contract.docx': { type: 'DOCX', opens: true },
     'NOTES.md': { type: 'MD', opens: true },
     'archive.zip': { type: null, opens: false },
+    'Track.mp3': { type: 'MP3', opens: true },
   })
   // A Cloud upload opens from its own run only.
   expect(typed(cards.cloud)).toEqual({

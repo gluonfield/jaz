@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Download, Play } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { documentFormat } from '@shared/fileReader'
+import { playbackFormat } from '@shared/fileReader'
 import { loopTiming } from '@/components/loops/schedule'
 import { ProjectDocumentPanel } from '@/components/projects/ProjectDocumentPanel'
 import {
@@ -103,7 +103,7 @@ function TaskTree({ nodes }: { nodes: ProjectOverviewThread[] }) {
   )
 }
 
-type PanelProps = { overview: ProjectOverview; canEditMemory: boolean; onOpenVideo: (path: string) => void }
+type PanelProps = { overview: ProjectOverview; canEditMemory: boolean; onOpenMedia: (path: string) => void }
 
 function OverviewPanel({ overview }: PanelProps) {
   const tree = live(overview.threads)
@@ -177,7 +177,7 @@ function ArtifactsPanel({ overview }: PanelProps) {
   )
 }
 
-function FilesPanel({ overview, onOpenVideo }: PanelProps) {
+function FilesPanel({ overview, onOpenMedia }: PanelProps) {
   const files = overview.files.filter((file) => file.kind === 'file')
   if (files.length === 0) return <p className={EMPTY}>No files in this project yet.</p>
   return (
@@ -191,12 +191,12 @@ function FilesPanel({ overview, onOpenVideo }: PanelProps) {
             <Download size={12} className="shrink-0 text-ink-3" />
           </>
         )
-        if (documentFormat(file.name) !== 'video') {
+        if (!playbackFormat(file.name)) {
           return <li key={file.path}><a {...link} className={ROW}>{label}{details}</a></li>
         }
         return (
           <li key={file.path} className={ROW}>
-            <button type="button" onClick={() => onOpenVideo(file.path)} title={file.path} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+            <button type="button" onClick={() => onOpenMedia(file.path)} title={file.path} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
               <Play size={12} className="shrink-0" />
               {label}
             </button>

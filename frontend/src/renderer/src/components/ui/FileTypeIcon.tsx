@@ -8,6 +8,7 @@ const COLORS: Partial<Record<Format, string>> = {
   spreadsheet: 'text-green-600 dark:text-green-500',
   docx: 'text-blue-600 dark:text-blue-400',
   md: 'text-ink-2',
+  audio: 'text-violet-600 dark:text-violet-400',
   video: 'text-violet-600 dark:text-violet-400',
 }
 

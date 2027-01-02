@@ -43,16 +43,16 @@ test('a STEP model opens in the 3D model viewer while it is connected, and as te
   })
 }, 30_000)
 
-test('file tabs give videos to the native player without fetching a text or blob preview', async () => {
-  const { seen, result } = await offscreen('side-panel', 'side-panel-videos')
+test('file tabs give audio and video to the native player without fetching a text or blob preview', async () => {
+  const { seen, result } = await offscreen('side-panel', 'side-panel-media')
   expect(seen).toBe(false)
   expect(result.reads).toEqual([])
-  const files = ['/work/Demo clip.MP4', '/work/demo.webm', '/work/demo.mov']
-  expect(result.sources).toHaveLength(files.length)
-  for (const [index, src] of result.sources.entries()) {
+  expect(result.sources.map(({ kind }) => kind)).toEqual(['audio', 'audio', 'audio', 'audio', 'audio', 'audio', 'video', 'video', 'video'])
+  for (const { name, src, preload } of result.sources) {
+    expect(preload).toBe('metadata')
     const url = new URL(src)
     expect(url.pathname).toBe('/v1/sessions/thread/file')
-    expect(url.searchParams.get('path')).toBe(files[index])
+    expect(url.searchParams.get('path')).toBe('/work/' + name)
     expect(url.searchParams.get('raw')).toBe('1')
   }
 }, 30_000)

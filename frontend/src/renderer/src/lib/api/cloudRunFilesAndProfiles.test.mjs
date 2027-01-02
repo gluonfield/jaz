@@ -553,6 +553,43 @@ test('an HTML attachment reads the full signed object instead of the text previe
   expect(await client.fetchQuery(api.sessionHTMLFileQuery('thread', path, 'run'))).toBeNull()
 })
 
+test('media grants scope playback to one file, including same-path Cloud uploads', async () => {
+  const api = fixture()
+  const client = new QueryClient()
+  const name = 'Track #1.MP3'
+  replace('fetch', async (url, init) => {
+    const request = new URL(url)
+    expect(init.method).toBe('POST')
+    expect(init.headers.get('Authorization')).toBe('Bearer cloud-jwt')
+    if (request.pathname === '/v1/sessions/thread/file/grant') {
+      expect(request.searchParams.get('path')).toBe(name)
+      return Response.json({ token: 'file-token' })
+    }
+    expect(request.pathname).toBe('/v1/runs/run/assets/grant')
+    const body = JSON.parse(init.body)
+    expect(body.path).toBe(name)
+    return Response.json({ url: 'https://objects.example/' + (body.input_id ?? 'live') })
+  })
+  const open = async (runId, inputId) => {
+    const player = new QueryObserver(client, api.sessionFileGrantQuery('thread', { path: name, inputId }, runId))
+    const stop = player.subscribe(() => {})
+    try {
+      await player.getCurrentQuery().promise
+      return player.getCurrentResult().data
+    } finally {
+      stop()
+    }
+  }
+  api.setApiServerMode('local')
+  const local = await open()
+  expect(local).toBe('https://cloud.jaz.example/v1/sessions/thread/file?path=Track+%231.MP3&raw=1&grant=file-token')
+  api.setApiServerMode('cloud')
+  expect(await open('run', 'original')).toBe('https://objects.example/original')
+  expect(await open('run', 'replacement')).toBe('https://objects.example/replacement')
+  expect(await open('run')).toBe('https://objects.example/live')
+  client.clear()
+})
+
 test('same-path Cloud attachments keep distinct bytes, grants, downloads and caches', async () => {
   const api = fixture()
   const client = new QueryClient()

@@ -30,6 +30,7 @@ const thread = [
   saved('thread-1', 'a6', 'Contract.docx'),
   saved('thread-1', 'a7', 'NOTES.md'),
   saved('thread-1', 'a8', 'archive.zip'),
+  saved('thread-1', 'a9', 'Track.mp3'),
 ]
 const cloud = [
   { id: 'c1', name: 'Q4 plan.xlsx', uri: '/v1/runs/run_cloud-1/files/uploads/Q4%20plan.xlsx' },

@@ -286,7 +286,7 @@ function ProjectPage({ spaceId }: { spaceId: string }) {
                   </ul>
                 )
               ) : tab === 'files' ? (
-                <ProjectFilesPanel projectId={spaceId} canEdit={!viewer} onOpenVideo={panel.setVideo} />
+                <ProjectFilesPanel projectId={spaceId} canEdit={!viewer} onOpenMedia={panel.setMedia} />
               ) : tab === 'instructions' ? (
                 <ProjectDocumentPanel
                   key="instructions"

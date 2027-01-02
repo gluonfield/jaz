@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Download, FileText, Folder, FolderPlus, LoaderCircle, Pencil, Trash2, Upload } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
-import { documentFormat } from '@shared/fileReader'
+import { playbackFormat } from '@shared/fileReader'
 import { Button } from '@/components/ui/Button'
 import { FileDropScope, useFileDropTarget } from '@/components/ui/FileDrop'
 import { Input } from '@/components/ui/Input'
@@ -26,7 +26,7 @@ const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 const ICON_BUTTON =
   'grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
 
-type Props = { projectId: string; canEdit: boolean; onOpenVideo: (path: string) => void }
+type Props = { projectId: string; canEdit: boolean; onOpenMedia: (path: string) => void }
 
 export function ProjectFilesPanel(props: Props) {
   return (
@@ -69,7 +69,7 @@ function NameInput({ initial, label, onSubmit, onCancel }: {
   )
 }
 
-function FilesBrowser({ projectId, canEdit, onOpenVideo }: Props) {
+function FilesBrowser({ projectId, canEdit, onOpenMedia }: Props) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -196,10 +196,10 @@ function FilesBrowser({ projectId, canEdit, onOpenVideo }: Props) {
                   onSubmit={(name) => change.mutate(() => renameProjectFile(projectId, file.path, join(parent(file.path), name)))}
                   onCancel={() => setEditing(null)}
                 />
-              ) : file.kind === 'dir' || documentFormat(file.name) === 'video' ? (
+              ) : file.kind === 'dir' || playbackFormat(file.name) ? (
                 <button
                   type="button"
-                  onClick={() => file.kind === 'dir' ? setDir(file.path) : onOpenVideo(file.path)}
+                  onClick={() => file.kind === 'dir' ? setDir(file.path) : onOpenMedia(file.path)}
                   className="link-line min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-ink"
                 >
                   {file.name}

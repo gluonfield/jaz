@@ -226,12 +226,13 @@ const models = async () => {
   return { connected: await shows(true), disconnected: await shows(false), reconnected: await shows(true) }
 }
 
-const videos = async () => {
+const media = async () => {
   await until(() => panel)
-  const sources = ['/work/Demo clip.MP4', '/work/demo.webm', '/work/demo.mov'].map((path) => {
-    flushSync(() => panel!.openFile(path))
-    const player = body(`file:${path}`).querySelector('video[controls]')
-    return player?.getAttribute('src')
+  const sources = ['Voice #1.MP3', 'sample.wav', 'song.m4a', 'speech.aac', 'audio.ogg', 'album.flac', 'Demo clip.MP4', 'demo.webm', 'demo.mov'].map((name) => {
+    const path = '/work/' + name
+    flushSync(() => panel!.openFile({ path }))
+    const player = body(`file:${path}`).querySelector<HTMLMediaElement>('audio[controls], video[controls]')
+    return { name, kind: player?.localName, src: player?.src, preload: player?.preload }
   })
   await frame()
   return { sources, reads: requests.filter(({ path }) => path.endsWith('/file')) }
@@ -283,7 +284,7 @@ const htmlPage = async () => {
 Object.assign(window, {
   closing,
   models,
-  videos,
+  media,
   htmlPage,
   closeShortcut: () => closeShortcut!(),
   scenario: async () => {

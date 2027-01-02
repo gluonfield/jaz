@@ -1,4 +1,4 @@
-import type { FileReference } from '@shared/fileReader'
+import { playbackFormat, type FileReference } from '@shared/fileReader'
 import { hasLiveInvalidations } from '@/lib/query/liveInvalidations'
 import { newThreadRequestID, threadCapabilities, threadPath, updateThreadUserState } from '@/lib/api/canonicalThreads'
 import type { CancelReceipt, CreateThread, DeleteReceipt, InitialMessage, InputResult, Queue, QueueMutation, SteerTurn, Thread, ThreadList, ThreadPatch } from '@/lib/api/canonicalThreadTypes'
@@ -283,11 +283,15 @@ async function grantSessionFileUrl(sessionId: string, path: string, signal?: Abo
   return url + '&grant=' + encodeURIComponent(token)
 }
 
-export function sessionFileGrantQuery(sessionId: string, path: string, cloudRunId?: string) {
+export function sessionFileGrantQuery(sessionId: string, file: FileTarget, cloudRunId?: string) {
+  const { path, inputId } = fileTarget(file)
+  const runId = effectiveCloudRunId(sessionId, cloudRunId)
   return queryOptions({
-    queryKey: ['session-file-grant', apiRequestRevision(), sessionId, path],
-    queryFn: ({ signal }) => grantSessionFileUrl(sessionId, path, signal),
-    enabled: Boolean(path && !effectiveCloudRunId(sessionId, cloudRunId) && cachedApiAuthToken()),
+    queryKey: ['session-file-grant', apiRequestRevision(), ...sessionFileKey(sessionId, file, runId)],
+    queryFn: async ({ signal }) => runId
+      ? (await grantCloudRunAsset(runId, path, signal, inputId)).url
+      : grantSessionFileUrl(sessionId, path, signal),
+    enabled: Boolean(path && (runId ? playbackFormat(path) : cachedApiAuthToken())),
     staleTime: 4 * 60_000,
     retry: false,
   })
