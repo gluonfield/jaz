@@ -163,8 +163,12 @@ func (m *Manager) openCodeProviderConfig(model string) (openCodeProviderConfig, 
 	if key != "" {
 		result.Env = []string{key}
 	}
-	if len(provider.Config.Headers) > 0 {
-		result.Options = &openCodeProviderOptions{Headers: provider.Config.Headers}
+	headers := provider.Config.Headers
+	if len(headers) == 0 {
+		headers = provider.Meta.Headers
+	}
+	if len(headers) > 0 {
+		result.Options = &openCodeProviderOptions{Headers: headers}
 	}
 	if modelID != "" {
 		result.Models = map[string]openCodeModelConfig{modelID: {}}

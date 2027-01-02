@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	ProviderOpenRouter = "openrouter"
-	ProviderOpenAI     = "openai"
-	ProviderOllama     = "ollama"
-	ProviderMock       = "mock"
+	ProviderOpenRouter    = "openrouter"
+	ProviderTrustedRouter = "trustedrouter"
+	ProviderOpenAI        = "openai"
+	ProviderOllama        = "ollama"
+	ProviderMock          = "mock"
 
 	DefaultOpenRouterModel = "z-ai/glm-5.2"
 	DefaultOpenAIModel     = schema.DefaultOpenAIModel
@@ -47,6 +48,8 @@ type ModelProvider struct {
 	Capabilities           []string `json:"capabilities,omitempty"`
 	OpenAICompatible       bool     `json:"openai_compatible,omitempty"`
 	RequiresAPIKey         bool     `json:"requires_api_key,omitempty"`
+
+	Headers map[string]string `json:"-"`
 }
 
 type ModelProviderConfig struct {
@@ -92,6 +95,17 @@ func ModelProviders() []ModelProvider {
 			BaseURL:          "http://localhost:11434/v1",
 			Capabilities:     []string{CapabilityChatCompletions, CapabilityResponses},
 			OpenAICompatible: true,
+		},
+		{
+			ID:               ProviderTrustedRouter,
+			Label:            "TrustedRouter",
+			BaseURL:          "https://api.trustedrouter.com/v1",
+			APIKeyEnv:        "TRUSTEDROUTER_API_KEY",
+			DefaultModel:     DefaultOpenRouterModel,
+			Capabilities:     []string{CapabilityChatCompletions, CapabilityResponses},
+			OpenAICompatible: true,
+			RequiresAPIKey:   true,
+			Headers:          map[string]string{"X-Title": "Jaz"},
 		},
 	}
 }
