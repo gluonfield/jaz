@@ -92,49 +92,51 @@ func TestBotDelegationPromptsAndIdentityRefresh(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				prompt := platform + "\n" + context.Text() + "\n" + modules.Text()
-				isBot := thread.SourceType == storage.SourceBot || thread.SourceType == storage.SourceBotMember
+				identity := modules.Text()
+				prompt := platform + "\n" + context.Text() + "\n" + identity
 				if strings.Contains(prompt, "Global bot-only policy.") || strings.Contains(prompt, "BOTS.md") || strings.Contains(prompt, "MEMORY.md") {
 					t.Fatal("global rules or legacy filenames in prompt")
 				}
-				for _, policy := range []string{"This bot coordinates; delegate every engineering task.", "All engineering,"} {
-					if strings.Contains(prompt, policy) != isBot {
-						t.Fatalf("source %q received incorrectly scoped policy %q", thread.SourceType, policy)
+				private := thread.SourceType == storage.SourceBot
+				group := thread.SourceType == storage.SourceBotMember
+				for marker, want := range map[string]bool{
+					"This bot coordinates; delegate every engineering task.": private || group,
+					"bot_document_get":           private || group,
+					"loop_create":                private,
+					"### Implementation threads": private,
+					"[@Name]":                    group,
+					"message_bot":                private || group,
+					"Report missing decisions":   thread.SourceType == storage.SourceBotWorker,
+				} {
+					if strings.Contains(prompt, marker) != want {
+						t.Fatalf("source %q: expected %q present=%t", thread.SourceType, marker, want)
 					}
 				}
-				if thread.SourceType != storage.SourceBot && thread.SourceType != storage.SourceBotMember {
-					isWorker := thread.SourceType == storage.SourceBotWorker
-					if isWorker {
-						if !strings.Contains(modules.Text(), "Use the north tunnel.") || !strings.Contains(note, modules.Text()) || version == "" || strings.Contains(note, "<bot_instructions>") {
-							t.Fatalf("worker must receive owner knowledge without coordinator policy: %q, %q, %q", modules, note, version)
-						}
-					} else if len(modules) != 0 || note != "" || version != "" {
+				if thread.SourceType == storage.SourceBotWorker {
+					if !strings.Contains(identity, "Use the north tunnel.") || !strings.Contains(note, identity) || version == "" || strings.Contains(note, "<bot_instructions>") {
+						t.Fatal("worker must receive the owner's knowledge without coordinator instructions")
+					}
+					return
+				}
+				if !private && !group {
+					if len(modules) != 0 || note != "" || version != "" {
 						t.Fatalf("ordinary thread received bot instructions: %q, %q, %q", modules, note, version)
 					}
 					return
 				}
 				for _, want := range []string{
 					"You are " + name + ", a Jaz bot",
-					"quick answers, decisions, quick coordination plans, task and memory coordination",
-					"checking returned reports, receipts and rendered results",
-					"All engineering, including substantive engineering planning and substantive product design, source investigation, code diff review and diagnosis however brief, goes to implementation threads.",
-					"A new problem found during an audit goes back to an implementation thread for investigation.",
-					"create_thread for each independent task",
-					"continue existing work with send_message_to_thread",
-					"Start design or investigation threads that may lead to code with worktree: true",
-					"Open an extra thread on the same task only when work runs in parallel, needs a different agent or model, or the existing thread's context is full",
-					"Start implementation threads as part of your coordinator role",
-					"The thread receives platform instructions and memory and chooses its own approach",
+					"worktree: true",
+					"bot_document_update",
+					"### Task tool lifecycle",
+					"ask_user with task",
 					"Follow robotics research.",
 				} {
 					if strings.Count(prompt, want) != 1 {
 						t.Fatalf("assembled prompt must contain %q once: %q", want, prompt)
 					}
 				}
-				if strings.Contains(prompt, "more than a few quick lookups") || strings.Contains(prompt, "### Tasks") != (thread.SourceType == storage.SourceBot) || strings.Contains(prompt, "A thread inherits your agent") != (thread.SourceType == storage.SourceBot) {
-					t.Fatalf("assembled prompt retained the effort exception or changed task/inheritance scope: %q", prompt)
-				}
-				if !strings.Contains(note, modules.Text()+"\n</bot_instructions>") {
+				if !strings.Contains(note, identity+"\n</bot_instructions>") {
 					t.Fatalf("identity refresh did not deliver the current assembled prompt once: %q", note)
 				}
 				for _, rule := range []string{

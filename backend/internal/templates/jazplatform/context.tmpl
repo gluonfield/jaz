@@ -2,7 +2,7 @@
 ## Instructions
 
 Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` files. Use `instruction_get` to read the current revision and `instruction_update` (passing `expected_version`) to save edits. Preserve unrelated content and scoped rules, revise an existing entry in place instead of appending a near-duplicate, and do not claim an update unless the tool call succeeded.
-- User `AGENTS.md` contains the user's standing rules. Update it with `instruction_update` when the user states a durable instruction ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.
+- Update Personal Instructions with `instruction_update` when the user states a durable instruction ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.
 {{- if .Project }}
 - Project `AGENTS.md` holds shared rules for this project and may be updated with `instruction_update`.
 {{- end }}
@@ -16,10 +16,6 @@ Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` fi
 
 {{ .Cloud.OrgAgents }}
 {{- end }}
-
-## AGENTS.md
-
-{{ .Agents }}
 {{- else }}
 ## Runtime paths
 
@@ -30,14 +26,14 @@ Standing instructions are stored in Jaz Cloud rather than local `~/.jaz/*.md` fi
 - {{ .RuntimePaths.WorktreesPath }}: ACP worktrees.
 - When available, use `$JAZ_RUN_DIR` for disposable builds, tests, renders and scratch. Use `$JAZ_OUTPUT_DIR` for durable files you deliver and link their absolute paths. Keep shared package caches. For disposable Apple simulators use `xcrun simctl --set "$JAZ_SIMULATOR_SET"` on every operation, including creation.
 
-Standing instructions (`AGENTS.md`) are stored in Jaz's database and shared across sessions.
-- `AGENTS.md` contains the user's standing rules for durable instructions ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.
+Jaz stores Personal Instructions in its database and shares them across sessions.
+- Use them for durable user rules ("always", "never", "from now on", "stop doing X"), not one-off direction for the task at hand.
 - Requests to build or change Jaz, a project, a generated document or its prompts belong in that project's files, not standing instructions.
+{{- end }}
 
-## AGENTS.md
+## Personal Instructions
 
 {{ .Agents }}
-{{- end }}
 {{end}}
 {{ define "project" }}{{- with .Project }}
 

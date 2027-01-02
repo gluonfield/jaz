@@ -22,7 +22,7 @@ func TestPromptCombinesCoordinatorFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertOrder(t, prompt, "You are Jaz", "## Jaz platform", "## Runtime paths", root+": runtime state", filepath.Join(root, "workspaces", "default")+": default workspace.", "## AGENTS.md\n\nagents", "skills", "Date: June 2, 2026", "Time: 09:08:07 BST", "Timezone: BST (UTC+01:00)", "Weekday: Tuesday", "Current working directory: "+workspace, "Device: Desktop")
+	assertOrder(t, prompt, "You are Jaz", "## Jaz platform", "## Runtime paths", root+": runtime state", filepath.Join(root, "workspaces", "default")+": default workspace.", "## Personal Instructions\n\nagents", "skills", "Date: June 2, 2026", "Time: 09:08:07 BST", "Timezone: BST (UTC+01:00)", "Weekday: Tuesday", "Current working directory: "+workspace, "Device: Desktop")
 	if strings.Contains(prompt, "## SOUL.md") {
 		t.Fatalf("prompt must not include retired SOUL.md section:\n%s", prompt)
 	}
@@ -33,8 +33,8 @@ func TestPromptOmitsMissingFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(prompt, "## AGENTS.md\n\n(empty)") || strings.Contains(prompt, "## SOUL.md") {
-		t.Fatalf("missing files must render AGENTS.md as (empty) and omit SOUL.md:\n%s", prompt)
+	if !strings.Contains(prompt, "## Personal Instructions\n\n(empty)") || strings.Contains(prompt, "## SOUL.md") {
+		t.Fatalf("missing files must render Personal Instructions as (empty) and omit SOUL.md:\n%s", prompt)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestPromptInjectsMemoryHorizons(t *testing.T) {
 	}
 	assertOrder(t, got,
 		"## Jaz platform",
-		"## AGENTS.md",
+		"## Personal Instructions",
 		"## memory\n", "Capture as you go", "current size is 39/5,000 characters",
 		"## memory/LONG_TERM.md", "$5m through agent products",
 		"## memory/SHORT_TERM.md", "🧠 memory",

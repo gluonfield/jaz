@@ -100,19 +100,11 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			t.Fatal(err)
 		}
-		role := "Session role: work thread."
-		if source == storage.SourceBot || source == storage.SourceBotMember {
-			role = "Session role: bot chat."
-		}
 		appended, _ := params.Meta.SystemPrompt["append"].(string)
 		assertActionConsent(t, appended)
-		if strings.Count(appended, "Session role:") != 1 || !strings.Contains(appended, role) || strings.Contains(appended, "personal instruction.") {
-			t.Fatalf("source %q: %s did not receive its role %q", source, request.Method, role)
-		}
-		isBot := source == storage.SourceBot || source == storage.SourceBotMember
-		assertBotPlanningPolicy(t, appended, isBot)
-		if strings.Contains(appended, "Bots must delegate engineering.") || strings.Contains(appended, "All engineering,") != isBot || strings.Contains(appended, "Launching background work is not delivery") == isBot {
-			t.Fatalf("source %q: %s received contradictory role policy: %s", source, request.Method, appended)
+		assertRolePrefix(t, appended, source)
+		if strings.Contains(appended, "personal instruction.") || strings.Contains(appended, "Bots must delegate engineering.") {
+			t.Fatalf("source %q: %s included mutable instructions in the static prefix", source, request.Method)
 		}
 		if prefix != "" && prefix != appended {
 			t.Fatal("Claude prefix changed after standing instructions changed")

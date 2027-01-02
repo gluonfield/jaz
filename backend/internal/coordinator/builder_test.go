@@ -26,8 +26,8 @@ func TestBuilderPicksUpEditsWithoutRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(prompt, "## AGENTS.md\n\n(empty)") {
-		t.Fatalf("empty root should render AGENTS.md as (empty):\n%s", prompt)
+	if !strings.Contains(prompt, "## Personal Instructions\n\n(empty)") {
+		t.Fatalf("empty root should render Personal Instructions as (empty):\n%s", prompt)
 	}
 
 	// Files created after the builder exists must appear on the next call.
@@ -112,7 +112,7 @@ func TestBuilderACPPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Structured plan updates are user-visible live progress, even outside Plan mode.",
+		"## Structured progress",
 		"Date: ",
 		"Time: ",
 		"Timezone: ",
@@ -121,7 +121,7 @@ func TestBuilderACPPrompt(t *testing.T) {
 		"Current working directory: " + cwd,
 		"## Runtime paths",
 		filepath.Join(root, "workspaces", "default", ".worktrees"),
-		"## AGENTS.md",
+		"## Personal Instructions",
 		"save durable facts with jazmem",
 		"Available Jaz agents, choose one of: `codex`",
 		"## memory/LONG_TERM.md",
@@ -161,8 +161,8 @@ func TestBuilderACPPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(empty, "## AGENTS.md\n\n(empty)") || strings.Contains(empty, "## SOUL.md") {
-		t.Fatalf("empty root must still render the platform with (empty) AGENTS.md and no SOUL.md:\n%s", empty)
+	if !strings.Contains(empty, "## Personal Instructions\n\n(empty)") || strings.Contains(empty, "## SOUL.md") {
+		t.Fatalf("empty root must still render the platform with (empty) Personal Instructions and no SOUL.md:\n%s", empty)
 	}
 }
 
@@ -352,7 +352,7 @@ func TestBuilderWithInstructionsAndCloudPromptMode(t *testing.T) {
 		"`instruction_update`",
 		"`instruction_propose`",
 		"## Org AGENTS.md\n\nOrg rule: never leak customer data.",
-		"## AGENTS.md\n\nUser rule: keep replies concise.",
+		"## Personal Instructions\n\nUser rule: keep replies concise.",
 		"## Project",
 		"`read_project_file`",
 		"### Project instructions\n\nSpace rule: cite tender clauses.",
@@ -394,7 +394,7 @@ func TestBuilderLoadsLocalProjectSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertOrder(t, prompt,
-		"## AGENTS.md",
+		"## Personal Instructions",
 		"## Project",
 		"`search_project_files`",
 		"### Project instructions\n\nCite tender clauses.",

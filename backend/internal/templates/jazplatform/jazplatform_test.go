@@ -5,28 +5,19 @@ import (
 	"testing"
 
 	"github.com/gluonfield/jaz/backend/internal/connections"
-	shared "github.com/gluonfield/jaz/protocol/prompt"
 )
 
-func render(data Data, role shared.Role, surface shared.Surface) (string, error) {
+func renderContext(t *testing.T, data Data) string {
+	t.Helper()
 	sections, err := RenderContext(data)
-	return shared.Prefix(role, surface, shared.ACP) + "\n\n" + sections.Text(), err
+	if err != nil {
+		t.Fatal(err)
+	}
+	return normalizeNewlines(sections.Text())
 }
 
-func RenderThread(data Data) (string, error) {
-	return render(data, shared.Thread, shared.Chat)
-}
-
-func RenderConnections(accounts []connections.AgentConnection) (string, error) {
-	return renderPromptModule("connections", accounts)
-}
-
-func RenderMemory(data *MemoryData) (string, error) {
-	return renderPromptModule("memory", data)
-}
-
-func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
-	prompt, err := RenderThread(Data{
+func TestRenderLocalContext(t *testing.T) {
+	prompt := renderContext(t, Data{
 		Agents:     "agents",
 		AgentNames: []string{"codex", "claude"},
 		Date:       "June 16, 2026",
@@ -65,19 +56,14 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		}},
 		Skills: "skills-block",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prompt = normalizeNewlines(prompt)
 	assertOrder(t, prompt,
-		"## Jaz platform",
-		"## Structured progress",
-		"Do not batch status changes at the end.",
 		"## Runtime paths",
 		"/tmp/jaz: runtime state",
 		"/tmp/jaz/workspaces/default/.worktrees: ACP worktrees.",
-		"Standing instructions (`AGENTS.md`) are stored in Jaz's database",
-		"## AGENTS.md\n\nagents",
+		"Jaz stores Personal Instructions in its database",
+		"durable user rules",
+		"Requests to build or change Jaz",
+		"## Personal Instructions\n\nagents",
 		"## connections",
 		"Connected accounts and their agent-relevant memory paths",
 		"Telegram: personal (42)",
@@ -101,54 +87,22 @@ func TestRenderNamesEverySurfaceExplicitly(t *testing.T) {
 		"## memory/SHORT_TERM.md\n\n- Focus: jaz memory.",
 		"## memory/daily/2026-06-11.md\n\n- shipped templates",
 	)
-	if strings.Contains(prompt, "You are Jaz") {
-		t.Fatalf("platform prompt must not carry the coordinator identity:\n%s", prompt)
-	}
-	for _, want := range []string{
-		"these govern behavior on the Jaz platform",
-		"Launching background work is not delivery",
-		"Requests to build or change Jaz, a project, a generated document or its prompts belong in that project's files",
-		"`AGENTS.md` contains the user's standing rules for durable instructions",
-		"Use `create_thread` only when",
-		"Merely discussing or reviewing one of these agent harnesses does not authorize a separate session",
-		"Omit model overrides unless the user asks for a specific model",
-		"Generic requests to use subagents, parallelize, or spawn child agents stay with the active agent's native collaboration tools",
-		"a Markdown file path on its own paragraph renders as a document preview card",
-		"Use inline `show_widget` by default for visual explanations",
-		"Use `create_artifact` for a standalone page, app, or something the user wants to play with or keep",
-		"`web-artifacts-builder`",
-	} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("artifact policy missing %q:\n%s", want, prompt)
-		}
-	}
 	for _, reject := range []string{
+		"## AGENTS.md", "## Jaz platform", "You are Jaz",
 		"## Protected provider data",
 		"integration_oauth_tokens",
 		"token_json",
 		"Do not inspect raw provider archives",
-		"the output tool",
-		"`visualize:",
-		"visualize_",
-		"visualise_",
-		"prepare_app_draft",
-		"`create_file`",
-		"file-artifact tool",
-		"coding-agent surface provides",
-		"Claude-compatible",
 		"SOUL.md",
 	} {
 		if strings.Contains(prompt, reject) {
-			t.Fatalf("artifact policy must use direct Jaz visualise tools only; found %q:\n%s", reject, prompt)
+			t.Fatalf("unexpected context content %q:\n%s", reject, prompt)
 		}
 	}
 }
 
 func TestRenderOmitsBrowserPolicyWhenDisabled(t *testing.T) {
-	prompt, err := RenderThread(testData("agents"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	prompt := renderContext(t, testData("agents"))
 	for _, reject := range []string{"## Browser tools", "Jaz has an integrated browser", "`browser_*`", "browser or extension interaction"} {
 		if strings.Contains(prompt, reject) {
 			t.Fatalf("disabled browser tools must omit %q:\n%s", reject, prompt)
@@ -157,25 +111,17 @@ func TestRenderOmitsBrowserPolicyWhenDisabled(t *testing.T) {
 }
 
 func TestRenderMemoryStates(t *testing.T) {
-	disabled, err := RenderThread(testData("agents"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	disabled = normalizeNewlines(disabled)
+	disabled := renderContext(t, testData("agents"))
 	if strings.Contains(disabled, "## memory") || strings.Contains(disabled, "Capture as you go") {
 		t.Fatalf("nil memory must omit the memory block:\n%s", disabled)
 	}
-	if !strings.Contains(disabled, "## AGENTS.md") || strings.Contains(disabled, "## SOUL.md") {
-		t.Fatalf("AGENTS.md must render and SOUL.md must be omitted:\n%s", disabled)
+	if !strings.Contains(disabled, "## Personal Instructions") || strings.Contains(disabled, "## SOUL.md") {
+		t.Fatalf("Personal Instructions must render and SOUL.md must be omitted:\n%s", disabled)
 	}
 
 	freshData := testData("(empty)")
 	freshData.Memory = &MemoryData{LongTerm: "(empty)", ShortTerm: "(empty)"}
-	fresh, err := RenderThread(freshData)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fresh = normalizeNewlines(fresh)
+	fresh := renderContext(t, freshData)
 	assertOrder(t, fresh, "Capture as you go", "## memory/LONG_TERM.md\n\n(empty)", "## memory/SHORT_TERM.md\n\n(empty)")
 	if strings.Contains(fresh, "## memory/daily/") {
 		t.Fatalf("no daily content means no daily sections:\n%s", fresh)
@@ -183,7 +129,7 @@ func TestRenderMemoryStates(t *testing.T) {
 }
 
 func TestRenderStandaloneModules(t *testing.T) {
-	connectionsPrompt, err := RenderConnections([]connections.AgentConnection{{
+	connectionsPrompt, err := renderPromptModule("connections", []connections.AgentConnection{{
 		ProviderName: "WhatsApp",
 		Account:      "personal (+447700900123)",
 		RelevantPaths: []connections.AgentPath{{
@@ -200,11 +146,11 @@ func TestRenderStandaloneModules(t *testing.T) {
 			t.Fatalf("connections prompt missing %q:\n%s", want, connectionsPrompt)
 		}
 	}
-	if empty, err := RenderConnections(nil); err != nil || !strings.Contains(empty, "`plugins_search`") || strings.Contains(empty, "Connected accounts") {
+	if empty, err := renderPromptModule("connections", nil); err != nil || !strings.Contains(empty, "`plugins_search`") || strings.Contains(empty, "Connected accounts") {
 		t.Fatalf("empty connections = %q err=%v", empty, err)
 	}
 
-	memory, err := RenderMemory(&MemoryData{Root: "/tmp/jaz/memory", LongTerm: "- long", ShortTerm: "- short", ShortTermCharacters: 7})
+	memory, err := renderPromptModule("memory", &MemoryData{Root: "/tmp/jaz/memory", LongTerm: "- long", ShortTerm: "- short", ShortTermCharacters: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,39 +159,8 @@ func TestRenderStandaloneModules(t *testing.T) {
 			t.Fatalf("memory prompt missing %q:\n%s", want, memory)
 		}
 	}
-	if empty, err := RenderMemory(nil); err != nil || empty != "" {
+	if empty, err := renderPromptModule("memory", (*MemoryData)(nil)); err != nil || empty != "" {
 		t.Fatalf("empty memory = %q err=%v", empty, err)
-	}
-}
-
-func TestRenderWidgetSurfaceNamesOnlyBoardWidgetTools(t *testing.T) {
-	data := testData("agents")
-	prompt, err := render(data, shared.Thread, shared.Widget)
-	if err != nil {
-		t.Fatal(err)
-	}
-	prompt = normalizeNewlines(prompt)
-	for _, want := range []string{
-		"## AGENTS.md\n\nagents",
-		"## Jaz threads",
-		"create_thread",
-		"list_agent_options",
-		"## Board app",
-		"Call `widget_guide` for the design rules",
-		"deliver it with `create_artifact`",
-		"Launching background work is not delivery",
-	} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("widget surface missing %q:\n%s", want, prompt)
-		}
-	}
-	for _, reject := range []string{
-		"show_widget",
-		"## Board App Runtime",
-	} {
-		if strings.Contains(prompt, reject) {
-			t.Fatalf("widget surface base prompt must leave output details to the loop extension; found %q:\n%s", reject, prompt)
-		}
 	}
 }
 
@@ -264,18 +179,16 @@ func TestRenderCloudPromptModeUsesMCPInstructions(t *testing.T) {
 		Human:    "Tuesday, June 16, 2026 at 12:34:56 BST",
 		Cwd:      "/workspace",
 	}
-	prompt, err := RenderThread(data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	prompt := renderContext(t, data)
 	assertOrder(t, prompt,
 		"## Instructions",
 		"`instruction_get`",
 		"`instruction_update`",
+		"Update Personal Instructions",
 		"Project `AGENTS.md`",
 		"`instruction_propose`",
 		"## Org AGENTS.md\n\nOrg compliance rule",
-		"## AGENTS.md\n\nUser standing rule",
+		"## Personal Instructions\n\nUser standing rule",
 		"## Project",
 		"### Project instructions\n\nProject tender rule",
 		"### Project memory\n\nBid due Friday",

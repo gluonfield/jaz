@@ -16,6 +16,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/runtimefiles"
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	sqlitestore "github.com/gluonfield/jaz/backend/internal/storage/sqlite"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
@@ -65,7 +66,7 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertActionConsent(t, string(launch))
-			assertBotPlanningPolicy(t, string(launch), source == storage.SourceBot)
+			assertRolePrefix(t, string(launch), source)
 			first.Close()
 			session, err = store.LoadSession(session.ID)
 			if err != nil {
@@ -98,7 +99,7 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 			if !resumed || len(prompts) != 2 {
 				t.Fatalf("expected fresh and resumed turns, got resumed=%v prompts=%d", resumed, len(prompts))
 			}
-			if strings.Contains(prompts[1].text, "## Irreversible actions") || strings.Contains(prompts[1].text, "All engineering,") {
+			if strings.Contains(prompts[1].text, "## Irreversible actions") || strings.Contains(prompts[1].text, "bot_document_update") {
 				t.Fatal("static policy entered the Codex user input")
 			}
 			records, err := store.LoadMessageRecords(session.ID)
@@ -113,21 +114,14 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 	}
 }
 
-func assertBotPlanningPolicy(t *testing.T, prompt string, isBot bool) {
+func assertRolePrefix(t *testing.T, instructions, source string) {
 	t.Helper()
-	for _, rule := range []string{
-		"quick coordination plans",
-		"substantive engineering planning and substantive product design",
-		"Delegate that work even when the requested deliverable is a plan, visual or prototype.",
-		"Artifact guidance does not move that work into this chat.",
-	} {
-		want := 0
-		if isBot {
-			want = 1
-		}
-		if strings.Count(prompt, rule) != want {
-			t.Fatalf("bot=%v provider prompt must carry planning rule %d times: %q", isBot, want, rule)
-		}
+	role := prompt.Thread
+	if source == storage.SourceBot || source == storage.SourceBotMember {
+		role = prompt.Bot
+	}
+	if strings.Count(instructions, "## Jaz platform") != 1 || !strings.Contains(instructions, prompt.Prefix(role, prompt.Chat, prompt.ACP)) {
+		t.Fatalf("source %q must receive exactly one complete %s policy", source, role)
 	}
 }
 

@@ -3,14 +3,14 @@ package coordinator
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
-// TestSystemPromptEndToEnd builds the full coordinator prompt with every layer
-// populated and pins the construction invariants: layer order, the skills
-// catalog appearing exactly once at the end, and the ACP extension sharing the
-// prompt-file/memory/skills tail of the coordinator prompt.
 func TestSystemPromptEndToEnd(t *testing.T) {
 	root := t.TempDir()
 	memoryRoot := t.TempDir()
@@ -27,18 +27,27 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 	builder := NewBuilder(root, filepath.Join(root, "workspaces", "default"), memoryRoot, func() bool { return true }).
 		WithAgents(staticAgentNames{names: []string{"codex", "claude"}}).
 		WithBrowserEnabled(func() bool { return true })
-	system, err := builder.SystemPrompt()
+	cwd := filepath.Join(root, "workspaces", "default", ".worktrees", "agent-task")
+	now := time.Now()
+	chat, err := builder.turnContextAt(t.Context(), cwd, string(prompt.Chat), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	assertOrder(t, system,
-		"You are Jaz",
-		"## Jaz platform",
-		"## Jaz threads",
-		"Omit model overrides unless the user asks for a specific model",
-		"## Widgets, artifacts and documents",
-		"## AGENTS.md\n\nalways cite sources",
+	board, err := builder.turnContextAt(t.Context(), cwd, string(prompt.Widget), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(chat, board) {
+		t.Fatal("switching to Board should keep the same turn context")
+	}
+	for _, surface := range []prompt.Surface{prompt.Chat, prompt.Widget} {
+		if got := builder.PrefixForContext(t.Context(), string(surface), prompt.ACP); got != prompt.Prefix(prompt.Thread, surface, prompt.ACP) {
+			t.Fatalf("wrong static ACP policy for %s", surface)
+		}
+	}
+	context := chat.Text()
+	assertOrder(t, context,
+		"## Personal Instructions\n\nalways cite sources",
 		"one of: `codex`, `claude`",
 		"## Browser tools",
 		"Jaz has an integrated browser exposed through the Jaztools `browser_*` tools.",
@@ -50,107 +59,34 @@ func TestSystemPromptEndToEnd(t *testing.T) {
 		"current size is 27/5,000 characters",
 		"## memory/LONG_TERM.md\n\n- Goal: $5m through agent products.",
 		"## memory/SHORT_TERM.md\n\n- Focus: jaz memory system.",
-		"Current working directory:",
+		"Current working directory: "+cwd,
 	)
 	for marker, want := range map[string]int{
-		"## Jaz platform":       1,
-		"<available_skills>":    1,
-		"</available_skills>":   1,
-		"## Skills":             1,
-		"Date: ":                1,
-		"Time: ":                1,
-		"Timezone: ":            1,
-		"Weekday: ":             1,
-		"Now: ":                 1,
-		"## AGENTS.md":          1,
-		"## SOUL.md":            0,
-		"INTERNAL.md":           0,
-		"collapse stale layers": 0,
-		"Capture as you go":     1,
+		"## Jaz platform":          0,
+		"<available_skills>":       1,
+		"</available_skills>":      1,
+		"## Skills":                1,
+		"Date: ":                   1,
+		"Time: ":                   1,
+		"Timezone: ":               1,
+		"Weekday: ":                1,
+		"Now: ":                    1,
+		"## Personal Instructions": 1,
+		"## SOUL.md":               0,
+		"INTERNAL.md":              0,
+		"collapse stale layers":    0,
+		"Capture as you go":        1,
 	} {
-		if got := strings.Count(system, marker); got != want {
-			t.Fatalf("%q must appear exactly %d time(s), got %d:\n%s", marker, want, got, system)
+		if got := strings.Count(context, marker); got != want {
+			t.Fatalf("%q must appear exactly %d time(s), got %d:\n%s", marker, want, got, context)
 		}
 	}
 
-	acpCwd := filepath.Join(root, "workspaces", "default", ".worktrees", "agent-task")
-	acp, err := builder.ACPPrompt(acpCwd)
+	disabled, err := NewBuilder(root, "", memoryRoot, func() bool { return false }).TurnContext(t.Context(), cwd, string(prompt.Chat))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(acp, "Current working directory: "+acpCwd) {
-		t.Fatalf("acp extension must carry the resolved session cwd:\n%s", acp)
-	}
-	for _, want := range []string{"Date: ", "Time: ", "Timezone: ", "Weekday: ", "Now: "} {
-		if !strings.Contains(acp, want) {
-			t.Fatalf("acp extension missing runtime context %q:\n%s", want, acp)
-		}
-	}
-	sharedOffset := strings.Index(acp, "## AGENTS.md")
-	if sharedOffset < 0 {
-		t.Fatalf("acp extension missing shared prompt-file tail:\n%s", acp)
-	}
-	shared := acp[sharedOffset:strings.LastIndex(acp, "\nDate: ")]
-	if !strings.Contains(system, shared) {
-		t.Fatalf("the ACP shared section must match the coordinator shared section.\nACP:\n%s\nSYSTEM:\n%s", acp, system)
-	}
-	if strings.Contains(acp, "You are Jaz") {
-		t.Fatalf("acp extension must carry no coordinator identity:\n%s", acp)
-	}
-	for _, want := range []string{"## Jaz threads", "`create_thread`", "`list_agent_options({})`", "one of: `codex`, `claude`"} {
-		if !strings.Contains(acp, want) {
-			t.Fatalf("acp extension missing delegation guidance %q:\n%s", want, acp)
-		}
-	}
-	if !strings.Contains(acp, "Always call `widget_guide` before the first widget") ||
-		!strings.Contains(acp, "show_widget") {
-		t.Fatalf("acp extension must carry the artifact policy:\n%s", acp)
-	}
-	for _, reject := range []string{"`visualize:", "visualize_", "visualise_", "prepare_app_draft", "`create_file`", "file-artifact tool", "coding-agent surface provides", "Claude-compatible"} {
-		if strings.Contains(acp, reject) {
-			t.Fatalf("artifact policy must use direct Jaz visualise tools only; found %q:\n%s", reject, acp)
-		}
-	}
-	widgetACP, err := builder.ACPPromptForArtifactSurface(acpCwd, "widget")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"## AGENTS.md\n\nalways cite sources",
-		"## Jaz threads",
-		"create_thread",
-		"## Board app",
-		"widget_guide",
-		"deliver it with `create_artifact`",
-		"## memory/LONG_TERM.md",
-		"<name>deploy</name>",
-	} {
-		if !strings.Contains(widgetACP, want) {
-			t.Fatalf("widget ACP extension missing shared section %q:\n%s", want, widgetACP)
-		}
-	}
-	for _, reject := range []string{"show_widget", "## Board App Runtime"} {
-		if strings.Contains(widgetACP, reject) {
-			t.Fatalf("widget ACP base extension must leave output details to the loop widget extension; found %q:\n%s", reject, widgetACP)
-		}
-	}
-
-	// The master switch strips memory from both layers identically.
-	disabledBuilder := NewBuilder(root, "", memoryRoot, func() bool { return false }).WithAgents(staticAgentNames{names: []string{"codex", "claude"}})
-	disabledSystem, err := disabledBuilder.SystemPrompt()
-	if err != nil {
-		t.Fatal(err)
-	}
-	disabledACP, err := disabledBuilder.ACPPrompt("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, prompt := range []string{disabledSystem, disabledACP} {
-		if strings.Contains(prompt, "## memory") || strings.Contains(prompt, "Capture as you go") {
-			t.Fatalf("disabled memory must vanish from every prompt:\n%s", prompt)
-		}
-	}
-	if !strings.Contains(disabledACP, "<name>deploy</name>") {
-		t.Fatalf("skills must survive the memory switch:\n%s", disabledACP)
+	if strings.Contains(disabled.Text(), "## memory") || !strings.Contains(disabled.Text(), "<name>deploy</name>") {
+		t.Fatal("disabling memory must leave the skill catalogue intact")
 	}
 }

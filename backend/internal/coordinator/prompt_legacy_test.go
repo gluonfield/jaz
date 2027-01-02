@@ -36,11 +36,7 @@ func (b *Builder) SkillsPrompt() (string, error) {
 }
 
 func (b *Builder) ACPPrompt(cwd string) (string, error) {
-	return b.ACPPromptForArtifactSurface(cwd, string(visualize.SurfaceChat))
-}
-
-func (b *Builder) ACPPromptForArtifactSurface(cwd, surface string) (string, error) {
-	return b.previewACP(context.Background(), cwd, surface)
+	return b.previewACP(context.Background(), cwd, string(visualize.SurfaceChat))
 }
 
 func (b *Builder) previewACP(ctx context.Context, cwd, surface string) (string, error) {
