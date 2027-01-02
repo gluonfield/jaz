@@ -315,11 +315,24 @@ async function finishTurn() {
   const answer = await until('answer did not open', () => [...element.querySelectorAll('p')].find((p) => p.textContent === 'Complete'))
   await atRest(answer, 5)
   const { frames, capture } = track(answer)
-  history.session.status = 'idle'
-  emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 21, at: at(21), acp: { id, state: 'idle' } })}`)
-  await capture(() => rowsOf().textContent.includes('Worked for') && frames.at(-1)![0] < frames[0][0])
-  await capture(() => frames.length >= 6 && frames.slice(-5).every(([scroll]) => scroll === frames.at(-1)![0]))
-  return frames
+  // Keep real paints and resize observers, but step the spring at 60 Hz
+  // even when the offscreen renderer skips frames on a busy runner.
+  const request = window.requestAnimationFrame
+  const times = new WeakMap<FrameRequestCallback, number>()
+  window.requestAnimationFrame = (callback) => {
+    const next = (times.get(callback) ?? performance.now()) + 1000 / 60
+    times.set(callback, next)
+    return request(() => callback(next))
+  }
+  try {
+    history.session.status = 'idle'
+    emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 21, at: at(21), acp: { id, state: 'idle' } })}`)
+    await capture(() => rowsOf().textContent.includes('Worked for') && frames.at(-1)![0] < frames[0][0])
+    await capture(() => frames.length >= 6 && frames.slice(-5).every(([scroll]) => scroll === frames.at(-1)![0]))
+    return frames
+  } finally {
+    window.requestAnimationFrame = request
+  }
 }
 
 async function exercise(id: string, earlier: string, previous: string) {

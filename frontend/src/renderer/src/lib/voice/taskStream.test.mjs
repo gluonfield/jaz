@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, jest, test } from 'bun:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { VoiceTaskStream } from './taskStream'
 import disk from './testdata/disk-answer.json'
@@ -201,16 +201,21 @@ describe('voice consumes the existing agent event stream', () => {
     await f.stream.refresh()
     const event = disk.events.findLast((event) => event.type === 'acp_message')
     const parts = ['The disk ', 'has forty-two ', 'gigabytes free']
-    for (const [index, content] of parts.entries()) {
-      f.emit({ ...event, seq: 100 + index, content })
-      await delay(80)
+    jest.useFakeTimers()
+    try {
+      for (const [index, content] of parts.entries()) {
+        f.emit({ ...event, seq: 100 + index, content })
+        jest.advanceTimersByTime(80)
+      }
+      expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual([parts.join('')])
+      f.emit({ ...event, seq: 103, content: ' out of one terabyte.' })
+      f.stream.stop()
+      const count = f.sent.length
+      jest.advanceTimersByTime(250)
+      expect(f.sent).toHaveLength(count)
+    } finally {
+      jest.useRealTimers()
     }
-    expect(f.sent.filter((item) => item.speak).map((item) => item.text)).toEqual([parts.join('')])
-    f.emit({ ...event, seq: 103, content: ' out of one terabyte.' })
-    f.stream.stop()
-    const count = f.sent.length
-    await delay(250)
-    expect(f.sent).toHaveLength(count)
   })
 
   test('streaming text publishes activity transitions without republishing each token', async () => {
