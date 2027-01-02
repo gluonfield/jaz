@@ -10,12 +10,18 @@ FROM bot_commitments c JOIN bot_commitment_workers w ON w.commitment_id = c.id
 WHERE c.bot_id = sqlc.arg(bot_id);
 
 -- name: ListBotThreadQuestions :many
-SELECT e.thread_id, e.seq, e.type, e.permission, e.created_at_ms
+SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
 FROM threads t JOIN session_events e ON e.thread_id = t.id
 WHERE (t.id = sqlc.arg(bot_id) OR (t.source_type = 'bot_worker' AND t.source_id = sqlc.arg(bot_id)))
   AND t.workspace_id = sqlc.arg(workspace_id)
   AND e.type IN ('permission_request', 'permission_response') AND e.permission IS NOT NULL
-ORDER BY e.thread_id, e.seq;
+UNION ALL
+SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
+FROM threads t JOIN session_events e ON e.thread_id = t.id
+WHERE t.id = sqlc.arg(bot_id) AND t.workspace_id = sqlc.arg(workspace_id) AND e.type = 'room_message'
+  AND e.seq IN (SELECT question_seq FROM bot_commitments
+                WHERE bot_id = sqlc.arg(bot_id) AND status = 'waiting_for_user' AND closed_at_ms IS NULL)
+ORDER BY thread_id, seq;
 
 -- name: ListBotArtifacts :many
 WITH saved AS (

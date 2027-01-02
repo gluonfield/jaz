@@ -118,4 +118,24 @@ func TestBotThreadDescriptionAndQuestionOwner(t *testing.T) {
 	if row.ID != worker.ID || row.Description != "Verify the build" || row.Section != "waiting" || len(row.Questions) != 1 || row.Questions[0].SessionID != bot.ID || row.Questions[0].Permission.WorkerThreadID != worker.ID {
 		t.Fatalf("worker: %+v", row)
 	}
+	question, err := store.AskCommitment(task, protocol.Event{Type: "room_message", SessionID: bot.ID,
+		RoomMessage: &protocol.RoomMessageEvent{Speaker: "bot", Text: "Which build should I ship?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendSessionEvents(bot.ID, protocol.Event{Type: "room_message", RoomMessage: &protocol.RoomMessageEvent{Speaker: "bot", Text: "Other update"}}); err != nil {
+		t.Fatal(err)
+	}
+	facts, err = store.BotThreadFacts(t.Context(), storage.LocalWorkspaceID, bot.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = facts.Page(bot.ID, 50)
+	row = page.Threads[0]
+	if row.Section != "waiting" || row.Reviewing || len(page.Questions) != 0 || len(row.Questions) != 1 {
+		t.Fatalf("replaced question: %+v", page)
+	}
+	if q := row.Questions[0]; q.SessionID != bot.ID || q.Seq != question.Seq || q.RoomMessage == nil || q.RoomMessage.Text != question.RoomMessage.Text {
+		t.Fatalf("wrong reply target: %+v", q)
+	}
 }

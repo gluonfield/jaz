@@ -16,13 +16,22 @@ import { Popover } from '@/components/ui/Popover'
 import type { Bot, BotColor } from '@/lib/api/types'
 import { BOT_COLORS, BOT_SHAPES, botMood } from '@/lib/bots'
 import { threadTab } from '@/lib/sidePanelTabs'
-import { useIsCloudViewer } from '@/lib/cloudSession'
+import { useCloudSession, useIsCloudViewer } from '@/lib/cloudSession'
 
 const TABS = { Tasks: List, Artifacts: Image, Routines: Repeat, Identity: User }
 const NAMES = Object.keys(TABS) as (keyof typeof TABS)[]
 
 export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: boolean } & ThreadDetailsView) {
-  const [tab, setTab] = useState<keyof typeof TABS>(focusName ? 'Identity' : 'Tasks')
+  const { activeWorkspaceId } = useCloudSession()
+  const tabKey = `jaz.botDetails:${activeWorkspaceId}:${bot.id}`
+  const [tab, setTab] = useState(() => {
+    const saved = sessionStorage.getItem(tabKey)
+    return NAMES.find((name) => name === saved) ?? (focusName ? 'Identity' : 'Tasks')
+  })
+  function selectTab(name: keyof typeof TABS) {
+    setTab(name)
+    sessionStorage.setItem(tabKey, name)
+  }
   const [limit, setLimit] = useState(50)
   const threads = useQuery({ ...botThreadsQuery(bot.id, limit), enabled: tab === 'Tasks' })
   const id = useId()
@@ -47,7 +56,7 @@ export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: b
           if (next === undefined) return
           event.preventDefault()
           const name = NAMES[(next + NAMES.length) % NAMES.length]
-          setTab(name)
+          selectTab(name)
           document.getElementById(id + name)?.focus()
         }}
       >
@@ -64,7 +73,7 @@ export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: b
               aria-selected={name === tab}
               aria-controls={id}
               tabIndex={name === tab ? 0 : -1}
-              onClick={() => setTab(name)}
+              onClick={() => selectTab(name)}
               className="group relative flex h-8 cursor-pointer items-center justify-center gap-[5px] rounded-full px-2 @min-[390px]:px-2.5 text-ink-2 before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-ink aria-selected:bg-bg aria-selected:text-ink aria-selected:shadow-xs transition-[color,background-color] duration-150 dark:aria-selected:bg-surface-2"
             >
               <Icon size={13} aria-hidden strokeWidth={1.75} className="shrink-0" />

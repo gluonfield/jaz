@@ -47,8 +47,15 @@ export async function exerciseBotPanel(): Promise<void> {
   const question: SessionEvent = { session_id: bot.id, at: minutes(17), seq: 17, type: 'permission_request', permission: {
     id: 'question-sync', status: 'pending', questions: [{ id: 'direction', question: 'Which direction should the bot chat sync?', is_other: true, options: [{ label: 'Jaz to agents' }, { label: 'Agents to Jaz' }] }],
   } }
+  const prompt = 'Which **region** should I use?'
+  const message = `The report is ready. ${prompt}\n\nBoth are available.`
+  const plain: BotThreadRow = {
+    id: 'region', title: 'Choose a region', description: 'Prepare the report', section: 'waiting', updated_at: minutes(120),
+    questions: [{ session_id: bot.id, at: minutes(120), seq: 12, type: 'room_message', room_message: { speaker: 'bot', name: bot.name, text: message } }],
+  }
   const threads: BotThreadRow[] = [
     { id: 'sync', title: 'Choose the bot chat sync direction', description: 'Keep messages in sync across Jaz and connected agents.', section: 'waiting', updated_at: minutes(17), questions: [question] },
+    plain,
     { id: 'review', title: 'Keep delegated work visible', description: 'Check how results survive a restart and follow-up conversations.', section: 'working', updated_at: minutes(1) },
     { id: 'stress', title: 'Overnight stress run', description: 'Review overnight results across all three services.', section: 'working', updated_at: minutes(4) },
     { id: 'faces', title: 'Calmer bot faces', description: 'Reduce flicker in a busy sidebar.', section: 'resolved', updated_at: minutes(20) },
@@ -65,9 +72,19 @@ export async function exerciseBotPanel(): Promise<void> {
   let filesFail = false
   let moreReads = 0
   let answerPath = ''
+  let replies = 0
   const originalFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.href)
+    if (url.pathname === '/v1/threads/panel/turns' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body))
+      const [quote] = body.contexts
+      if (body.text !== 'west' || body.mode !== 'steer' || quote.type !== 'reply' || quote.role !== 'assistant' || quote.id !== 'epanel:12' || quote.text !== message) {
+        throw new Error('Incorrect reply to task question')
+      }
+      replies++
+      return Response.json({ queued: false }, { status: 201 })
+    }
     if (url.pathname.endsWith('/interactive-response')) {
       const body = JSON.parse(String(init?.body))
       if (body.request_id !== question.permission!.id || body.answers.direction.answers.join() !== 'Jaz to agents') {
@@ -85,6 +102,7 @@ export async function exerciseBotPanel(): Promise<void> {
       ]
       return new Response(JSON.stringify({ bots: sidebar }), { headers: { 'Content-Type': 'application/json' } })
     }
+    if (url.pathname === '/v1/bots/busy/threads' || url.pathname === '/v1/bots/asking/threads') return Response.json({ threads: [] })
     if (!url.pathname.startsWith('/v1/bots/panel/') && !url.pathname.startsWith('/v1/loops')) {
       return originalFetch(input, init)
     }
@@ -158,16 +176,15 @@ export async function exerciseBotPanel(): Promise<void> {
           ))}
         </div>
         <div className="w-[var(--side-panel-width,520px)] shrink-0 bg-bg">
-          <BotDetails
-            bot={bot}
-            onAdd={(tab) => opened.push(tab.id)}
-            focusName={false}
-            working={false}
-          />
+          <Details />
         </div>
       </>
     ),
   })
+  function Details() {
+    const { botId } = botRoute.useParams()
+    return <BotDetails key={botId} bot={{ ...bot, id: botId }} onAdd={(tab) => opened.push(tab.id)} focusName={false} working={false} />
+  }
   const threadRoute = createRoute({ getParentRoute: () => rootRoute, path: '/sessions/$sessionId', component: () => <p>thread</p> })
   const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, botRoute, threadRoute]), history: createMemoryHistory({ initialEntries: ['/bots'] }) })
   const root = createRoot(element)
@@ -309,6 +326,28 @@ export async function exerciseBotPanel(): Promise<void> {
       const gap = waiting.querySelectorAll('button')[1].getBoundingClientRect().top - waiting.querySelector('button')!.getBoundingClientRect().bottom
       if (Math.abs(gap - 5) > 0.25) throw new Error('Unexpected hover gap ' + gap)
       await both('tasks')
+      const task = find(plain.title)!
+      if (!task.textContent?.includes('Which region should I use?') || task.textContent.includes('The report is ready')) throw new Error('Missing task question preview')
+      if (waiting.querySelector('input[aria-label="Reply to bot"]')) throw new Error('Collapsed task mounted its reply form')
+      await click(plain.title)
+      await settle()
+      const input = waiting.querySelector<HTMLInputElement>('input[aria-label="Reply to bot"]')!
+      if (!input.form?.textContent?.includes('Both are available.')) throw new Error('Task context missing from the expanded question')
+      if (input.closest('[inert]') || !input.getBoundingClientRect().height || opened.length) throw new Error('Task reply did not open inline')
+      input.focus()
+      await type('west')
+      await click(plain.title)
+      await settle()
+      await click(plain.title)
+      await settle()
+      if (input.value !== 'west' || !input.isConnected) throw new Error('Folding a question lost its draft')
+      await both('task-reply')
+      const before = replies
+      await click('Send reply')
+      await until('Missing reply confirmation', () => waiting.textContent!.includes('Reply sent'))
+      if (replies !== before + 1 || input.value || groupOf(plain.title) !== 'Waiting on you' || opened.length) throw new Error('Reply navigated or prematurely dismissed the wait')
+      await click(plain.title)
+      await settle()
       await click(threads[0].title)
       await settle()
       const choice = waiting.querySelector<HTMLInputElement>('input[type=radio]')!
@@ -532,9 +571,11 @@ export async function exerciseBotPanel(): Promise<void> {
     await type('Cats')
     await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'side-a' } })
     await until('leaving the bot with an unsaved edit lost it', () => !editor() && memory.content.includes('BeesCats'))
+    await router.navigate({ to: '/bots/$botId', params: { botId: 'busy' } })
+    await until('a different bot inherited Identity', () => selected() === find('Tasks'))
+    await click('Routines')
     await router.navigate({ to: '/bots/$botId', params: { botId: 'panel' } })
-
-    await click('Identity')
+    await until('returning to the first bot did not restore Identity', () => selected() === find('Identity'))
     await openFile('Memory')
     memory = { ...memory, content: memory.content + '\n- The bot wrote this too', version: 'bot-write-2' }
     await type('Dogs')

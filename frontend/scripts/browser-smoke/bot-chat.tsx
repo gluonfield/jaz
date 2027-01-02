@@ -358,10 +358,12 @@ export async function exerciseBotChat() {
       await until('worker draft did not survive a tab switch', () => reading()?.contains(composer) === true && composer.value === draft)
       await frames('files')
       await click('Close Files')
-      const details = async () => {
+      const details = async (expected = 'Tasks') => {
         await click('Details')
         await until('Bot details did not return', () => shown(botDetails()) && card().width === 520)
         await sleep(430)
+        const active = botDetails()?.querySelector('[aria-selected=true]')?.getAttribute('aria-label')
+        if (active !== expected) throw new Error(`Expected Details to restore ${expected}, got ${active}`)
       }
       await details()
       await click(waiting)
@@ -389,21 +391,22 @@ export async function exerciseBotChat() {
       window.fetch = async (input, init) => {
         const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
         if (path === `/v1/bots/${id}/artifacts`) return Response.json({ items: [saved, chart] })
+        if (path === '/v1/loops') return Response.json({ loops: [] })
         if (path === `/v1/apps/${saved.id}`) return Response.json({ app: saved })
         if (path === `/v1/apps/${saved.id}/ticket`) return Response.json({ app_id: saved.id, ticket: 'ticket', entry_path: saved.entry_path })
         if (path === `/app-content/${saved.id}/index.html`) return new Response('<h2>Release checklist</h2><label><input type="checkbox" checked> Run tests</label>')
         return fetchOriginal(input, init)
       }
       try {
+        await click('Artifacts', botDetails()!)
         for (const [kind, title] of [['widget', chart.title], ['app', saved.title]]) {
-          await click('Artifacts', botDetails()!)
           await click(title)
           await until(title + ' did not open in the active SidePanel tab', () => Boolean(reading()?.querySelector(`iframe[title="${title}"]`)))
           if (botDetails() || !shown(resize()) || strip()?.querySelector('[aria-selected=true]')?.textContent !== title) {
             throw new Error(title + ' bypassed the standard tab strip')
           }
           await frames(kind)
-          if (kind === 'widget') await details()
+          if (kind === 'widget') await details('Artifacts')
         }
         await click(waiting, strip()!)
         await until('Worker did not return', () => reading()?.contains(composer) === true)
@@ -417,7 +420,16 @@ export async function exerciseBotChat() {
         await until('Worker artifact missed its existing tab', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
         if (strip()?.querySelectorAll('[role=tab]').length !== 5) throw new Error('Worker duplicated the saved app')
         client.setQueryData(events, previous)
-        await details()
+        await details('Artifacts')
+        await frames('return-artifacts')
+        for (const name of ['Routines', 'Identity']) {
+          await click(name, botDetails()!)
+          await click('Side Panel')
+          await until('Side Panel did not return to the app', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
+          await details(name)
+          await frames('return-' + name.toLowerCase())
+        }
+        await click('Tasks', botDetails()!)
       } finally {
         window.fetch = fetchOriginal
       }

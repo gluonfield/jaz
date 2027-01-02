@@ -1,11 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { botThreadsQuery } from '@/lib/api/bots'
+import { MarkdownText } from '@/components/session/MarkdownText'
+import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { QuestionPermissionCard } from '@/components/session/QuestionPermissionCard'
+import { Collapse } from '@/components/ui/Collapse'
+import { botThreadsQuery } from '@/lib/api/bots'
 import type { BotThreadPage, BotThreadRow, SessionEvent } from '@/lib/api/canonicalThreadTypes'
 import { useIsCloudViewer } from '@/lib/cloudSession'
 import { relativeTime } from '@/lib/format/time'
+import { invalidateSessionLists } from '@/lib/query/invalidate'
+import { keys } from '@/lib/query/keys'
+import { eventAnchor, replyExcerpt } from '@/lib/reply'
+import { appendSessionPrompt } from '@/lib/sessionPrompt'
 
 const bands = {
   waiting: 'Waiting on you',
@@ -67,10 +74,19 @@ function Band({ section, rows, questions, select }: {
   )
 }
 
+const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+
+function questionPreview(message: string) {
+  const parts = Array.from(sentences.segment(message))
+  return parts.findLast(({ segment }) => /[?？؟]\s*$/u.test(segment))?.segment ?? message
+}
+
 function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; now: number }) {
   const [open, setOpen] = useState(false)
-  const waiting = row.section === 'waiting'
-  const step = row.description || row.questions?.[0]?.permission?.questions?.[0]?.question
+  const first = row.questions?.[0]
+  const waiting = row.section === 'waiting' && !!first
+  const message = first?.room_message?.text
+  const step = row.description || first?.permission?.questions?.[0]?.question
   return (
     <div className="bot-thread-row">
       <button
@@ -85,7 +101,11 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
           <span className="truncate text-[13.3px] font-medium tracking-[-0.01em]">{row.title}</span>
           <time dateTime={row.updated_at} className="shrink-0 text-[11.5px] text-ink-3 tabular-nums">{relativeTime(row.updated_at, now)}</time>
         </span>
-        {step && <span className="w-full truncate text-[12.1px] leading-[1.35] text-ink-2">{step}</span>}
+        {message ? (
+          <span className="line-clamp-3 text-[12.1px] leading-[1.35] wrap-anywhere text-ink-2">
+            <MarkdownText text={questionPreview(message)} />
+          </span>
+        ) : step && <span className="w-full truncate text-[12.1px] leading-[1.35] text-ink-2">{step}</span>}
         {row.reviewing && <span className="text-[11.8px] text-ink-3">Awaiting review</span>}
         {waiting && (
           <span className="mt-1 inline-flex items-center gap-1 text-[11.8px] font-medium text-ink-2">
@@ -95,15 +115,13 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
         )}
       </button>
       {waiting && (
-        <div className={`bot-thread-band grid ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`} inert={!open}>
-          <div className="min-h-0 overflow-hidden">
-            <Questions events={row.questions} />
-            <button type="button" onClick={() => select(row)}
-              className="mb-2 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-list-hover hover:text-ink">
-              Open thread <ArrowUpRight size={12} aria-hidden />
-            </button>
-          </div>
-        </div>
+        <Collapse open={open}>
+          <Questions events={row.questions} />
+          <button type="button" onClick={() => select(row)}
+            className="mb-2 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-list-hover hover:text-ink">
+            Open thread <ArrowUpRight size={12} aria-hidden />
+          </button>
+        </Collapse>
       )}
     </div>
   )
@@ -111,11 +129,46 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
 
 function Questions({ events }: { events?: SessionEvent[] }) {
   const viewer = useIsCloudViewer()
-  return events?.map((event) => (
-    <div key={event.session_id + ':' + event.permission?.id} className="my-2">
-      {viewer ? event.permission?.questions?.[0]?.question : <QuestionPermissionCard event={event} />}
-    </div>
-  ))
+  return events?.map((event) => {
+    const anchor = eventAnchor(event)
+    const message = event.room_message?.text
+    if (viewer) return <div key={anchor} className="my-2">{message || event.permission?.questions?.[0]?.question}</div>
+    if (message && anchor) return <TaskReply key={anchor} botId={event.session_id} anchor={anchor} question={message} />
+    return <div key={anchor} className="my-2"><QuestionPermissionCard event={event} /></div>
+  })
+}
+
+function TaskReply({ botId, anchor, question }: { botId: string; anchor: string; question: string }) {
+  const client = useQueryClient()
+  const [text, setText] = useState('')
+  const reply = useMutation({
+    mutationFn: (answer: string) => appendSessionPrompt(botId, answer, {
+      contexts: [{ type: 'reply', id: anchor, role: 'assistant', text: replyExcerpt(question) }],
+    }),
+    onSuccess: () => {
+      setText('')
+      invalidateSessionLists(client)
+      void client.invalidateQueries({ queryKey: keys.sessionMessages(botId) })
+    },
+  })
+  return (
+    <form className="my-2 flex flex-col gap-2 rounded-card border border-border bg-surface p-3" onSubmit={(event) => {
+      event.preventDefault()
+      if (text.trim() && !reply.isPending) reply.mutate(text)
+    }}>
+      <RenderedMarkdown text={question} className="chat-prose wrap-anywhere" artifactPreview />
+      <input className="h-10 rounded-lg bg-bg px-2 text-[13px] placeholder:text-ink-3" aria-label="Reply to bot"
+        placeholder="Type your reply…" value={text} disabled={reply.isPending} onChange={(event) => setText(event.target.value)} />
+      <div className="flex items-center justify-end gap-2">
+        {reply.isError && <span role="alert" className="text-xs text-danger">{reply.error.message}</span>}
+        {reply.isSuccess && !text && <span role="status" className="text-xs text-ink-2">Reply sent</span>}
+        <button type="submit" disabled={reply.isPending || !text.trim()}
+          className="relative h-8 shrink-0 cursor-pointer rounded-full bg-primary px-3.5 text-[13px] font-medium text-on-primary after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-primary-strong disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3">
+          {reply.isPending ? 'Sending…' : 'Send reply'}
+        </button>
+      </div>
+    </form>
+  )
 }
 
 export function BotThreadQuestions({ botId, threadId }: { botId: string; threadId: string }) {

@@ -127,12 +127,18 @@ func (q *Queries) ListBotAssignments(ctx context.Context, botID string) ([]ListB
 }
 
 const listBotThreadQuestions = `-- name: ListBotThreadQuestions :many
-SELECT e.thread_id, e.seq, e.type, e.permission, e.created_at_ms
+SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
 FROM threads t JOIN session_events e ON e.thread_id = t.id
 WHERE (t.id = ?1 OR (t.source_type = 'bot_worker' AND t.source_id = ?1))
   AND t.workspace_id = ?2
   AND e.type IN ('permission_request', 'permission_response') AND e.permission IS NOT NULL
-ORDER BY e.thread_id, e.seq
+UNION ALL
+SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
+FROM threads t JOIN session_events e ON e.thread_id = t.id
+WHERE t.id = ?1 AND t.workspace_id = ?2 AND e.type = 'room_message'
+  AND e.seq IN (SELECT question_seq FROM bot_commitments
+                WHERE bot_id = ?1 AND status = 'waiting_for_user' AND closed_at_ms IS NULL)
+ORDER BY thread_id, seq
 `
 
 type ListBotThreadQuestionsParams struct {
@@ -144,6 +150,7 @@ type ListBotThreadQuestionsRow struct {
 	ThreadID    string         `json:"thread_id"`
 	Seq         int64          `json:"seq"`
 	Type        string         `json:"type"`
+	Content     string         `json:"content"`
 	Permission  sql.NullString `json:"permission"`
 	CreatedAtMs int64          `json:"created_at_ms"`
 }
@@ -161,6 +168,7 @@ func (q *Queries) ListBotThreadQuestions(ctx context.Context, arg ListBotThreadQ
 			&i.ThreadID,
 			&i.Seq,
 			&i.Type,
+			&i.Content,
 			&i.Permission,
 			&i.CreatedAtMs,
 		); err != nil {

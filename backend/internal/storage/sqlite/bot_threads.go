@@ -3,6 +3,7 @@ package sqlite
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
@@ -41,8 +42,8 @@ func (s *Store) BotThreadFacts(ctx context.Context, workspaceID, botID string) (
 	}
 	facts.Questions = make(map[string][]protocol.Event)
 	for _, r := range rows {
-		event := protocol.Event{SessionID: r.ThreadID, Seq: r.Seq, Type: r.Type, At: msToTime(r.CreatedAtMs)}
-		if err := json.Unmarshal([]byte(r.Permission.String), &event.Permission); err != nil {
+		event, err := eventFromDBFields(r.ThreadID, r.Seq, "", "", r.Type, r.Content, sql.NullString{}, sql.NullString{}, r.Permission, r.CreatedAtMs)
+		if err != nil {
 			return facts, err
 		}
 		facts.Questions[r.ThreadID] = append(facts.Questions[r.ThreadID], event)
