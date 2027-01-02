@@ -34,7 +34,10 @@ func (s *Store) BotThreadFacts(ctx context.Context, workspaceID, botID string) (
 		return facts, err
 	}
 	for _, a := range links {
-		facts.Assignments = append(facts.Assignments, botcommitment.Assignment{ID: a.ID, ThreadID: a.ThreadID, Name: a.Name, Status: a.Status, QuestionSeq: a.QuestionSeq, ClosedMS: a.Closed})
+		facts.Assignments = append(facts.Assignments, botcommitment.Assignment{
+			ID: a.ID, ThreadID: a.ThreadID, Name: a.Name, Status: a.Status,
+			QuestionSeq: a.QuestionSeq, OpenedMS: a.OpenedAtMs, ClosedMS: a.Closed,
+		})
 	}
 	rows, err := q.ListBotThreadQuestions(ctx, botdb.ListBotThreadQuestionsParams{BotID: botID, WorkspaceID: workspaceID})
 	if err != nil {

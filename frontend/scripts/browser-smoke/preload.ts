@@ -24,6 +24,7 @@ if (process.env.JAZ_BROWSER_SMOKE_SUITE === 'google-passkeys') {
   browserPasskeyFallback: process.argv.includes(BROWSER_PASSKEY_FALLBACK_ARGUMENT),
   browserPasswords,
   browserDownloads,
+  desktopApps: process.env.JAZ_BROWSER_SMOKE_SUITE === 'bot-chat' ? { list: async () => [] } : undefined,
   localBackendTransport: LOCAL_BACKEND_TRANSPORT_URL,
   browserProfiles: {
     list: () => ipcRenderer.invoke(BROWSER_PROFILE_CHANNELS.list),

@@ -46,6 +46,21 @@ test('the working label uses only an active step from the current turn', () => {
     .toBe('Verify the layout')
 })
 
+test('a worker list can retire saved questions but cannot discard a live request or an answer', () => {
+  const ask = (seq, id) => event(seq, 'permission_request', { permission: { id, status: 'pending', questions: [{ id: 'q', question: 'Choose' }] } })
+  const answered = ask(2, 'answered')
+  const response = event(3, 'permission_response', { permission: { ...answered.permission, status: 'selected' } })
+  const waiting = ask(4, 'waiting')
+  const stale = ask(5, 'stale')
+  const history = data([answered, response, waiting, stale])
+  const incoming = ask(6, 'new')
+  const saved = { sessionId: 'thread', ids: ['waiting'] }
+  const displayed = deriveSessionView(history, [incoming], undefined, saved)
+  expect(displayed.transcriptEvents.filter((e) => e.permission).map((e) => e.seq)).toEqual([2, 3, 4, 6])
+  expect(displayed.hasBlockingPendingPermission).toBe(true)
+  expect(deriveSessionView(history, [], undefined, saved).hasBlockingPendingPermission).toBe(false)
+})
+
 test('saved questions remain open without a live waiter while ended approvals retire', () => {
   const question = event(2, 'permission_request', { permission: { id: 'question', status: 'pending', questions: [{ id: 'choice', question: 'Which option?' }] } })
   const approval = event(3, 'permission_request', { permission: { id: 'approval', status: 'pending', options: [{ id: 'allow', kind: 'allow_once' }] } })

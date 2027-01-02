@@ -162,11 +162,11 @@ export function ThreadView({
   page?: string
   item?: string
   navigationKey?: string
-  embedded?: { questions: ReactNode }
+  embedded?: boolean
   initialPrompt?: PendingUserMessage
   header?: TitlebarHeader
   details?: (view: ThreadDetailsView) => ReactNode
-  threadQuestions?: (id: string) => ReactNode
+  threadQuestions?: (events: SessionEvent[]) => ReactNode
   openDetails?: boolean
   placeholder?: string
   chat?: (view: ThreadChatView) => ReactNode
@@ -241,7 +241,7 @@ export function ThreadView({
     for (const app of takeArtifacts(event, live)) openPublishedApp(app)
   }, [notifySessionEventError, openView, takeArtifacts, openPublishedApp])
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
-  const { swarmAvailable, live } = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
+  const { swarmAvailable, live, workerQuestions } = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
   const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true
   const legacySwarm = useQuery({
     ...swarmQuery(sessionId),
@@ -455,8 +455,8 @@ export function ThreadView({
   const data = detail.data
   const overviewData = overview.data ?? (overview.isError ? undefined : EMPTY_OVERVIEW)
   const derived = useMemo(
-    () => (data ? deriveSessionView(data, events.data, overviewData) : undefined),
-    [data, events.data, overviewData],
+    () => (data ? deriveSessionView(data, events.data, overviewData, workerQuestions?.saved) : undefined),
+    [data, events.data, overviewData, workerQuestions?.saved],
   )
   const boardChat = useBoardChat(canvas, Boolean(derived?.hasBlockingPendingPermission), isMobile)
   if (detail.isPending) {
@@ -543,7 +543,7 @@ export function ThreadView({
     <SidePanelDrawer panel={sidePanel} isMobile={isMobile} details={!!details}>
       <SidePanel
         canvas={canvasBoard}
-        thread={(id) => <ThreadView sessionId={id} embedded={{ questions: threadQuestions?.(id) }} />}
+        thread={(id) => <ThreadView sessionId={id} embedded threadQuestions={threadQuestions} />}
         newTab={<NewTabPage session={session} messages={messages} events={displayEvents}
           readCanvas={!canvas && !isCloudThreadView} working={sessionRunning}
           onAdd={sidePanel.addTab} onOpenFile={sidePanel.openFile} onOpenURL={sidePanel.openPreview}
@@ -675,7 +675,7 @@ export function ThreadView({
                     {errorNotice}
                   </>
                 )}
-                {embedded?.questions}
+                {embedded && workerQuestions && threadQuestions?.(workerQuestions.forwarded)}
               </div>
             </div>
             {chat || canvas ? null : (

@@ -1,13 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { MarkdownText } from '@/components/session/MarkdownText'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { QuestionPermissionCard } from '@/components/session/QuestionPermissionCard'
+import { AnimatedList, AnimatedListItem } from '@/components/ui/AnimatedList'
 import { Collapse } from '@/components/ui/Collapse'
-import { botThreadsQuery } from '@/lib/api/bots'
-import type { BotThreadPage, BotThreadRow, SessionEvent } from '@/lib/api/canonicalThreadTypes'
+import type { BotThreadPage, BotThreadRow } from '@/lib/api/canonicalThreadTypes'
+import type { SessionEvent } from '@/lib/api/types'
 import { useIsCloudViewer } from '@/lib/cloudSession'
+import { useReducedEffectsMotion } from '@/lib/effectsMotion'
 import { relativeTime } from '@/lib/format/time'
 import { invalidateSessionLists } from '@/lib/query/invalidate'
 import { keys } from '@/lib/query/keys'
@@ -18,30 +19,31 @@ const bands = {
   waiting: 'Waiting on you',
   working: 'Working',
   resolved: 'Resolved',
-  stopped: 'Stopped',
 }
 
 type Select = (row: BotThreadRow) => void
 
 export function BotThreads({ page, select, more }: { page: BotThreadPage; select: Select; more: () => void }) {
+  const groups: Record<keyof typeof bands, BotThreadRow[]> = { waiting: [], working: [], resolved: [] }
+  for (const row of page.threads) groups[row.section === 'stopped' ? 'resolved' : row.section].push(row)
   return (
     <div className="flex flex-col gap-3">
-      {(Object.keys(bands) as BotThreadRow['section'][]).map((section) => (
-        <Band key={section} section={section} rows={page.threads.filter((row) => row.section === section)}
-          questions={section === 'waiting' ? page.questions : undefined} select={select} />
-      ))}
+      <Band section="waiting" rows={groups.waiting} questions={page.questions} select={select} />
+      <Band section="working" rows={groups.working} select={select} />
+      <Band section="resolved" rows={groups.resolved} select={select} />
       {page.more && <button type="button" className="cursor-pointer py-2 text-xs text-ink-2 hover:text-ink" onClick={more}>Load older threads</button>}
     </div>
   )
 }
 
 function Band({ section, rows, questions, select }: {
-  section: BotThreadRow['section']
+  section: keyof typeof bands
   rows: BotThreadRow[]
   questions?: SessionEvent[]
   select: Select
 }) {
-  const folded = section === 'resolved' || section === 'stopped'
+  const folded = section === 'resolved'
+  const animate = !useReducedEffectsMotion() && section === 'working'
   const [open, setOpen] = useState(!folded)
   const [first, setFirst] = useState(rows[0]?.id)
   if (folded && first !== rows[0]?.id) {
@@ -49,7 +51,6 @@ function Band({ section, rows, questions, select }: {
     if (rows.length && (!first || rows.some((row) => row.id === first))) setOpen(true)
   }
   const count = rows.length + (questions?.length ?? 0)
-  if (!count && section === 'stopped') return null
   const waiting = section === 'waiting'
   const now = Date.now()
   return (
@@ -63,9 +64,19 @@ function Band({ section, rows, questions, select }: {
       </button>
       <div className={`bot-thread-band grid ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`} inert={!open}>
         <div className="min-h-0 overflow-hidden">
-          <div className="pt-[5px] pb-0.5">
-            <Questions events={questions} />
-            {rows.map((row) => <ThreadRow key={row.id} row={row} select={select} now={now} />)}
+          <div className="relative pt-[5px] pb-0.5">
+            <BotQuestions events={questions} />
+            {animate ? (
+              <AnimatedList>
+                {rows.map((row) => (
+                  <AnimatedListItem key={row.id} className="bot-thread-row" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+                    <ThreadRow row={row} select={select} now={now} />
+                  </AnimatedListItem>
+                ))}
+              </AnimatedList>
+            ) : rows.map((row) => (
+              <div key={row.id} className="bot-thread-row"><ThreadRow row={row} select={select} now={now} /></div>
+            ))}
             {!count && <p className="px-[9px] pt-2.5 pb-1.5 text-[12.2px] text-ink-3">{waiting ? 'Nothing waiting on you.' : folded ? 'No completed threads yet.' : 'Nothing running right now.'}</p>}
           </div>
         </div>
@@ -74,41 +85,22 @@ function Band({ section, rows, questions, select }: {
   )
 }
 
-const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
-
-function questionPreview(message: string) {
-  const parts = Array.from(sentences.segment(message))
-  return parts.findLast(({ segment }) => /[?？؟]\s*$/u.test(segment))?.segment ?? message
-}
-
 function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; now: number }) {
   const [open, setOpen] = useState(false)
-  const first = row.questions?.[0]
-  const waiting = row.section === 'waiting' && !!first
-  const message = first?.room_message?.text
-  const step = row.description || first?.permission?.questions?.[0]?.question
+  const waiting = row.section === 'waiting' && !!row.questions?.length
   return (
-    <div className="bot-thread-row">
+    <>
       <button
         type="button"
         data-worker={row.id}
         aria-expanded={waiting ? open : undefined}
         onClick={() => waiting ? setOpen(!open) : select(row)}
-        title={row.title}
-        className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg p-[9px] text-left transition-colors hover:bg-list-hover focus-visible:-outline-offset-2"
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-[9px] text-left transition-colors hover:bg-list-hover focus-visible:-outline-offset-2"
       >
-        <span className="flex w-full items-baseline justify-between gap-2">
-          <span className="truncate text-[13.3px] font-medium tracking-[-0.01em]">{row.title}</span>
-          <time dateTime={row.updated_at} className="shrink-0 text-[11.5px] text-ink-3 tabular-nums">{relativeTime(row.updated_at, now)}</time>
-        </span>
-        {message ? (
-          <span className="line-clamp-3 text-[12.1px] leading-[1.35] wrap-anywhere text-ink-2">
-            <MarkdownText text={questionPreview(message)} />
-          </span>
-        ) : step && <span className="w-full truncate text-[12.1px] leading-[1.35] text-ink-2">{step}</span>}
-        {row.reviewing && <span className="text-[11.8px] text-ink-3">Awaiting review</span>}
+        <span title={row.title} className="flex-1 truncate py-2.5 text-[13.3px] font-medium tracking-[-0.01em]">{row.title}</span>
+        <time dateTime={row.updated_at} className="shrink-0 text-[11.5px] text-ink-3 tabular-nums">{relativeTime(row.updated_at, now)}</time>
         {waiting && (
-          <span className="mt-1 inline-flex items-center gap-1 text-[11.8px] font-medium text-ink-2">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11.8px] font-medium text-ink-2">
             {open ? 'Hide' : 'Answer'}
             <ChevronRight size={12} aria-hidden className={open ? 'rotate-90' : ''} />
           </span>
@@ -116,18 +108,18 @@ function ThreadRow({ row, select, now }: { row: BotThreadRow; select: Select; no
       </button>
       {waiting && (
         <Collapse open={open}>
-          <Questions events={row.questions} />
+          <BotQuestions events={row.questions} />
           <button type="button" onClick={() => select(row)}
             className="mb-2 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-list-hover hover:text-ink">
             Open thread <ArrowUpRight size={12} aria-hidden />
           </button>
         </Collapse>
       )}
-    </div>
+    </>
   )
 }
 
-function Questions({ events }: { events?: SessionEvent[] }) {
+export function BotQuestions({ events }: { events?: SessionEvent[] }) {
   const viewer = useIsCloudViewer()
   return events?.map((event) => {
     const anchor = eventAnchor(event)
@@ -169,11 +161,4 @@ function TaskReply({ botId, anchor, question }: { botId: string; anchor: string;
       </div>
     </form>
   )
-}
-
-export function BotThreadQuestions({ botId, threadId }: { botId: string; threadId: string }) {
-  const { data } = useQuery(botThreadsQuery(botId))
-  const row = data?.threads.find((thread) => thread.id === threadId)
-  // The transcript already renders questions asked by the worker itself.
-  return <Questions events={row?.questions?.filter((event) => event.session_id !== threadId)} />
 }

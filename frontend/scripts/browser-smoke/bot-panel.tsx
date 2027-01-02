@@ -56,7 +56,7 @@ export async function exerciseBotPanel(): Promise<void> {
   const threads: BotThreadRow[] = [
     { id: 'sync', title: 'Choose the bot chat sync direction', description: 'Keep messages in sync across Jaz and connected agents.', section: 'waiting', updated_at: minutes(17), questions: [question] },
     plain,
-    { id: 'review', title: 'Keep delegated work visible', description: 'Check how results survive a restart and follow-up conversations.', section: 'working', updated_at: minutes(1) },
+    { id: 'review', title: 'Keep delegated work visible', description: 'Check how results survive a restart and follow-up conversations.', section: 'working', reviewing: true, updated_at: minutes(1) },
     { id: 'stress', title: 'Overnight stress run', description: 'Review overnight results across all three services.', section: 'working', updated_at: minutes(4) },
     { id: 'faces', title: 'Calmer bot faces', description: 'Reduce flicker in a busy sidebar.', section: 'resolved', updated_at: minutes(20) },
     { id: 'quotes', title: 'Compare the supplier quotes', section: 'stopped', updated_at: minutes(67) },
@@ -95,6 +95,9 @@ export async function exerciseBotPanel(): Promise<void> {
       return Response.json({})
     }
     if (url.pathname === '/v1/apps') return Response.json({ apps: [{ title: 'Audit results', kind: 'document' }] })
+    if (url.pathname === '/v1/apps/app-23') return Response.json({ app: { ...apps[23], kind: 'artifact', entry_path: 'index.html' } })
+    if (url.pathname === '/v1/apps/app-23/ticket') return Response.json({ app_id: 'app-23', ticket: 'ticket', entry_path: 'index.html' })
+    if (url.pathname === '/app-content/app-23/index.html') return new Response('<button>Read the report</button>')
     if (url.pathname === '/v1/bots') {
       const sidebar: Bot[] = [
         { ...bot, id: 'asking', name: 'Asking Bot', status: 'running', waiting: true, updated_at: minutes(20) },
@@ -271,7 +274,8 @@ export async function exerciseBotPanel(): Promise<void> {
       const hit = [[-14, 0], [14, 0], [0, -14], [0, 14]].every(([x, y]) =>
         document.elementFromPoint(left + width / 2 + x, top + height / 2 + y)?.closest('[role="tab"]') === tab,
       )
-      if (!hit || !(tab.querySelector('svg')?.getBoundingClientRect().width) || tab.getAttribute('title') !== name || visible !== (card.width >= 365 || tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
+      const tip = document.elementFromPoint(left + width / 2, top + height / 2)?.closest('[title]')?.getAttribute('title')
+      if (!hit || !(tab.querySelector('svg')?.getBoundingClientRect().width) || tip !== (visible ? undefined : name) || visible !== (card.width >= 365 || tab === selected()) || (visible && (label.textContent !== name || label.scrollWidth > label.clientWidth))) {
         throw new Error(`Bot panel: ${name} does not have the right target, icon, tooltip or visible label ${where}`)
       }
     }
@@ -320,14 +324,20 @@ export async function exerciseBotPanel(): Promise<void> {
         }
         dark(false)
       }
-      await until('Missing task bands', () => tasksShown() && Boolean(group('Stopped')))
+      await until('Missing task bands', () => tasksShown() && Boolean(group('Resolved')))
+      if (group('Stopped') || group('Resolved')?.querySelector('button')?.textContent !== 'Resolved2') throw new Error('Stopped thread not counted in Resolved')
       if (groupOf('Overnight stress run') !== 'Working' || groupOf('Choose the bot chat') !== 'Waiting on you') throw new Error('Task groups are wrong')
       const waiting = group('Waiting on you')!
       const gap = waiting.querySelectorAll('button')[1].getBoundingClientRect().top - waiting.querySelector('button')!.getBoundingClientRect().bottom
       if (Math.abs(gap - 5) > 0.25) throw new Error('Unexpected hover gap ' + gap)
       await both('tasks')
-      const task = find(plain.title)!
-      if (!task.textContent?.includes('Which region should I use?') || task.textContent.includes('The report is ready')) throw new Error('Missing task question preview')
+      for (const row of threads) {
+        const button = find(row.title)!
+        const time = button.querySelector('time')!
+        if (button.title || button.textContent !== row.title + time.textContent + (row.section === 'waiting' ? 'Answer' : '')) {
+          throw new Error('Unexpected thread subtitle or missing action: ' + button.textContent)
+        }
+      }
       if (waiting.querySelector('input[aria-label="Reply to bot"]')) throw new Error('Collapsed task mounted its reply form')
       await click(plain.title)
       await settle()
@@ -367,7 +377,7 @@ export async function exerciseBotPanel(): Promise<void> {
       await client.invalidateQueries({ queryKey: activityKey })
       await until('Missing waiting row', () => groupOf(threads[0].title) === 'Waiting on you')
       await click('Resolved')
-      await until('Closed worker missing from Resolved', () => groupOf('Calmer bot faces') === 'Resolved')
+      await until('Closed worker missing from Resolved', () => groupOf('Calmer bot faces') === 'Resolved' && groupOf('Compare the supplier') === 'Resolved')
       await settle()
       await both('resolved')
       await click('Artifacts')
@@ -377,13 +387,33 @@ export async function exerciseBotPanel(): Promise<void> {
       if (find('Audit results') || moreReads || tabpanel().querySelectorAll('iframe').length >= 24) {
         throw new Error('Document, premature page fetch or eager previews in the artifact gallery')
       }
-      await click('Sync report')
-      await click('Interactive chart')
-      if (opened.splice(0).join() !== 'published-app:app-0,widget:1' || selected() !== find('Artifacts')) throw new Error('Artifact missed its panel tab')
       tabpanel().scrollTop = tabpanel().scrollHeight
       await until('Older page never loaded', () => !!find('Older report'))
       await until('Offscreen previews kept running', () => !find('Sync report')?.querySelector('iframe'))
       if (moreReads !== 1 || tabpanel().querySelectorAll('[title="Sync report"]').length !== 1) throw new Error('Duplicate page or card')
+      const grid = tabpanel()
+      grid.scrollTop = grid.scrollHeight
+      await settle()
+      const position = grid.scrollTop
+      for (const action of ['close', 'escape']) {
+        await click('Older report')
+        const frame = () => document.querySelector<HTMLIFrameElement>('[role=dialog] iframe[title="Older report"]')
+        await until('Quick Look did not load the app', () => !!frame())
+        await settle()
+        if (action === 'close') {
+          await click('Close preview')
+        } else {
+          const box = frame()!.getBoundingClientRect()
+          const x = Math.round(box.left + 30)
+          const y = Math.round(box.top + 20)
+          await window.smoke.pointer('mouseDown', x, y)
+          await window.smoke.pointer('mouseUp', x, y)
+          await until('The app did not receive focus', () => document.activeElement === frame())
+          await window.smoke.key('Escape')
+        }
+        await until('Quick Look did not close', () => !document.querySelector('[role=dialog]'))
+        if (opened.length || grid !== tabpanel() || !position || grid.scrollTop !== position || moreReads !== 1) throw new Error('Preview disturbed the artifact grid')
+      }
       moreReads = 0
 
       await click('Routines')
@@ -402,8 +432,35 @@ export async function exerciseBotPanel(): Promise<void> {
     console.warn(JSON.stringify({ leftChat: { top, scrolls, final: left.scrollTop } }))
     setApiServerMode(previousMode)
     const current = client.getQueryData(activityKey)!
+    const working = () => group('Working')!.querySelectorAll<HTMLElement>('[data-worker]')
+    const [first, second] = working()
+    const y = (button: Element) => button.getBoundingClientRect().top
+    const topY = y(first)
+    const bottomY = y(second)
+    const reordered = { threads: [threads[0], plain, threads[3], threads[2], ...threads.slice(4)] }
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    try {
+      await window.smoke.reducedMotion(false)
+      await settle()
+      client.setQueryData(activityKey, reordered)
+      await until('Working rows snapped when reordered', () => working()[0] === second && y(second) > topY + 1 && y(second) < bottomY - 1)
+      await settle()
+      client.setQueryData(activityKey, { threads: threads.filter((row) => row.id !== 'stress') })
+      await until('Working row did not animate out', () => second.isConnected && Number(getComputedStyle(second.parentElement!).opacity) < 0.95)
+      await until('Working row remained after exit', () => !second.isConnected)
+      client.setQueryData(activityKey, reordered)
+      await until('Working row did not animate in', () => working().length === 2 && Number(getComputedStyle(working()[0].parentElement!).opacity) < 0.95)
+      await settle()
+      await window.smoke.reducedMotion(true)
+      await settle()
+      client.setQueryData(activityKey, current)
+      await until('Reduced motion reorder failed', () => working()[0]?.dataset.worker === 'review')
+      if (Math.abs(y(working()[0]) - topY) > 1 || working()[0].parentElement!.style.transform) throw new Error('Working rows moved with reduced motion')
+    } finally {
+      await window.smoke.reducedMotion(reduced)
+    }
     client.setQueryData(activityKey, { threads: [] })
-    await until('Stopped was not hidden when empty', () => !group('Stopped') && text().includes('Nothing waiting on you.'))
+    await until('Missing empty state', () => text().includes('Nothing waiting on you.'))
     client.setQueryData(activityKey, current)
     await until('New completion did not unfold Resolved', () => group('Resolved')?.querySelector('button')?.getAttribute('aria-expanded') === 'true')
     await settle()

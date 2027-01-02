@@ -82,7 +82,7 @@ func (q *Queries) ListBotArtifacts(ctx context.Context, arg ListBotArtifactsPara
 }
 
 const listBotAssignments = `-- name: ListBotAssignments :many
-SELECT DISTINCT w.thread_id, c.id, c.name, c.status, c.question_seq, coalesce(c.closed_at_ms, 0) AS closed
+SELECT DISTINCT w.thread_id, c.id, c.name, c.status, c.question_seq, c.opened_at_ms, coalesce(c.closed_at_ms, 0) AS closed
 FROM bot_commitments c JOIN bot_commitment_workers w ON w.commitment_id = c.id
 WHERE c.bot_id = ?1
 `
@@ -93,6 +93,7 @@ type ListBotAssignmentsRow struct {
 	Name        string `json:"name"`
 	Status      string `json:"status"`
 	QuestionSeq int64  `json:"question_seq"`
+	OpenedAtMs  int64  `json:"opened_at_ms"`
 	Closed      int64  `json:"closed"`
 }
 
@@ -111,6 +112,7 @@ func (q *Queries) ListBotAssignments(ctx context.Context, botID string) ([]ListB
 			&i.Name,
 			&i.Status,
 			&i.QuestionSeq,
+			&i.OpenedAtMs,
 			&i.Closed,
 		); err != nil {
 			return nil, err
@@ -132,6 +134,7 @@ FROM threads t JOIN session_events e ON e.thread_id = t.id
 WHERE (t.id = ?1 OR (t.source_type = 'bot_worker' AND t.source_id = ?1))
   AND t.workspace_id = ?2
   AND e.type IN ('permission_request', 'permission_response') AND e.permission IS NOT NULL
+  AND (t.id = ?1 OR e.created_at_ms > COALESCE(t.last_completed_at_ms, 0))
 UNION ALL
 SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
 FROM threads t JOIN session_events e ON e.thread_id = t.id

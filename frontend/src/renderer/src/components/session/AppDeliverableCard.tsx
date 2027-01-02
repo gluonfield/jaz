@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { AppWindow, FileText, LoaderCircle } from 'lucide-react'
+import { AppWindow, ArrowUpRight, FileText, LoaderCircle } from 'lucide-react'
 import { memo, use, useState, type ReactNode } from 'react'
 import { AppApprovalModal } from '@/components/apps/AppApprovalModal'
 import { SaveArtifactButton } from '@/components/apps/SaveArtifactButton'
@@ -16,19 +16,19 @@ import { isAppDraftExpired, type AppDeliverable } from '@/lib/appTool'
 
 function Card({ icon, title, note, noteTitle, children }: { icon: ReactNode; title: string; note: string; noteTitle?: string; children?: ReactNode }) {
   return (
-    <div className="flex w-full max-w-[var(--prose-max)] flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-border bg-surface px-3.5 py-3">
-      <span className="shrink-0 text-ink-3">{icon}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium text-ink">{title}</p>
-        <p className="truncate text-[12px] text-ink-3" title={noteTitle}>{note}</p>
+    <div className="flex w-full max-w-[var(--prose-max)] flex-wrap items-center gap-3 py-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink/[0.055] text-ink-2">{icon}</span>
+      <div className="min-w-0 grow basis-40">
+        <p className="truncate text-sm font-medium text-ink" title={title}>{title}</p>
+        <p className="mt-0.5 truncate text-xs text-ink-2" title={noteTitle}>{note}</p>
       </div>
-      {children ? <div className="flex shrink-0 items-center gap-1.5">{children}</div> : null}
+      {children ? <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</div> : null}
     </div>
   )
 }
 
 const kindIcon = (kind: BundleKind) =>
-  kind === 'document' ? <FileText size={16} aria-hidden /> : <AppWindow size={16} aria-hidden />
+  kind === 'document' ? <FileText size={19} aria-hidden /> : <AppWindow size={19} aria-hidden />
 
 function DeliveredApp({ app }: { app: PublishedAppRef & { kind: BundleKind; in_library?: boolean } }) {
   const detail = useQuery(appDetailQuery(app.id))
@@ -47,16 +47,16 @@ function DeliveredApp({ app }: { app: PublishedAppRef & { kind: BundleKind; in_l
       {!unavailable && !saved && <SaveArtifactButton compact appId={app.id} canEdit={detail.data?.can_edit} />}
       {!unavailable && <DesktopAppButton desktop={desktop} app={app.id} />}
       {!unavailable && (panel ? (
-        <Button variant="primary" size="sm" onClick={() => panel.openPublishedApp(app)}>
-          Open
+        <Button variant="soft" size="sm" onClick={() => panel.openPublishedApp(app)}>
+          Open <ArrowUpRight size={14} aria-hidden />
         </Button>
       ) : (
         <Link
           to="/apps/$appId"
           params={{ appId: app.id }}
-          className="inline-flex h-7 shrink-0 items-center rounded-full bg-primary px-2.5 text-[12px] font-medium text-on-primary transition-colors hover:bg-primary-strong"
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.06] px-2.5 text-xs font-medium text-ink transition-colors hover:bg-ink/10"
         >
-          Open
+          Open <ArrowUpRight size={14} aria-hidden />
         </Link>
       ))}
       {launcher ? <ActionMenu label="Installed app actions" actions={desktop.actions(app.id)} /> : null}
@@ -89,7 +89,7 @@ function PendingApp({ draft }: { draft: PendingAppDraft }) {
         note={(!reviewing && error) || (needsApproval ? 'Needs your approval to open' : 'Ready to open')}
       >
         <Button
-          variant="primary"
+          variant="soft"
           size="sm"
           disabled={save.isPending}
           onClick={() => (needsApproval ? setReviewing(true) : save.mutate())}

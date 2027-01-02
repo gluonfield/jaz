@@ -80,7 +80,13 @@ export function activePermissionIDs(events: SessionEvent[], permissions: ACPPerm
   return active
 }
 
-export function resolveInactivePermissions(events: SessionEvent[], active: Set<string>): SessionEvent[] {
+export type SavedQuestions = { sessionId: string; ids: readonly string[] }
+
+export function resolveInactivePermissions(
+  events: SessionEvent[],
+  active: ReadonlySet<string>,
+  saved?: SavedQuestions,
+): SessionEvent[] {
   const resolved = new Set<string>()
   for (const event of events) {
     if (event.type === 'permission_response' && event.permission?.id) {
@@ -91,13 +97,15 @@ export function resolveInactivePermissions(events: SessionEvent[], active: Set<s
     const permission = event.permission
     if (
       event.type !== 'permission_request' ||
-      permission?.questions?.length ||
       !permission?.id ||
       active.has(permission.id) ||
       resolved.has(permission.id) ||
       !isPermissionAwaitingResponse(permission)
     ) {
       return [event]
+    }
+    if (permission.questions?.length) {
+      return saved && event.session_id === saved.sessionId && !saved.ids.includes(permission.id) ? [] : [event]
     }
     resolved.add(permission.id)
     return [

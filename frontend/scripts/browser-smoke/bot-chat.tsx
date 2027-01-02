@@ -306,6 +306,13 @@ export async function exerciseBotChat() {
         }
         document.documentElement.classList.remove('dark')
       }
+      for (const label of [botDetails()!.querySelector('[aria-label="Tasks"]')!, element.querySelector('[data-worker] span')!]) {
+        const box = label.getBoundingClientRect()
+        await window.smoke.pointer('mouseMove', Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2))
+        await sleep(230)
+        if (document.querySelector('[role=tooltip]')) throw new Error('A visible Details label showed a redundant tooltip')
+      }
+      await window.smoke.pointer('mouseMove', 2, 2)
       await frames('rest')
       const resize = () => element.querySelector<HTMLElement>('[aria-label="Resize side panel"]')
       const waiting = 'Revisit the saved question'
@@ -332,7 +339,11 @@ export async function exerciseBotChat() {
       const questions = () => [...reading()!.querySelectorAll('legend')].map((item) => item.textContent)
       await until('Coordinator question missing from the worker', () => questions().includes('When should I publish the report?'))
       if (questions().filter((text) => text === 'Where should I run the final test?').length !== 1) throw new Error('Expected one worker question')
+      client.setQueryData(list, { ...snapshot, threads: snapshot.threads.map((row) => row.id === worker ? { ...row, section: 'resolved', questions: [] } : row) })
+      await until('A finished worker still showed its unanswered form', () => !questions().length)
+      await frames('retired-question')
       client.setQueryData(list, snapshot)
+      await until('Active worker question did not return', () => questions().length === 1)
       const split = card().width
       await frames('thread')
       resize()!.focus()
@@ -371,7 +382,7 @@ export async function exerciseBotChat() {
       await click('Open thread')
       await until('existing worker tab was not selected', () => reading()?.contains(composer) === true)
       if (strip()?.querySelectorAll('[role=tab]').length !== 1) throw new Error('Duplicate worker tab')
-      for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Stopped', 'Compare deployment options']]) {
+      for (const [name, title] of [['Working', 'Review overnight results'], ['Resolved', 'Publish test summary'], ['Resolved', 'Compare deployment options']]) {
         await details()
         if (name !== 'Working') await click(name)
         await sleep(320)
@@ -384,6 +395,7 @@ export async function exerciseBotChat() {
       await until('closing the selected worker did not reveal its neighbour', () => Boolean(reading()?.textContent?.includes('Worker report for Publish test summary')))
       await details()
       const saved = { id: 'release-checks', title: 'Release checklist', kind: 'artifact' as const, in_library: true, entry_path: 'index.html', updated_at: bot.updated_at }
+      const unsaved = { ...saved, id: 'report', title: 'Test coverage report', in_library: false }
       const chart = { id: 'widget:20', title: 'Check duration', updated_at: bot.updated_at, widget: {
         title: 'Check duration', widget_code: '<svg viewBox="0 0 300 140"><path d="M8 99 Q60 15 150 80 T292 40" fill="none" stroke="#518fdc" stroke-width="4"/></svg>',
       } }
@@ -393,6 +405,7 @@ export async function exerciseBotChat() {
         if (path === `/v1/bots/${id}/artifacts`) return Response.json({ items: [saved, chart] })
         if (path === '/v1/loops') return Response.json({ loops: [] })
         if (path === `/v1/apps/${saved.id}`) return Response.json({ app: saved })
+        if (path === `/v1/apps/${unsaved.id}`) return Response.json({ app: unsaved })
         if (path === `/v1/apps/${saved.id}/ticket`) return Response.json({ app_id: saved.id, ticket: 'ticket', entry_path: saved.entry_path })
         if (path === `/app-content/${saved.id}/index.html`) return new Response('<h2>Release checklist</h2><label><input type="checkbox" checked> Run tests</label>')
         return fetchOriginal(input, init)
@@ -401,6 +414,11 @@ export async function exerciseBotChat() {
         await click('Artifacts', botDetails()!)
         for (const [kind, title] of [['widget', chart.title], ['app', saved.title]]) {
           await click(title)
+          const preview = () => document.querySelector(`[role=dialog][aria-label="${title}"]`)
+          await until(title + ' did not open in Quick Look', () => !!preview()?.querySelector('iframe'))
+          if (botDetails()?.querySelector('[aria-selected=true]')?.getAttribute('aria-label') !== 'Artifacts') throw new Error('Preview replaced Details')
+          await frames('preview-' + kind)
+          await click('Open in SidePanel', preview()!)
           await until(title + ' did not open in the active SidePanel tab', () => Boolean(reading()?.querySelector(`iframe[title="${title}"]`)))
           if (botDetails() || !shown(resize()) || strip()?.querySelector('[aria-selected=true]')?.textContent !== title) {
             throw new Error(title + ' bypassed the standard tab strip')
@@ -415,7 +433,13 @@ export async function exerciseBotChat() {
         client.setQueryData<SessionEvent[]>(events, [...previous, {
           session_id: worker, seq: 80, type: 'artifact', at: bot.updated_at,
           artifact: { kind: 'app', presented: true, app: saved },
+        }, {
+          session_id: worker, seq: 81, type: 'artifact', at: bot.updated_at,
+          artifact: { kind: 'app', presented: true, app: unsaved },
         }])
+        await until('Missing chat artifact actions', () => !!reading()?.querySelector('[aria-label="Save to Artifacts"]') && !!reading()?.textContent?.includes('Install App'))
+        reading()!.querySelector('[aria-label="Save to Artifacts"]')!.scrollIntoView({ block: 'nearest' })
+        await frames('deliverables')
         await click('Open', reading()!)
         await until('Worker artifact missed its existing tab', () => strip()?.querySelector('[aria-selected=true]')?.textContent === saved.title)
         if (strip()?.querySelectorAll('[role=tab]').length !== 5) throw new Error('Worker duplicated the saved app')

@@ -12,7 +12,7 @@ test('a title-only ACP save renders an openable artifact before the bot reply', 
   const { deliveryHTML } = await rendered
   expect(deliveryHTML).toContain('World clock')
   expect(deliveryHTML).toContain('Saved to your Artifacts')
-  expect(deliveryHTML).toContain('>Open</button>')
+  expect(deliveryHTML).toMatch(/<button\b[^>]*>Open\b/)
   expect(deliveryHTML.indexOf('World clock')).toBeLessThan(deliveryHTML.indexOf('Here is the draft'))
   expect(deliveryHTML).not.toContain('MCP Tool')
 })

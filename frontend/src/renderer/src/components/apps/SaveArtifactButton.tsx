@@ -31,7 +31,7 @@ export function SaveArtifactButton({ appId, saved, canEdit, compact }: {
     </span>
   }
   if (viewer || canEdit === false) return null
-  return <Button size="sm" variant="soft" disabled={save.isPending} onClick={() => save.mutate()} aria-label="Save to Artifacts">
+  return <Button size="sm" variant={compact ? 'ghost' : 'soft'} disabled={save.isPending} onClick={() => save.mutate()} aria-label="Save to Artifacts">
     <Bookmark size={14} aria-hidden />
     {save.isPending ? 'Saving…' : compact ? 'Save' : 'Save to Artifacts'}
   </Button>

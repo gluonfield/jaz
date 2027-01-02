@@ -3,7 +3,7 @@ import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { BotPill } from '@/components/bots/BotAvatar'
 import { BotDetails } from '@/components/bots/BotDetails'
-import { BotThreadQuestions } from '@/components/bots/BotThreads'
+import { BotQuestions } from '@/components/bots/BotThreads'
 import { BotChat } from '@/components/bots/BotChat'
 import { GroupChat } from '@/components/bots/GroupChat'
 import { ThreadView } from '@/components/session/ThreadView'
@@ -47,7 +47,7 @@ function BotRoute() {
       message={message}
       header={(details) => <BotPill avatars={[bot.avatar]} name={bot.name} {...details} />}
       details={(view) => <BotDetails bot={bot} focusName={newBot} {...view} />}
-      threadQuestions={(id) => <BotThreadQuestions botId={bot.id} threadId={id} />}
+      threadQuestions={(events) => <BotQuestions events={events} />}
       openDetails={newBot}
       placeholder={`Message ${bot.name}`}
       chat={(view) => <BotChat bot={bot} bots={bots.data ?? []} newBot={newBot} {...view} />}

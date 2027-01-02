@@ -5,7 +5,7 @@ FROM threads
 WHERE source_type = 'bot_worker' AND source_id = sqlc.arg(bot_id) AND workspace_id = sqlc.arg(workspace_id);
 
 -- name: ListBotAssignments :many
-SELECT DISTINCT w.thread_id, c.id, c.name, c.status, c.question_seq, coalesce(c.closed_at_ms, 0) AS closed
+SELECT DISTINCT w.thread_id, c.id, c.name, c.status, c.question_seq, c.opened_at_ms, coalesce(c.closed_at_ms, 0) AS closed
 FROM bot_commitments c JOIN bot_commitment_workers w ON w.commitment_id = c.id
 WHERE c.bot_id = sqlc.arg(bot_id);
 
@@ -15,6 +15,7 @@ FROM threads t JOIN session_events e ON e.thread_id = t.id
 WHERE (t.id = sqlc.arg(bot_id) OR (t.source_type = 'bot_worker' AND t.source_id = sqlc.arg(bot_id)))
   AND t.workspace_id = sqlc.arg(workspace_id)
   AND e.type IN ('permission_request', 'permission_response') AND e.permission IS NOT NULL
+  AND (t.id = sqlc.arg(bot_id) OR e.created_at_ms > COALESCE(t.last_completed_at_ms, 0))
 UNION ALL
 SELECT e.thread_id, e.seq, e.type, e.content, e.permission, e.created_at_ms
 FROM threads t JOIN session_events e ON e.thread_id = t.id

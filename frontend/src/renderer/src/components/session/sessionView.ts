@@ -26,6 +26,7 @@ import {
   isPermissionAwaitingResponse,
   planApprovalPermissionIDs,
   resolveInactivePermissions,
+  type SavedQuestions,
 } from '@/lib/sessionPermissions'
 
 export function isCodexACPSession(session: Session | undefined): boolean {
@@ -196,6 +197,7 @@ export function deriveSessionView(
   data: SessionMessages,
   incomingEvents: SessionEvent[],
   overview?: SessionOverview,
+  savedQuestions?: SavedQuestions,
 ) {
   const {
     session,
@@ -274,7 +276,7 @@ export function deriveSessionView(
     }),
   )
   const transcriptEvents = coalesceSessionEvents(rawTranscriptEvents)
-  const settledTranscriptEvents = resolveInactivePermissions(transcriptEvents, activePermissions)
+  const settledTranscriptEvents = resolveInactivePermissions(transcriptEvents, activePermissions, savedQuestions)
   const acpModesKnown = modeStateKnown(currentModes)
   const planAvailable = session.runtime !== 'acp' || !acpModesKnown || Boolean(currentModes?.plan_mode_id)
   const planActive = planModeActive(currentModes)

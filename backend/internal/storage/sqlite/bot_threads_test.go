@@ -68,6 +68,62 @@ func TestBotArtifactPages(t *testing.T) {
 	}
 }
 
+func TestBotThreadQuestionsAfterSuccessfulWork(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	bot, err := store.CreateSession(storage.CreateSession{Slug: "test", SourceType: storage.SourceBot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := store.CreateSession(storage.CreateSession{SourceType: storage.SourceBotWorker, SourceID: bot.ID, ParentID: bot.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(section string, count int) {
+		t.Helper()
+		facts, err := store.BotThreadFacts(t.Context(), storage.LocalWorkspaceID, bot.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := facts.Page(bot.ID, 1)
+		if row := page.Threads[0]; row.Section != section || len(row.Questions) != count || len(page.Questions) != 1 {
+			t.Fatalf("expected %s with %d questions, got %+v", section, count, page)
+		}
+	}
+	now := time.Now().Truncate(time.Millisecond)
+	ask := func(owner, id string, at time.Time) {
+		t.Helper()
+		p := protocol.ACPPermission{ID: id, SessionID: owner, Status: "pending", Questions: []protocol.ACPQuestion{{ID: "q", Question: "Which build?"}}}
+		if err := store.AppendSessionEvents(owner, protocol.Event{Type: "permission_request", At: at, Permission: &p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{worker.ID, bot.ID} {
+		if err := store.StartSessionTurn(id, storage.Turn{StartedAt: now.Add(-time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		ask(id, "initial", now.Add(-time.Second*2))
+		if err := store.FinishSessionTurn(id, storage.StatusInterrupted, "", now.Add(-time.Second), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("waiting", 1)
+	for _, id := range []string{worker.ID, bot.ID} {
+		if err := store.StartSessionTurn(id, storage.Turn{StartedAt: now.Add(-time.Millisecond)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.FinishSessionTurn(id, storage.StatusIdle, "", now, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("resolved", 0)
+	ask(worker.ID, "follow-up", now.Add(time.Second))
+	check("waiting", 1)
+}
+
 func TestBotThreadDescriptionAndQuestionOwner(t *testing.T) {
 	store, err := New(t.TempDir())
 	if err != nil {

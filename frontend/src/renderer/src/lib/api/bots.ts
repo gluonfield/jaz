@@ -88,6 +88,21 @@ export const botThreadsQuery = (id: string, limit = 50) =>
       : query.state.data?.threads.some((row) => row.section === 'working') ? 3000 : 15000,
   })
 
+export function workerQuestionsQuery(botId: string | undefined, sessionId: string) {
+  return queryOptions({
+    ...botThreadsQuery(botId ?? ''),
+    enabled: !!botId,
+    placeholderData: undefined,
+    select: (page) => {
+      const questions = page.threads.find((row) => row.id === sessionId)?.questions ?? []
+      return {
+        saved: { sessionId, ids: questions.flatMap((q) => q.session_id === sessionId && q.permission ? [q.permission.id] : []) },
+        forwarded: questions.filter((q) => q.session_id !== sessionId),
+      }
+    },
+  })
+}
+
 export const botArtifactsQuery = (id: string) =>
   infiniteQueryOptions({
     queryKey: keys.botArtifacts(id),

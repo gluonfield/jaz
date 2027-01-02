@@ -69,7 +69,6 @@ export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: b
               type="button"
               role="tab"
               aria-label={name}
-              title={name}
               aria-selected={name === tab}
               aria-controls={id}
               tabIndex={name === tab ? 0 : -1}
@@ -83,6 +82,7 @@ export function BotDetails({ bot, focusName, ...view }: { bot: Bot; focusName: b
               >
                 {name}
               </span>
+              {name !== tab && <span aria-hidden title={name} className="absolute inset-0 @min-[365px]:hidden" />}
             </button>
           )
         })}

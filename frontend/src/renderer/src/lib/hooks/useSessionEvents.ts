@@ -1,5 +1,6 @@
-import { notifyManager, useQueryClient } from '@tanstack/react-query'
+import { notifyManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
+import { workerQuestionsQuery } from '@/lib/api/bots'
 import { isCloudApiSession } from '@/lib/api/client'
 import { threadState } from '@/lib/api/canonicalThreadTypes'
 import { SWARM_UPDATED } from '@/lib/api/swarm'
@@ -26,6 +27,8 @@ export function useSessionEvents(
   const [live, setLive] = useState(false)
   const afterSeq = history?.replay_cursor
   const bot = history?.session.source_type === 'bot'
+  const workerOwner = history?.session.source_type === 'bot_worker' ? history.session.source_id : undefined
+  const { data: workerQuestions } = useQuery(workerQuestionsQuery(workerOwner, sessionId))
   const cloud = history?.session.backend === 'cloud' || isCloudApiSession()
   const historyRevision = history?.history_revision
   const ready = afterSeq !== undefined
@@ -117,8 +120,8 @@ export function useSessionEvents(
       }
       if (event.seq && event.seq <= (cachedHistory()?.replay_cursor ?? 0)) return
       notify(event, live)
-      if (cloud && bot && (event.type === 'permission_request' || event.type === 'permission_response')) {
-        void queryClient.invalidateQueries({ queryKey: keys.botThreads(sessionId) })
+      if ((workerOwner || (cloud && bot)) && (event.type === 'permission_request' || event.type === 'permission_response')) {
+        void queryClient.invalidateQueries({ queryKey: keys.botThreads(workerOwner || sessionId) })
       }
       if (bot && event.artifact?.presented && (event.artifact.kind === 'artifact' || event.artifact.kind === 'app')) {
         void queryClient.invalidateQueries({ queryKey: keys.botArtifacts(sessionId) })
@@ -208,6 +211,6 @@ export function useSessionEvents(
       }
       if (listsTimer !== null) clearTimeout(listsTimer)
     }
-  }, [sessionId, ready, queryClient, bot, cloud, historyRevision])
-  return { swarmAvailable, live }
+  }, [sessionId, ready, queryClient, bot, workerOwner, cloud, historyRevision])
+  return { swarmAvailable, live, workerQuestions }
 }
