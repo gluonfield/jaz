@@ -90,7 +90,7 @@ func (b *Builder) WithCloudScopeProvider(provider func(context.Context) *CloudSc
 }
 
 func (b *Builder) PrefixForContext(ctx context.Context, surface string, runtime prompt.Runtime) string {
-	return prompt.Prefix(promptRole(ctx), prompt.Surface(surface), runtime)
+	return prompt.PrefixWithVerbosity(promptRole(ctx), prompt.Surface(surface), runtime, sessioncontext.ResponseVerbosity(ctx))
 }
 
 func (b *Builder) SkillsForWorkspace(cwd string) (skills.Catalog, error) {

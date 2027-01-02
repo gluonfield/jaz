@@ -61,6 +61,9 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
+	if err := storage.SaveResponseSettings(store, prompt.ResponseSettings{Verbosity: prompt.Detailed}); err != nil {
+		t.Fatal(err)
+	}
 	first := newManager("initial")
 	spawned, err := first.Spawn(ctx, acp.SpawnRequest{ACPAgent: acp.AgentClaude, Slug: "claude-" + source, SourceType: source, SourceID: "test-bot-owner"})
 	if err != nil {
@@ -68,6 +71,9 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 	}
 	sendAndWait(t, ctx, first, spawned.SessionID, "first")
 	first.Close()
+	if err := storage.SaveResponseSettings(store, prompt.ResponseSettings{Verbosity: prompt.Balanced}); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("Updated personal instruction."), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +86,9 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 	for _, request := range readFakeACPRequests(t, requestLog) {
 		if request.Method == "session/prompt" {
 			input := acpRequestContext(t, request)
+			if strings.Contains(input, "## Response style") {
+				t.Fatal("response style entered user input")
+			}
 			if strings.Contains(input, "Updated personal instruction.") {
 				updated = true
 				for _, want := range []string{"updated routine metadata", "updated board feedback", "updated task state"} {
@@ -102,7 +111,7 @@ func restoredClaudeSystemPrompt(t *testing.T, source string) map[string]any {
 		}
 		appended, _ := params.Meta.SystemPrompt["append"].(string)
 		assertActionConsent(t, appended)
-		assertRolePrefix(t, appended, source)
+		assertRolePrefix(t, appended, source, prompt.Detailed)
 		if strings.Contains(appended, "personal instruction.") || strings.Contains(appended, "Bots must delegate engineering.") {
 			t.Fatalf("source %q: %s included mutable instructions in the static prefix", source, request.Method)
 		}

@@ -510,10 +510,10 @@ export function get<T>(path: string, init?: ApiRequestInit): Promise<T> {
   return request<T>(path, init)
 }
 
-export function put<T>(path: string, body: unknown): Promise<T> {
+export function put<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
   return request<T>(path, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
 }

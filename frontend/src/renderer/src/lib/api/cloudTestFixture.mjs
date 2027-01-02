@@ -31,6 +31,7 @@ const bundle = await build({
           `export * from ${JSON.stringify(new URL('./swarm.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../../routes/-newSessionSubmission.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./sse.ts', import.meta.url).pathname)}`,
+          `export * from ${JSON.stringify(new URL('./settings.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('./client.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../sessionPrompt.ts', import.meta.url).pathname)}`,
           `export * from ${JSON.stringify(new URL('../cloudMachineConfig.ts', import.meta.url).pathname)}`,

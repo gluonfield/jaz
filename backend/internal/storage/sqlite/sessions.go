@@ -17,6 +17,7 @@ import (
 	"github.com/gluonfield/jaz/backend/internal/storage"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/botdb"
 	"github.com/gluonfield/jaz/backend/internal/storage/sqlite/generated/threaddb"
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, error) {
@@ -34,33 +35,12 @@ func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, err
 }
 
 func (s *Store) newSessionLocked(input storage.CreateSession) (storage.Session, error) {
-	now := time.Now().UTC()
-	session := storage.Session{
-		ID:              s.NewSessionID(),
-		Slug:            input.Slug,
-		Title:           input.Title,
-		Description:     input.Description,
-		TitleLocked:     input.TitleLocked,
-		ParentID:        input.ParentID,
-		SpaceID:         input.SpaceID,
-		Status:          storage.StatusIdle,
-		Runtime:         firstNonEmpty(input.Runtime, storage.RuntimeACP),
-		RuntimeRef:      input.RuntimeRef,
-		ModelProvider:   input.ModelProvider,
-		Model:           input.Model,
-		ReasoningEffort: input.ReasoningEffort,
-		SourceType:      input.SourceType,
-		Archived:        input.SourceType == storage.SourceSwarmWorker,
-		SourceID:        input.SourceID,
-		WorkspaceID:     firstNonEmpty(input.WorkspaceID, storage.LocalWorkspaceID),
-		CreatedAt:       now,
-		UpdatedAt:       now,
-		LastAttentionAt: now,
+	session, err := storage.NewSession(s, s.NewSessionID(), input)
+	if err != nil {
+		return storage.Session{}, err
 	}
-	if session.Slug == "" {
-		session.Slug = defaultSlug(session)
-	}
-	var err error
+	session.Description = input.Description
+	session.Archived = input.SourceType == storage.SourceSwarmWorker
 	session.Slug, err = s.uniqueSlugLocked(session.Slug, "")
 	return session, err
 }
@@ -546,6 +526,7 @@ func insertSession(db threaddb.DBTX, session storage.Session) error {
 		Slug:                     session.Slug,
 		Title:                    nullDBString(session.Title),
 		Description:              session.Description,
+		ResponseVerbosity:        string(cmp.Or(session.Verbosity, prompt.Concise)),
 		ManualTitle:              boolInt(session.ManualTitle),
 		TitleLocked:              boolInt(session.TitleLocked),
 		ParentID:                 nullDBString(session.ParentID),
@@ -610,6 +591,7 @@ func sessionFromDB(row threaddb.Thread) (storage.Session, error) {
 		Slug:            row.Slug,
 		Title:           row.Title.String,
 		Description:     row.Description,
+		Verbosity:       prompt.Verbosity(row.ResponseVerbosity),
 		ManualTitle:     row.ManualTitle != 0,
 		TitleLocked:     row.TitleLocked != 0,
 		ParentID:        row.ParentID.String,
@@ -732,13 +714,6 @@ func (s *Store) SetThreadUnread(id string, unread bool) error {
 }
 
 var slugUnsafe = regexp.MustCompile(`[^a-z0-9]+`)
-
-func defaultSlug(session storage.Session) string {
-	if session.Title != "" {
-		return session.Title
-	}
-	return "chat-" + time.Now().UTC().Format("2006-01-02-150405")
-}
 
 func normalizeSlug(value string) string {
 	slug := strings.ToLower(strings.TrimSpace(value))

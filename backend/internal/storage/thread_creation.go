@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -10,6 +11,39 @@ import (
 )
 
 var ErrThreadCreationConflict = errors.New("thread creation key was already used with a different request")
+
+func NewSession(store SettingsStorage, id string, input CreateSession) (Session, error) {
+	settings, err := LoadResponseSettings(store)
+	if err != nil {
+		return Session{}, err
+	}
+	now := time.Now().UTC()
+	slug := cmp.Or(input.Slug, input.Title)
+	if slug == "" {
+		slug = "chat-" + now.Format("2006-01-02-150405")
+	}
+	return Session{
+		ID:              id,
+		Slug:            slug,
+		Title:           input.Title,
+		TitleLocked:     input.TitleLocked,
+		ParentID:        input.ParentID,
+		SpaceID:         input.SpaceID,
+		Status:          StatusIdle,
+		Runtime:         cmp.Or(input.Runtime, RuntimeACP),
+		RuntimeRef:      input.RuntimeRef,
+		ModelProvider:   input.ModelProvider,
+		Model:           input.Model,
+		ReasoningEffort: input.ReasoningEffort,
+		Verbosity:       settings.Verbosity,
+		SourceType:      input.SourceType,
+		SourceID:        input.SourceID,
+		WorkspaceID:     cmp.Or(input.WorkspaceID, LocalWorkspaceID),
+		CreatedAt:       now,
+		UpdatedAt:       now,
+		LastAttentionAt: now,
+	}, nil
+}
 
 type ThreadCreation struct {
 	Key         string

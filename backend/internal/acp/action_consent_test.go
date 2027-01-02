@@ -66,7 +66,7 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertActionConsent(t, string(launch))
-			assertRolePrefix(t, string(launch), source)
+			assertRolePrefix(t, string(launch), source, prompt.Concise)
 			first.Close()
 			session, err = store.LoadSession(session.ID)
 			if err != nil {
@@ -114,13 +114,13 @@ func TestCodexBotPoliciesReachLaunchAndStayOutOfInput(t *testing.T) {
 	}
 }
 
-func assertRolePrefix(t *testing.T, instructions, source string) {
+func assertRolePrefix(t *testing.T, instructions, source string, verbosity prompt.Verbosity) {
 	t.Helper()
 	role := prompt.Thread
 	if source == storage.SourceBot || source == storage.SourceBotMember {
 		role = prompt.Bot
 	}
-	if strings.Count(instructions, "## Jaz platform") != 1 || !strings.Contains(instructions, prompt.Prefix(role, prompt.Chat, prompt.ACP)) {
+	if strings.Count(instructions, "## Jaz platform") != 1 || !strings.Contains(instructions, prompt.PrefixWithVerbosity(role, prompt.Chat, prompt.ACP, verbosity)) {
 		t.Fatalf("source %q must receive exactly one complete %s policy", source, role)
 	}
 }

@@ -194,6 +194,8 @@ type Session struct {
 	// CompletedTurnStartedAt when it started.
 	CompletedAt            time.Time `json:"completed_at,omitzero"`
 	CompletedTurnStartedAt time.Time `json:"completed_turn_started_at,omitzero"`
+	// Verbosity is pinned at creation so resuming a thread preserves the system prefix.
+	Verbosity prompt.Verbosity `json:"response_verbosity,omitempty"`
 	// PromptDigest records what the thread's agent was shown of its own
 	// prompt and notes, as of its last successful turn whose prompt the agent
 	// took, in the form its turn note writes; empty when unknown.

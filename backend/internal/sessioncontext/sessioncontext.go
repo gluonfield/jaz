@@ -4,12 +4,15 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+
+	"github.com/gluonfield/jaz/protocol/prompt"
 )
 
 type sessionIDKey struct{}
 type cwdKey struct{}
 type clientPlatformKey struct{}
 type sourceTypeKey struct{}
+type verbosityKey struct{}
 type workspaceIDKey struct{}
 
 func WithWorkspaceID(ctx context.Context, workspaceID string) context.Context {
@@ -31,6 +34,15 @@ func WithSpaceID(ctx context.Context, spaceID string) context.Context {
 func SpaceID(ctx context.Context) string {
 	id, _ := ctx.Value(spaceIDKey{}).(string)
 	return id
+}
+
+func WithResponseVerbosity(ctx context.Context, v prompt.Verbosity) context.Context {
+	return context.WithValue(ctx, verbosityKey{}, v)
+}
+
+func ResponseVerbosity(ctx context.Context) prompt.Verbosity {
+	v, _ := ctx.Value(verbosityKey{}).(prompt.Verbosity)
+	return v
 }
 
 func WithSourceType(ctx context.Context, sourceType string) context.Context {

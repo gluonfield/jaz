@@ -30,6 +30,7 @@ func (m *Manager) newTurnContext(ctx context.Context, job *jobState, session sto
 func (m *Manager) scopedSessionContext(ctx context.Context, session storage.Session) context.Context {
 	ctx = mcpsession.With(ctx, session.ID)
 	ctx = sessioncontext.WithSourceType(ctx, session.SourceType)
+	ctx = sessioncontext.WithResponseVerbosity(ctx, session.Verbosity)
 	ctx = sessioncontext.WithWorkspaceID(ctx, session.WorkspaceID)
 	return sessioncontext.WithSpaceID(ctx, m.projectOf(session))
 }

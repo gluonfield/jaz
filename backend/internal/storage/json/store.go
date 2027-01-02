@@ -76,37 +76,9 @@ func (s *Store) CreateSession(input storage.CreateSession) (storage.Session, err
 	if input.Commitment != 0 {
 		return storage.Session{}, fmt.Errorf("JSON storage does not keep commitments")
 	}
-	now := time.Now().UTC()
-	runtime := input.Runtime
-	if runtime == "" {
-		runtime = storage.RuntimeACP
-	}
-	workspaceID := input.WorkspaceID
-	if workspaceID == "" {
-		workspaceID = storage.LocalWorkspaceID
-	}
-	session := storage.Session{
-		ID:              s.NewSessionID(),
-		Slug:            input.Slug,
-		Title:           input.Title,
-		TitleLocked:     input.TitleLocked,
-		ParentID:        input.ParentID,
-		SpaceID:         input.SpaceID,
-		Status:          storage.StatusIdle,
-		Runtime:         runtime,
-		RuntimeRef:      input.RuntimeRef,
-		ModelProvider:   input.ModelProvider,
-		Model:           input.Model,
-		ReasoningEffort: input.ReasoningEffort,
-		SourceType:      input.SourceType,
-		SourceID:        input.SourceID,
-		WorkspaceID:     workspaceID,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-		LastAttentionAt: now,
-	}
-	if session.Slug == "" {
-		session.Slug = defaultSlug(session)
+	session, err := storage.NewSession(s, s.NewSessionID(), input)
+	if err != nil {
+		return storage.Session{}, err
 	}
 	slug, err := s.uniqueSlug(session.Slug, "")
 	if err != nil {
@@ -166,6 +138,7 @@ func (s *Store) SaveSession(session storage.Session) error {
 	if err == nil {
 		session.Goal = current.Goal
 		session.Turn = current.Turn
+		session.Verbosity = current.Verbosity
 	} else if !errors.Is(err, storage.ErrSessionNotFound) {
 		return err
 	}
@@ -719,13 +692,6 @@ func (s *Store) loadSessionByID(id string) (storage.Session, error) {
 }
 
 var slugUnsafe = regexp.MustCompile(`[^a-z0-9]+`)
-
-func defaultSlug(session storage.Session) string {
-	if session.Title != "" {
-		return session.Title
-	}
-	return "chat-" + time.Now().UTC().Format("2006-01-02-150405")
-}
 
 func normalizeSlug(value string) string {
 	slug := strings.ToLower(strings.TrimSpace(value))

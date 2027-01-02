@@ -8,7 +8,7 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/gluonfield/acp-transport v0.0.0-20261115135951-c83f4c147e2a
 	github.com/gluonfield/jaz-harness v0.0.0-20261231221410-08bd95c4c845
-	github.com/gluonfield/jaz/protocol v0.0.0-20270102033936-8c72786a8eef
+	github.com/gluonfield/jaz/protocol v0.0.0-20270102040920-e51ea4e1eaa3
 	github.com/gluonfield/jazmem v0.0.0-20261024150224-bae5cf39ccd8
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0

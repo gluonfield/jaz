@@ -36,6 +36,7 @@ export const keys = {
   sessionEvents: (id: string) => ['sessions', id, 'events'] as const,
   sessionCanvas: (id: string) => ['sessions', id, 'canvas'] as const,
   agentFiles: ['agent', 'files'] as const,
+  responseSettings: (account: string) => ['settings', 'response', account] as const,
   agentSettings: ['settings', 'agents'] as const,
   // Under agent settings: OpenAI sign-in and API-key changes decide voice availability.
   voiceSettings: ['settings', 'agents', 'voice'] as const,

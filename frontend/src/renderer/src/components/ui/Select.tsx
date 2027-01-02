@@ -6,7 +6,7 @@ import { usePlacement } from '@/lib/dom/placement'
 import { layoutViewport } from '@/lib/dom/zoom'
 import { useAnchorRect } from '@/components/ui/popoverEvents'
 
-export type SelectOption = { value: string; label: string; description?: string }
+export type SelectOption<Value extends string = string> = { value: Value; label: string; description?: string }
 
 // Codex-style dropdown: a filled trigger chip and a portalled popover menu
 // (rows with a check on the selected item and optional descriptions). Portalled
@@ -26,7 +26,7 @@ function menuSide(trigger: DOMRect) {
   return trigger.left > width / 2 ? { right: width - trigger.right } : { left: trigger.left }
 }
 
-export function Select({
+export function Select<Value extends string>({
   value,
   fallbackLabel,
   options,
@@ -38,8 +38,8 @@ export function Select({
 }: {
   value: string
   fallbackLabel?: string
-  options: SelectOption[]
-  onChange: (value: string) => void
+  options: SelectOption<Value>[]
+  onChange: (value: Value) => void
   disabled?: boolean
   className?: string
   variant?: keyof typeof TRIGGER

@@ -1,8 +1,9 @@
-import { queryOptions } from '@tanstack/react-query'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import { acpStatusPending } from '@/lib/agentRuntimes'
 import { inputFromSettings, normalizeAgentSettings } from '@/lib/agentSettings'
-import { keys } from '../query/keys'
-import { get, post, put } from './client'
+import { cloudWorkspaceHeaders } from '@/lib/api/cloudScope'
+import { keys } from '@/lib/query/keys'
+import { get, post, put } from '@/lib/api/client'
 import type {
   ACPAgentAuth,
   ACPAuthLogin,
@@ -11,6 +12,29 @@ import type {
   AgentSettings,
   BrowserStatus,
 } from './types'
+
+export type Verbosity = 'concise' | 'balanced' | 'detailed'
+type ResponseSettings = { response_verbosity: Verbosity }
+
+export function responseSettings(account: string, workspaceID: string) {
+  const path = '/v1/settings/response'
+  const queryKey = keys.responseSettings(account)
+  const headers = cloudWorkspaceHeaders(workspaceID)
+  return {
+    query: queryOptions({
+      queryKey,
+      queryFn: ({ signal }) => get<ResponseSettings>(path, { signal, headers }),
+    }),
+    save: mutationOptions({
+      scope: { id: JSON.stringify(queryKey) },
+      mutationFn: async (verbosity: Verbosity, { client }) => {
+        const saved = await put<ResponseSettings>(path, { response_verbosity: verbosity }, headers)
+        await client.cancelQueries({ queryKey })
+        client.setQueryData(queryKey, saved)
+      },
+    }),
+  }
+}
 
 export const agentSettingsQuery = queryOptions({
   queryKey: keys.agentSettings,

@@ -30,6 +30,7 @@ import (
 	pluginsapi "github.com/gluonfield/jaz/backend/internal/httpapi/plugins"
 	previewapi "github.com/gluonfield/jaz/backend/internal/httpapi/preview"
 	sessionsapi "github.com/gluonfield/jaz/backend/internal/httpapi/sessions"
+	settingsapi "github.com/gluonfield/jaz/backend/internal/httpapi/settings"
 	usageapi "github.com/gluonfield/jaz/backend/internal/httpapi/usage"
 	vaultapi "github.com/gluonfield/jaz/backend/internal/httpapi/vault"
 	voiceapi "github.com/gluonfield/jaz/backend/internal/httpapi/voice"
@@ -86,6 +87,7 @@ type routeDeps struct {
 
 func NewRoutes(deps routeDeps) server.Routes {
 	listHandler := sessionsapi.NewListHandler(deps.Store)
+	responseSettings := settingsapi.ResponseHandler{Store: deps.Store}
 	messagesHandler := deps.SessionMessages
 	usageService := deps.Usage
 	feedService := deps.Feed
@@ -114,6 +116,8 @@ func NewRoutes(deps routeDeps) server.Routes {
 		{Pattern: "PATCH /v1/sessions/{session}/canvas", Handler: http.HandlerFunc(deps.Canvas.Patch)},
 		{Pattern: "PUT /v1/sessions/{session}/canvas/layout", Handler: http.HandlerFunc(deps.Canvas.PutLayout)},
 		{Pattern: "POST /v1/sessions/{session}/canvas/files", Handler: http.HandlerFunc(deps.Canvas.PostFile)},
+		{Pattern: "GET /v1/settings/response", Handler: responseSettings},
+		{Pattern: "PUT /v1/settings/response", Handler: responseSettings},
 		{Pattern: "GET /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
 		{Pattern: "PUT /v1/settings/voice", Handler: http.HandlerFunc(deps.Voice.Settings)},
 		{Pattern: "POST /v1/voice/connect", Handler: http.HandlerFunc(deps.Voice.Connect)},

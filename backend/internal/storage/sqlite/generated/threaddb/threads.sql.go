@@ -104,7 +104,7 @@ func (q *Queries) CompleteSession(ctx context.Context, arg CompleteSessionParams
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, slug, title, parent_id, status, error, runtime, acp_agent, acp_session_id, cwd, model_provider, model, reasoning_effort, input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens, queued_messages, source_type, source_id, archived, created_at_ms, updated_at_ms, context_tokens, context_window_tokens, cached_write_tokens, project_path, last_attention_at_ms, pinned, artifact_surface, mcp_server_policy, pending_steer_message, unread, goal, manual_title, last_completed_at_ms, title_locked, event_compaction_version, event_revision, transcript_revision, turn, completed_turn_started_at_ms, prompt_digest, turns_ended, background_work, deferred_mcp_tools, workspace_id, cloud_credential_profile_id, space_id, additional_directories, description FROM threads
+SELECT id, slug, title, parent_id, status, error, runtime, acp_agent, acp_session_id, cwd, model_provider, model, reasoning_effort, input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens, queued_messages, source_type, source_id, archived, created_at_ms, updated_at_ms, context_tokens, context_window_tokens, cached_write_tokens, project_path, last_attention_at_ms, pinned, artifact_surface, mcp_server_policy, pending_steer_message, unread, goal, manual_title, last_completed_at_ms, title_locked, event_compaction_version, event_revision, transcript_revision, turn, completed_turn_started_at_ms, prompt_digest, turns_ended, background_work, deferred_mcp_tools, workspace_id, cloud_credential_profile_id, space_id, additional_directories, description, response_verbosity FROM threads
 WHERE id = ?1 OR slug = ?1
 LIMIT 1
 `
@@ -165,12 +165,13 @@ func (q *Queries) GetSession(ctx context.Context, ref string) (Thread, error) {
 		&i.SpaceID,
 		&i.AdditionalDirectories,
 		&i.Description,
+		&i.ResponseVerbosity,
 	)
 	return i, err
 }
 
 const getSessionWithTranscript = `-- name: GetSessionWithTranscript :one
-SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, threads.response_verbosity, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE id = ?1 OR slug = ?1
 LIMIT 1
@@ -237,6 +238,7 @@ func (q *Queries) GetSessionWithTranscript(ctx context.Context, ref string) (Get
 		&i.Thread.SpaceID,
 		&i.Thread.AdditionalDirectories,
 		&i.Thread.Description,
+		&i.Thread.ResponseVerbosity,
 		&i.TranscriptHead,
 	)
 	return i, err
@@ -362,7 +364,7 @@ func (q *Queries) IsSubtreeRunning(ctx context.Context, id string) (bool, error)
 }
 
 const listChildSessions = `-- name: ListChildSessions :many
-SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, threads.response_verbosity, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE parent_id = ?1
   AND archived = ?2
@@ -479,6 +481,7 @@ func (q *Queries) ListChildSessions(ctx context.Context, arg ListChildSessionsPa
 			&i.Thread.SpaceID,
 			&i.Thread.AdditionalDirectories,
 			&i.Thread.Description,
+			&i.Thread.ResponseVerbosity,
 			&i.TranscriptHead,
 		); err != nil {
 			return nil, err
@@ -669,7 +672,7 @@ func (q *Queries) ListSessionSubtree(ctx context.Context, id string) ([]string, 
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
+SELECT threads.id, threads.slug, threads.title, threads.parent_id, threads.status, threads.error, threads.runtime, threads.acp_agent, threads.acp_session_id, threads.cwd, threads.model_provider, threads.model, threads.reasoning_effort, threads.input_tokens, threads.cached_input_tokens, threads.output_tokens, threads.reasoning_output_tokens, threads.total_tokens, threads.queued_messages, threads.source_type, threads.source_id, threads.archived, threads.created_at_ms, threads.updated_at_ms, threads.context_tokens, threads.context_window_tokens, threads.cached_write_tokens, threads.project_path, threads.last_attention_at_ms, threads.pinned, threads.artifact_surface, threads.mcp_server_policy, threads.pending_steer_message, threads.unread, threads.goal, threads.manual_title, threads.last_completed_at_ms, threads.title_locked, threads.event_compaction_version, threads.event_revision, threads.transcript_revision, threads.turn, threads.completed_turn_started_at_ms, threads.prompt_digest, threads.turns_ended, threads.background_work, threads.deferred_mcp_tools, threads.workspace_id, threads.cloud_credential_profile_id, threads.space_id, threads.additional_directories, threads.description, threads.response_verbosity, CAST(COALESCE((SELECT seq FROM thread_history_heads WHERE thread_id = threads.id), 0) AS INTEGER) AS transcript_head
 FROM threads
 WHERE archived = ?1
   AND (CAST(?2 AS TEXT) = '' OR workspace_id = ?2)
@@ -795,6 +798,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Thread.SpaceID,
 			&i.Thread.AdditionalDirectories,
 			&i.Thread.Description,
+			&i.Thread.ResponseVerbosity,
 			&i.TranscriptHead,
 		); err != nil {
 			return nil, err
@@ -1349,6 +1353,7 @@ INSERT INTO threads (
   model_provider,
   model,
   reasoning_effort,
+  response_verbosity,
   input_tokens,
   cached_input_tokens,
   cached_write_tokens,
@@ -1413,7 +1418,8 @@ INSERT INTO threads (
   ?40,
   ?41,
   ?42,
-  ?43
+  ?43,
+  ?44
 )
 ON CONFLICT(id) DO UPDATE SET
   slug = excluded.slug,
@@ -1481,6 +1487,7 @@ type UpsertSessionParams struct {
 	ModelProvider            sql.NullString `json:"model_provider"`
 	Model                    sql.NullString `json:"model"`
 	ReasoningEffort          sql.NullString `json:"reasoning_effort"`
+	ResponseVerbosity        string         `json:"response_verbosity"`
 	InputTokens              int64          `json:"input_tokens"`
 	CachedInputTokens        int64          `json:"cached_input_tokens"`
 	CachedWriteTokens        int64          `json:"cached_write_tokens"`
@@ -1528,6 +1535,7 @@ func (q *Queries) UpsertSession(ctx context.Context, arg UpsertSessionParams) er
 		arg.ModelProvider,
 		arg.Model,
 		arg.ReasoningEffort,
+		arg.ResponseVerbosity,
 		arg.InputTokens,
 		arg.CachedInputTokens,
 		arg.CachedWriteTokens,
