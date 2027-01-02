@@ -25,6 +25,21 @@ const sideChat = {
 const swarmWorker = { ...sideChat, id: 'swarm-worker', source_type: 'swarm_worker' }
 const archived = { ...projectChat, id: 'archived', archived: true }
 
+test('Cloud working threads use the parent filter and leave swarm activity to its roster', async () => {
+  const { api } = fixture({ web: true })
+  const child = { ...sideChat, status: 'running', parent_thread_id: projectChat.id }
+  replace('fetch', async (request) => {
+    const url = new URL(String(request))
+    expect(url.pathname).toBe('/v1/threads')
+    expect(url.searchParams.get('parent_id')).toBe(projectChat.id)
+    expect(url.searchParams.get('include_sourced')).toBe('true')
+    return Response.json({ threads: [child, chat, { ...swarmWorker, parent_thread_id: projectChat.id }] })
+  })
+  const overview = await api.sessionOverviewQuery(projectChat.id, true).queryFn({ signal: new AbortController().signal })
+  expect(overview.threads).toMatchObject([{ id: child.id, state: 'running' }])
+  expect(overview.threads[0].turn_started_at).toBeUndefined()
+})
+
 test('Direct Cloud loads regular and archived pages while sourced chats open from Bots and Swarm', async () => {
   const { api } = fixture({ web: true })
   const worker = { id: sideChat.id, title: 'Review', section: 'working' }

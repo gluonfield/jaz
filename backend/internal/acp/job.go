@@ -68,6 +68,7 @@ type HydrationView struct {
 	GoalRequested   bool
 	ActiveOperation string
 	ParentVisible   bool
+	TurnStartedAt   time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	LastEventAt     time.Time
@@ -92,6 +93,7 @@ type eventView struct {
 	Error           string
 	GoalRequested   bool
 	ParentVisible   bool
+	TurnStartedAt   time.Time
 	SuggestedPrompt string
 	LastEventAt     time.Time
 	LastToolAt      time.Time
@@ -250,8 +252,15 @@ func (j *jobState) hydrationView() HydrationView {
 
 func (j *jobState) hydrationViewLocked() HydrationView {
 	view := HydrationViewFromJob(j.Job)
-	view.GoalRequested = j.turn != nil && j.turn.goalRequested && (j.State == StateRunning || j.State == StateStarting)
+	view.GoalRequested, view.TurnStartedAt = j.activeTurnLocked()
 	return view
+}
+
+func (j *jobState) activeTurnLocked() (bool, time.Time) {
+	if j.turn == nil || (j.State != StateRunning && j.State != StateStarting) {
+		return false, time.Time{}
+	}
+	return j.turn.goalRequested, j.turn.startedAt
 }
 
 func HydrationViewFromJob(job Job) HydrationView {
@@ -306,7 +315,7 @@ func (j *jobState) eventView() eventView {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	view := eventViewFromJob(j.Job)
-	view.GoalRequested = j.turn != nil && j.turn.goalRequested && (j.State == StateRunning || j.State == StateStarting)
+	view.GoalRequested, view.TurnStartedAt = j.activeTurnLocked()
 	view.SuggestedPrompt = j.suggestedPrompt
 	return view
 }

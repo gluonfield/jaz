@@ -256,6 +256,9 @@ func FinishedEvent(job Job, turn *storage.Turn) *sessionevents.ACPEvent {
 
 func eventFromView(job eventView) *sessionevents.ACPEvent {
 	event := acpEventEnvelope(job)
+	if job.ParentVisible {
+		event.TurnStartedAt = job.TurnStartedAt
+	}
 	event.Plan = clonePlanEntries(job.Plan)
 	return event
 }

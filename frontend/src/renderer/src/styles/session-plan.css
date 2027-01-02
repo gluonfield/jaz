@@ -44,3 +44,26 @@
   border-width: 1px 0 0 1px;
   border-top-left-radius: 2px;
 }
+
+.session-run-children > li {
+  position: relative;
+  margin-left: 18px;
+}
+
+.session-run-children > li::before,
+.session-run-children > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid color-mix(in oklab, var(--color-ink) 25%, transparent);
+  pointer-events: none;
+}
+
+.session-run-children > li::before {
+  height: 14px;
+  width: 9px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-ink) 25%, transparent);
+  border-bottom-left-radius: 5px;
+}

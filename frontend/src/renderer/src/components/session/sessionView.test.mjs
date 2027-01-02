@@ -241,3 +241,68 @@ test('goal clear disarms a running turn without requiring a cancelled status', (
   expect(view.goalActive).toBe(false)
   expect(view.transcriptEvents.find((item) => item.seq === 2).acp.state).toBe('running')
 })
+
+test('working branches stay with the spawning thread across reload, even for reused provider IDs', () => {
+  const worker = (id, state = 'running') => ({ id, title: id, state, updated_at: at(2), turn_started_at: at(1) })
+  const agent = (owner, id, fields) => ({
+    key: `provider_subagent:${owner}:codex:${id}`, id, provider: 'codex', seq: 3,
+    name: id, status: 'running', updated_at: at(3), ...fields,
+  })
+  const overview = {
+    threads: [worker('first'), worker('second'), worker('done', 'idle')],
+    subagents: [
+      agent('first', 'parent', { thread_id: 'native', parent_id: 'native-root', started_at_ms: 2000 }),
+      agent('second', 'parent', { thread_id: 'native' }),
+      agent('first', 'leaf', { parent_id: 'native' }),
+      agent('first', 'unknown', { status: undefined }),
+      agent('second', 'finished', { status: 'completed' }),
+    ],
+  }
+  const { roots, count } = deriveSessionView(data(), [], overview).runs
+  expect(count).toBe(5)
+  expect(roots).toHaveLength(2)
+  expect(roots[0]).toMatchObject({ title: 'first', startedAt: 1000 })
+  expect(roots[0].children[0]).toMatchObject({ title: 'parent', startedAt: 2000 })
+  expect(roots[0].children[0].children.map((run) => run.title)).toEqual(['leaf'])
+  expect(roots[1].children[0].children).toEqual([])
+  expect(roots[1].children[0].startedAt).toBeUndefined()
+
+  const ended = event(4, 'provider_subagent', {
+    projection_key: overview.subagents[0].key,
+    provider_subagent: { id: 'parent', status: 'cancelled' },
+  })
+  const next = deriveSessionView(data(), [ended], overview).runs
+  expect(next.count).toBe(4)
+  expect(next.roots[0].children.map((run) => run.title)).toEqual(['leaf'])
+})
+
+test('a running thread shows only its working swarm descendants, including workers below a waiting member', () => {
+  const member = (thread_id, parent_id, state = 'working') => ({ thread_id, parent_id, name: thread_id, state })
+  const roster = [
+    member('thread', 'coordinator'), member('sibling', 'coordinator'), member('coordinator'),
+    member('waiting', 'thread', 'waiting'), member('visible', 'waiting'), member('nested', 'visible'),
+    member('outside', 'missing'), member('stopped', 'thread', 'stopped'),
+  ]
+  const { count, roots } = deriveSessionView(data(), [], undefined, undefined, roster).runs
+  expect(count).toBe(2)
+  expect(roots.map((run) => run.title)).toEqual(['visible'])
+  expect(roots[0].children.map((run) => run.title)).toEqual(['nested'])
+})
+
+test('delegations expire at the end of their turn and never count unrelated tools', () => {
+  const call = (seq, options = {}) => event(seq, 'acp_tool', {
+    acp: { id: 'thread', tool_calls: [{ id: String(seq), tool_name: 'invoke_subagent', status: 'in_progress', ...options }] },
+  })
+  const history = data([
+    call(2),
+    event(3, 'acp', { acp: { id: 'thread', state: 'cancelled' } }),
+    call(4, { tool_name: 'wait_agent' }),
+    call(5, { mcp: { tool: 'subagent' } }),
+    call(6, { tool_name: 'subagent', raw_input: { prompt: 'Check the build\nDetails' }, started_at: at(6) }),
+  ])
+  history.session.backend = 'cloud'
+  const { count, roots } = deriveSessionView(history, []).runs
+  expect(count).toBe(1)
+  expect(roots[0]).toMatchObject({ title: 'Check the build', startedAt: 6000 })
+  expect(deriveSessionView(history, [call(7, { id: '6', status: 'failed' })]).runs.count).toBe(0)
+})

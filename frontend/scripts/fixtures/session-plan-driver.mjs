@@ -25,13 +25,13 @@ async function checkPlan(window, backend, theme) {
     }
     check()
   })`)
-  const screenshot = async (state) => {
+  const screenshot = async (state, mode = theme) => {
     if (!process.env.JAZ_PLAN_SCREENSHOTS) return
     await run(`document.querySelectorAll('.live-shimmer').forEach(label => {
       for (const animation of label.getAnimations()) animation.currentTime = 1150
     })`)
     const image = await page.capturePage()
-    await writeFile(join(process.env.JAZ_PLAN_SCREENSHOTS, `${theme}-${state}.png`), image.toPNG())
+    await writeFile(join(process.env.JAZ_PLAN_SCREENSHOTS, `${mode}-${state}.png`), image.toPNG())
   }
   const panel = 'document.querySelector(\'[aria-label="Plan steps"]\')'
   const trigger = 'Array.from(document.querySelectorAll("button[aria-expanded]")).find(button => button.innerText.includes("Verify the thread UI on desktop"))'
@@ -40,13 +40,13 @@ async function checkPlan(window, backend, theme) {
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
   }
-  const toggle = async () => {
+  const toggle = async (targetButton = trigger) => {
     const hit = await run(`(() => {
-      const { left, top, width, height } = (${trigger}).getBoundingClientRect()
+      const { left, top, width, height } = (${targetButton}).getBoundingClientRect()
       const x = Math.round(left + width / 2)
       const y = Math.round(top + height / 2)
       const target = document.elementFromPoint(x, y)
-      return { x, y, matches: (${trigger}).contains(target), target: target?.outerHTML.slice(0, 250) }
+      return { x, y, matches: (${targetButton}).contains(target), target: target?.outerHTML.slice(0, 250) }
     })()`)
     assert.equal(hit.matches, true, JSON.stringify(hit))
     await click(hit)
@@ -116,6 +116,36 @@ async function checkPlan(window, backend, theme) {
   await run('clearPlan()')
   await wait(`!${panel} && document.body.innerText.includes('Working')`)
 
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  await run('showRuns()')
+  const count = 'document.querySelector("[data-thread-status] button")'
+  const tree = 'document.querySelector(\'[aria-label="Active subagents"]\')'
+  await wait(`${count}?.innerText.includes('4 subagents')`)
+  await toggle(count)
+  await wait(`${tree}?.style.opacity === '1'`)
+  assert.equal(await run(`${tree}.querySelectorAll('li').length`), 4)
+  assert.equal(await run(`${tree}.querySelectorAll('.tabular-nums').length`), 4)
+  assert.ok(await run(`Array.from(${tree}.querySelectorAll('[title]')).some(el => el.scrollWidth > el.clientWidth)`))
+  const timer = `${tree}.querySelector('.tabular-nums').innerText`
+  const initial = await run(timer)
+  await wait(`${timer} !== ${JSON.stringify(initial)}`)
+  await wait(`${tree}.getBoundingClientRect().bottom < ${count}.getBoundingClientRect().top`)
+  await screenshot(`${backend}-subagents`)
+  if (backend === 'local') {
+    await run("document.documentElement.classList.add('dark')")
+    await run(`Promise.all(${count}.getAnimations().map(animation => animation.finished))`)
+    await screenshot('local-subagents', 'dark')
+    const branch = `${tree}.querySelector('button')`
+    assert.equal(await run(`${tree}.querySelectorAll('ul ul li').length`), 2)
+    await toggle(branch)
+    await wait(`${tree}.querySelectorAll('li').length === 2`)
+    await toggle(branch)
+    await wait(`${tree}.querySelectorAll('li').length === 4`)
+  }
+  await run('showRuns(true)')
+  await wait(`!${tree} && !${count} && document.body.innerText.includes('Working')`)
+
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 220, deviceScaleFactor: 1, mobile: false })
   await run('openFixedPlan()')
   await wait(trigger)
   await toggle()

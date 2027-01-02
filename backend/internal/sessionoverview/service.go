@@ -47,6 +47,7 @@ type Thread struct {
 	ReasoningEffort string
 	State           string
 	Archived        bool
+	TurnStartedAt   time.Time
 	UpdatedAt       time.Time
 	LastEventAt     time.Time
 }
@@ -146,6 +147,7 @@ func threadView(session storage.OverviewThread, active acp.HydrationView) Thread
 	view.Model = first(session.Model, active.Model)
 	view.ReasoningEffort = first(session.ReasoningEffort, active.ReasoningEffort)
 	view.State = active.State
+	view.TurnStartedAt = active.TurnStartedAt
 	view.LastEventAt = active.LastEventAt
 	if active.UpdatedAt.After(view.UpdatedAt) {
 		view.UpdatedAt = active.UpdatedAt

@@ -195,7 +195,11 @@ export function ThreadView({
     void navigate({ replace: true, state: (previous) => ({ ...previous, startVoice: undefined }) })
     startVoiceConversation()
   }, [navigate, startVoice, startVoiceConversation])
-  const overview = useQuery({ ...sessionOverviewQuery(sessionId), enabled: !isCloudThreadView })
+  const workingThread = !chat && detail.data?.session.status === 'running'
+  const overview = useQuery({
+    ...sessionOverviewQuery(sessionId, isCloudThreadView),
+    enabled: !isCloudThreadView || (workingThread && !accessDenied),
+  })
   const cloudPluginViews = useQuery({
     ...threadPluginViewsQuery(sessionId),
     enabled: isCloudThreadView && cloud.capabilities.thread_plugin_views === true,
@@ -243,10 +247,10 @@ export function ThreadView({
   useEffect(() => setLastSessionEventAt(undefined), [sessionId])
   const { swarmAvailable, live, workerQuestions } = useSessionEvents(sessionId, accessDenied ? undefined : detail.data, handleSessionEvent)
   const supportsSwarm = !isCloudThreadView || cloud.capabilities.swarm === true
-  const legacySwarm = useQuery({
+  const swarm = useQuery({
     ...swarmQuery(sessionId),
-    enabled: supportsSwarm && !accessDenied && swarmAvailable === 'legacy',
-    select: Boolean,
+    enabled: supportsSwarm && !accessDenied && (swarmAvailable === 'legacy' || (workingThread && swarmAvailable)),
+    select: (board) => board?.members,
     refetchOnWindowFocus: false,
   })
   const showDetails = useCallback(() => {
@@ -454,9 +458,10 @@ export function ThreadView({
 
   const data = detail.data
   const overviewData = overview.data ?? (overview.isError ? undefined : EMPTY_OVERVIEW)
+  const swarmMembers = supportsSwarm && swarmAvailable ? swarm.data : undefined
   const derived = useMemo(
-    () => (data ? deriveSessionView(data, events.data, overviewData, workerQuestions?.saved) : undefined),
-    [data, events.data, overviewData, workerQuestions?.saved],
+    () => (data ? deriveSessionView(data, events.data, overviewData, workerQuestions?.saved, swarmMembers) : undefined),
+    [data, events.data, overviewData, workerQuestions?.saved, swarmMembers],
   )
   const boardChat = useBoardChat(canvas, Boolean(derived?.hasBlockingPendingPermission), isMobile)
   if (detail.isPending) {
@@ -586,7 +591,7 @@ export function ThreadView({
             isMobile={isMobile}
             panel={sidePanel}
             pluginViews={pluginViews}
-            swarmAvailable={supportsSwarm && (swarmAvailable === 'legacy' ? legacySwarm.data : swarmAvailable)}
+            swarmAvailable={supportsSwarm && (swarmAvailable === 'legacy' ? Boolean(swarm.data) : swarmAvailable)}
             header={header}
             overviewLabel={overviewLabel}
           />}
@@ -664,6 +669,7 @@ export function ThreadView({
                                 retrying={retrying}
                                 activeOperation={derived.activeOperation}
                                 plan={livePlan}
+                                runs={derived.runs}
                                 updatedAt={session.updated_at}
                                 lastActivityAt={latestEventTimeISO(lastSessionEventAt, pending?.message.created_at)}
                               />

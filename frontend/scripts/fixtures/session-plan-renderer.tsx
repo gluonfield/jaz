@@ -61,13 +61,38 @@ window.fetch = async (input) => {
       },
     }), { headers: { 'X-Jaz-Swarm': 'false' } })
   }
+  if (pathname.endsWith('/overview')) return Response.json({ threads: [], subagents: [] })
+  if (pathname.endsWith('/threads')) return Response.json({ threads: [] })
   if (pathname.endsWith('/outbox')) return Response.json([])
   if (pathname.endsWith('/queue')) return Response.json({ queue: [], pending_steers: [] })
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
-function update(seq: number, plan: PlanEntry[]) {
-  stream.enqueue(encoder.encode(`data: ${JSON.stringify(planEvent(seq, plan))}\n\n`))
+function publish(event: SessionEvent) {
+  stream.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
+}
+
+function showRuns(done = false) {
+  const titles = ['Align search and composer heights across desktop and compact mobile layouts', 'Check keyboard movement', 'Check text wrapping', 'Verify navigation']
+  for (const [index, title] of titles.entries()) {
+    const id = `worker-${index}`
+    const seq = (done ? 12 : 8) + index
+    const frame = { seq, session_id: thread, at: at(seq) }
+    const acp = { id: thread, slug: thread, session_id: thread, agent: 'codex', state: 'running' }
+    const started = at(-700 + index * 31)
+    if (cloud) {
+      publish({ ...frame, type: 'acp_tool', projection_key: `acp_tool:${thread}:${id}`, acp: { ...acp, tool_calls: [{
+        id, tool_name: 'invoke_subagent', title: 'invoke_subagent', raw_input: { prompt: title },
+        started_at: started, status: done ? 'completed' : 'in_progress',
+      }] } })
+    } else if (index === 0 || index === 3) {
+      publish({ ...frame, type: 'acp', acp: { ...acp, id, parent_id: thread, title, turn_started_at: started, state: done ? 'idle' : 'running' } })
+    } else {
+      publish({ ...frame, type: 'provider_subagent', projection_key: `provider_subagent:worker-0:codex:${id}`,
+        provider_subagent: { id, provider: 'codex', name: title, status: done ? 'completed' : 'running', started_at_ms: Date.parse(started) },
+      })
+    }
+  }
 }
 
 Object.assign(window, {
@@ -77,8 +102,9 @@ Object.assign(window, {
     mount(thread, <ThreadView sessionId={thread} />)
     await until('live plan did not load', () => stream && document.body.innerText.includes(steps[2]))
   },
-  nextPlanStep: () => update(6, entries(3)),
-  clearPlan: () => update(7, []),
+  nextPlanStep: () => publish(planEvent(6, entries(3))),
+  clearPlan: () => publish(planEvent(7, [])),
+  showRuns,
   openFixedPlan() {
     mount(thread, (
       <div className="fixed left-6 top-[72px]">

@@ -776,11 +776,34 @@ export const sessionMessagesQuery = (id: string) =>
     queryFn: ({ signal }) => getSessionMessagesPage(id, undefined, signal),
   })
 
-export const sessionOverviewQuery = (id: string) =>
+async function cloudThreadOverview(id: string, signal: AbortSignal): Promise<SessionOverview> {
+  const params = new URLSearchParams({ parent_id: id, include_sourced: 'true' })
+  const { threads } = await get<ThreadList>(`${threadPath()}?${params}`, { signal })
+  return {
+    threads: threads
+      .filter((child) => 'parent_thread_id' in child && child.parent_thread_id === id)
+      .filter((child) => !child.source_type || (child.source_type === 'bot_worker' && child.source_id !== id))
+      .map((child) => ({
+        id: child.id,
+        slug: child.id,
+        title: child.title,
+        acp_agent: child.runtime_ref?.agent ?? '',
+        model: child.model,
+        reasoning_effort: child.reasoning_effort,
+        state: child.status,
+        updated_at: child.updated_at,
+      })),
+    subagents: [],
+  }
+}
+
+export const sessionOverviewQuery = (id: string, cloud = false) =>
   queryOptions({
-    queryKey: keys.sessionOverview(id),
-    queryFn: ({ signal }) => get<SessionOverview>(`/v1/sessions/${id}/overview`, { signal }),
-    refetchInterval: (query) => query.state.data?.plugin_views?.some((view) => view.reference) ? 5000 : false,
+    queryKey: cloud ? [...keys.sessionOverview(id), 'cloud'] : keys.sessionOverview(id),
+    queryFn: ({ signal }) => cloud
+      ? cloudThreadOverview(id, signal)
+      : get<SessionOverview>(`/v1/sessions/${id}/overview`, { signal }),
+    refetchInterval: (query) => cloud || query.state.data?.plugin_views?.some((view) => view.reference) ? 5000 : false,
   })
 
 export const healthQuery = queryOptions({

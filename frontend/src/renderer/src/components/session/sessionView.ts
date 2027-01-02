@@ -10,6 +10,8 @@ import type {
 } from '@/lib/api/types'
 import { applyProviderToolTitleFallbacks, providerSubagentsFromSources } from '@/lib/providerSubagents'
 import { spawnedThreadsFromSources } from '@/lib/spawnedThreads'
+import { workingRuns } from '@/lib/workingRuns'
+import type { SwarmMember } from '@/lib/api/canonicalThreadTypes'
 import {
   approvalPlanSurfaceFromEvent,
   hasProgressSignal,
@@ -198,6 +200,7 @@ export function deriveSessionView(
   incomingEvents: SessionEvent[],
   overview?: SessionOverview,
   savedQuestions?: SavedQuestions,
+  members?: SwarmMember[],
 ) {
   const {
     session,
@@ -351,6 +354,8 @@ export function deriveSessionView(
   // What the server said, without the snapshot events this page builds.
   const serverEvents = coalesceSessionEvents([...(overview?.agent_events ?? []), ...persistedEvents, ...liveEvents])
   const agentSession = serverEvents.findLast((event) => event.session_id === session.id && (event.agent_session || event.type === 'agent_switch'))?.agent_session
+  const providerSubagents = providerSubagentsFromSources(overview?.subagents, settledTranscriptEvents)
+  const spawnedThreads = spawnedThreadsFromSources(overview?.threads ?? acpChildren, [...persistedEvents, ...liveEvents])
   return {
     agentSession,
     running,
@@ -375,10 +380,8 @@ export function deriveSessionView(
     planDecisionIsCurrent: !Number.isNaN(planDecisionAt) && planDecisionAt >= latestUserAt,
     panelProgress,
     livePlan,
-    providerSubagents: providerSubagentsFromSources(overview?.subagents, settledTranscriptEvents),
-    spawnedThreads: spawnedThreadsFromSources(
-      overview?.threads ?? acpChildren,
-      [...persistedEvents, ...liveEvents],
-    ),
+    providerSubagents,
+    spawnedThreads,
+    runs: running ? workingRuns(session.id, spawnedThreads, providerSubagents, settledTranscriptEvents, members) : undefined,
   }
 }

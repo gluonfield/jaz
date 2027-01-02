@@ -1,10 +1,5 @@
-import type { ACPEvent, ACPJobSnapshot, SessionEvent } from '@/lib/api/types'
+import type { ACPEvent, SessionEvent, SessionOverviewThread } from '@/lib/api/types'
 import { isParentChildACPEvent } from '@/lib/sessionEvents'
-
-type SpawnedThreadSource = Pick<
-  ACPJobSnapshot,
-  'id' | 'slug' | 'title' | 'acp_agent' | 'state' | 'model' | 'reasoning_effort' | 'last_event_at' | 'updated_at'
-> & { archived?: boolean }
 
 export interface SpawnedThreadView {
   key: string
@@ -16,11 +11,12 @@ export interface SpawnedThreadView {
   model?: string
   reasoning_effort?: string
   archived?: boolean
+  turn_started_at?: string
   updated_at: string
 }
 
 export function spawnedThreadsFromSources(
-  children: SpawnedThreadSource[] | undefined,
+  children: SessionOverviewThread[] | undefined,
   events: SessionEvent[],
 ): SpawnedThreadView[] {
   const byID = new Map<string, SpawnedThreadView>()
@@ -41,7 +37,7 @@ export function spawnedThreadsFromSources(
   })
 }
 
-function threadViewFromSnapshot(child: SpawnedThreadSource): SpawnedThreadView {
+function threadViewFromSnapshot(child: SessionOverviewThread): SpawnedThreadView {
   return {
     key: child.id,
     id: child.id,
@@ -52,6 +48,7 @@ function threadViewFromSnapshot(child: SpawnedThreadSource): SpawnedThreadView {
     model: child.model,
     reasoning_effort: child.reasoning_effort,
     archived: child.archived,
+    turn_started_at: child.turn_started_at,
     updated_at: child.last_event_at || child.updated_at,
   }
 }
@@ -66,6 +63,7 @@ function threadViewFromACP(acp: ACPEvent, updatedAt: string): SpawnedThreadView 
     state: acp.state,
     model: acp.model,
     reasoning_effort: acp.reasoning_effort,
+    turn_started_at: acp.turn_started_at,
     updated_at: updatedAt,
   }
 }

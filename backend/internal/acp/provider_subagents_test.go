@@ -39,7 +39,7 @@ func TestProviderSubagentPluralMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := providerSubagentFromUpdate(&jobState{Job: Job{ACPAgent: AgentCodex}}, update).subagents
+	got := providerSubagentFromUpdate(&jobState{Job: Job{ACPAgent: AgentCodex}}, update, time.Now()).subagents
 	want := []sessionevents.ProviderSubagentEvent{
 		{
 			Provider: AgentCodex, ID: "child", ThreadID: "child", ParentID: "parent",
@@ -71,8 +71,37 @@ func TestProviderSubagentPluralMetadataRejectsPartialBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := providerSubagentFromUpdate(&jobState{Job: Job{ACPAgent: AgentCodex}}, update).subagents; got != nil {
+	if got := providerSubagentFromUpdate(&jobState{Job: Job{ACPAgent: AgentCodex}}, update, time.Now()).subagents; got != nil {
 		t.Fatalf("subagents = %#v", got)
+	}
+}
+
+func TestCodexStartTimeRequiresMatchingActivity(t *testing.T) {
+	job := &jobState{Job: Job{ACPAgent: AgentCodex}}
+	at := time.Now()
+	for _, tc := range []struct {
+		kind, id    string
+		start, want int64
+	}{
+		{"started", "worker", 0, at.UnixMilli()},
+		{"started", "worker", 1234, 1234},
+		{"started", "other", 0, 0},
+		{"interacted", "worker", 0, 0},
+	} {
+		update, err := acpschema.DecodeSessionUpdate(mustJSON(t, map[string]any{
+			"sessionUpdate": "tool_call", "toolCallId": "activity", "status": "in_progress",
+			"rawInput": map[string]any{"activityKind": tc.kind, "agentThreadId": tc.id},
+			"_meta": map[string]any{"codex": map[string]any{"providerSubagents": []any{
+				map[string]any{"id": "worker", "status": "running", "started_at_ms": tc.start},
+			}}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := providerSubagentFromUpdate(job, update, at).subagents
+		if len(got) != 1 || got[0].StartedAtMs != tc.want {
+			t.Fatalf("%+v: got %+v", tc, got)
+		}
 	}
 }
 

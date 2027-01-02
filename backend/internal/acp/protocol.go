@@ -138,7 +138,7 @@ func (m *Manager) applyJobUpdate(job *jobState, raw json.RawMessage) {
 	if m.applySideChatUpdate(job, update) {
 		return
 	}
-	subagentUpdate := providerSubagentFromUpdate(job, update)
+	subagentUpdate := providerSubagentFromUpdate(job, update, now)
 	m.publishProviderSubagents(job.eventView(), subagentUpdate.subagents)
 	if subagentUpdate.consume {
 		return

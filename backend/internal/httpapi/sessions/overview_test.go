@@ -28,9 +28,9 @@ func (overviewHandlerStore) ListRunningBotChildren(context.Context, string, stri
 	return nil, nil
 }
 
-type overviewHandlerLive struct{}
+type overviewHandlerLive map[string]acp.HydrationView
 
-func (overviewHandlerLive) HydrationJobs([]string) map[string]acp.HydrationView { return nil }
+func (live overviewHandlerLive) HydrationJobs([]string) map[string]acp.HydrationView { return live }
 
 func TestOverviewHandlerReturnsFlattenedMetadata(t *testing.T) {
 	now := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
@@ -48,7 +48,9 @@ func TestOverviewHandlerReturnsFlattenedMetadata(t *testing.T) {
 			},
 		}},
 	}}
-	handler := NewOverviewHandler(sessionoverview.NewService(store, overviewHandlerLive{}, plugins.New(runtimefiles.New(t.TempDir()))))
+	start := now.Add(-time.Minute)
+	live := overviewHandlerLive{"child": {ID: "child", State: acp.StateRunning, TurnStartedAt: start}}
+	handler := NewOverviewHandler(sessionoverview.NewService(store, live, plugins.New(runtimefiles.New(t.TempDir()))))
 	request := httptest.NewRequest(http.MethodGet, "/v1/sessions/parent/overview", nil)
 	request.SetPathValue("session", "parent")
 	response := httptest.NewRecorder()
@@ -65,21 +67,13 @@ func TestOverviewHandlerReturnsFlattenedMetadata(t *testing.T) {
 	if len(body.PluginViews) != 1 || body.PluginViews[0].Reference != "example/status" || body.PluginViews[0].File != "status.json" {
 		t.Fatalf("plugin views = %+v", body.PluginViews)
 	}
-	if len(body.Threads) != 1 || !body.Threads[0].Archived {
+	if len(body.Threads) != 1 || !body.Threads[0].Archived || !body.Threads[0].TurnStartedAt.Equal(start) {
 		t.Fatalf("threads = %#v", body.Threads)
 	}
 	if len(body.Subagents) != 1 || body.Subagents[0].Name != "Newton" || body.Subagents[0].Key == "" || body.Subagents[0].Seq != 42 {
 		t.Fatalf("subagents = %#v", body.Subagents)
 	}
-	var raw struct {
-		Subagents []map[string]any `json:"subagents"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &raw); err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"thread_id", "parent_id", "started_at_ms", "completed_at_ms"} {
-		if _, ok := raw.Subagents[0][field]; ok {
-			t.Fatalf("subagent response leaked %q: %s", field, response.Body.String())
-		}
+	if body.Subagents[0].ProviderSubagentEvent != *store.view.SubagentEvents[0].ProviderSubagent {
+		t.Fatalf("overview lost provider lifecycle data: %s", response.Body.String())
 	}
 }

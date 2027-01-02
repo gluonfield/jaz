@@ -3,12 +3,18 @@ package acp
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	acpschema "github.com/gluonfield/acp-transport/acp"
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 )
 
 const providerSubagentsMetaKey = "providerSubagents"
+
+type codexActivity struct {
+	Kind string `json:"activityKind"`
+	ID   string `json:"agentThreadId"`
+}
 
 type providerSubagentHint struct {
 	summary string
@@ -22,14 +28,25 @@ type providerSubagentUpdate struct {
 
 // providerSubagentFromUpdate publishes subagent panel records and decides which
 // updates to keep out of the main transcript.
-func providerSubagentFromUpdate(job *jobState, update acpschema.DecodedSessionUpdate) providerSubagentUpdate {
+func providerSubagentFromUpdate(job *jobState, update acpschema.DecodedSessionUpdate, at time.Time) providerSubagentUpdate {
 	agent := job.ACPAgent
 	switch event := update.(type) {
 	case acpschema.SessionInfoSessionUpdate:
 		subagents := providerSubagentsFromMeta(agent, event.Meta, providerSubagentHint{})
 		return providerSubagentUpdate{subagents: subagents, consume: len(subagents) > 0}
 	case acpschema.ToolCallSessionUpdate:
-		return job.toolCallSubagent(event.ToolCallID, event.Meta)
+		result := job.toolCallSubagent(event.ToolCallID, event.Meta)
+		if len(result.subagents) != 1 || derefString(event.Status) != "in_progress" {
+			return result
+		}
+		sub := &result.subagents[0]
+		var activity codexActivity
+		// Codex reports the start without a clock. Use the same receipt time as the tool event.
+		if sub.Provider == AgentCodex && sub.StartedAtMs == 0 && json.Unmarshal(event.RawInput, &activity) == nil &&
+			activity.Kind == "started" && activity.ID == sub.ID {
+			sub.StartedAtMs = at.UnixMilli()
+		}
+		return result
 	case acpschema.ToolCallUpdateSessionUpdate:
 		return job.toolCallSubagent(event.ToolCallID, event.Meta)
 	case acpschema.AgentMessageChunkUpdate:

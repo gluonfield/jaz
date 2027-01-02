@@ -31,24 +31,16 @@ type overviewThreadResponse struct {
 	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
 	State           string    `json:"state"`
 	Archived        bool      `json:"archived,omitempty"`
+	TurnStartedAt   time.Time `json:"turn_started_at,omitzero"`
 	UpdatedAt       time.Time `json:"updated_at"`
 	LastEventAt     time.Time `json:"last_event_at,omitzero"`
 }
 
 type overviewSubagentResponse struct {
-	Key             string                               `json:"key"`
-	Seq             int64                                `json:"seq"`
-	Provider        string                               `json:"provider,omitempty"`
-	ID              string                               `json:"id"`
-	Name            string                               `json:"name,omitempty"`
-	Task            string                               `json:"task,omitempty"`
-	Role            string                               `json:"role,omitempty"`
-	Status          sessionevents.ProviderSubagentStatus `json:"status,omitempty"`
-	Summary         string                               `json:"summary,omitempty"`
-	Prompt          string                               `json:"prompt,omitempty"`
-	Model           string                               `json:"model,omitempty"`
-	ReasoningEffort string                               `json:"reasoning_effort,omitempty"`
-	UpdatedAt       time.Time                            `json:"updated_at"`
+	sessionevents.ProviderSubagentEvent
+	Key       string    `json:"key"`
+	Seq       int64     `json:"seq"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func NewOverviewHandler(service *sessionoverview.Service) *OverviewHandler {
@@ -85,17 +77,14 @@ func (h *OverviewHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		response.Threads = append(response.Threads, overviewThreadResponse{
 			ID: thread.ID, Slug: thread.Slug, Title: thread.Title, Agent: thread.Agent,
 			Model: thread.Model, ReasoningEffort: thread.ReasoningEffort,
-			State: thread.State, Archived: thread.Archived,
+			State: thread.State, Archived: thread.Archived, TurnStartedAt: thread.TurnStartedAt,
 			UpdatedAt: thread.UpdatedAt, LastEventAt: thread.LastEventAt,
 		})
 	}
 	for _, subagent := range view.Subagents {
 		response.Subagents = append(response.Subagents, overviewSubagentResponse{
-			Key: subagent.Key, Seq: subagent.Seq, Provider: subagent.Provider, ID: subagent.ID,
-			Name: subagent.Name, Task: subagent.Task, Role: subagent.Role,
-			Status: subagent.Status, Summary: subagent.Summary, Prompt: subagent.Prompt,
-			Model: subagent.Model, ReasoningEffort: subagent.ReasoningEffort,
-			UpdatedAt: subagent.UpdatedAt,
+			ProviderSubagentEvent: subagent.ProviderSubagentEvent,
+			Key:                   subagent.Key, Seq: subagent.Seq, UpdatedAt: subagent.UpdatedAt,
 		})
 	}
 	httpapi.WriteJSON(w, http.StatusOK, response)

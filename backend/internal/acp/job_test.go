@@ -2,6 +2,7 @@ package acp
 
 import (
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/sessionevents"
 	"github.com/gluonfield/jaz/backend/internal/storage"
@@ -109,6 +110,10 @@ func TestHydrationJobsReadsOnlyRequestedLightweightState(t *testing.T) {
 	manager := NewManager(store, Config{}, nil)
 	wantedSession := storage.Session{ID: "wanted", Slug: "wanted", Runtime: storage.RuntimeACP}
 	wanted := newIdleJob(wantedSession, AgentCodex, "acp-wanted", "", ModeState{})
+	wanted.State = StateRunning
+	wanted.ParentID = "parent"
+	wanted.ParentVisible = true
+	wanted.turn = &activeTurn{startedAt: time.Now().Add(-time.Minute)}
 	wanted.Assistant = "large answer"
 	wanted.Thought = "large thought"
 	wanted.ToolCalls = []sessionevents.ACPToolCall{{ID: "tool", RawOutput: []byte("large output")}}
@@ -124,6 +129,9 @@ func TestHydrationJobsReadsOnlyRequestedLightweightState(t *testing.T) {
 		t.Fatalf("hydration views = %#v", views)
 	}
 	job := view.Job()
+	if view.TurnStartedAt != wanted.turn.startedAt || eventFromView(wanted.eventView()).TurnStartedAt != view.TurnStartedAt {
+		t.Fatal("worker overview and parent status must identify the same running turn")
+	}
 	if job.Assistant != "" || job.Thought != "" || len(job.ToolCalls) != 0 {
 		t.Fatalf("hydration copied turn payload: %#v", job)
 	}

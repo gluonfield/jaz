@@ -460,10 +460,7 @@ export interface BotFile {
   updated_at?: string
 }
 
-export interface SessionOverviewSubagent extends Pick<
-  ProviderSubagentEvent,
-  'provider' | 'id' | 'name' | 'task' | 'role' | 'status' | 'summary' | 'prompt' | 'model' | 'reasoning_effort' | 'started_at_ms'
-> {
+export interface SessionOverviewSubagent extends ProviderSubagentEvent {
   key: string
   seq: number
   updated_at: string
@@ -478,6 +475,7 @@ export interface SessionOverviewThread {
   reasoning_effort?: string
   state: string
   archived?: boolean
+  turn_started_at?: string
   last_event_at?: string
   updated_at: string
 }

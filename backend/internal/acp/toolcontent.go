@@ -165,12 +165,10 @@ func toolUpdateName(update acpschema.ToolCallUpdate) string {
 	if _, ok := codex[providerSubagentsMetaKey]; !ok {
 		return ""
 	}
-	var input struct {
-		ActivityKind string `json:"activityKind"`
-	}
+	var input codexActivity
 	action := update.Title
-	if json.Unmarshal(update.RawInput, &input) == nil && input.ActivityKind != "" {
-		action = input.ActivityKind
+	if json.Unmarshal(update.RawInput, &input) == nil && input.Kind != "" {
+		action = input.Kind
 	}
 	if action != "" {
 		return "codex." + action

@@ -7,6 +7,9 @@ import { formatDuration } from '@/lib/format/time'
 import { deriveSessionRunSignal, latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { LivePlan } from '@/lib/taskSurface'
 import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
+import { SessionProgressPopover } from '@/components/session/SessionProgressPopover'
+import { SessionRunTree } from '@/components/session/SessionRunTree'
+import type { WorkingRun } from '@/lib/workingRuns'
 
 function detailFor(stale: boolean, ageMs: number | undefined, retrying: boolean): string {
   const age = formatDuration(ageMs)
@@ -27,6 +30,7 @@ export function SessionLivenessIndicator({
   retrying,
   activeOperation,
   plan,
+  runs,
   updatedAt,
   lastActivityAt,
 }: {
@@ -36,16 +40,18 @@ export function SessionLivenessIndicator({
   retrying?: string
   activeOperation?: string
   plan?: LivePlan
+  runs?: { roots: WorkingRun[]; count: number }
   updatedAt: string
   lastActivityAt?: string
 }) {
   const [, setTick] = useState(0)
+  const now = Date.now()
   const lastUpdate = latestEventTimeISO(lastActivityAt, plan?.updatedAt)
   const { signal, ageMs } = deriveSessionRunSignal({
     running,
     updatedAt,
     lastActivityAt: lastUpdate,
-    now: Date.now(),
+    now,
   })
 
   useEffect(() => {
@@ -60,12 +66,14 @@ export function SessionLivenessIndicator({
   const label = retrying || livenessLabel(agent, activeOperation, stale, activity)
   const showPlan = plan && !alert && activeOperation !== 'compact' && activity !== 'starting'
   const matrix = <WorkingMatrix size={14} pattern={showPlan ? PATTERN.working : PATTERN[activity]} step={lastUpdate} />
+  const showCount = runs && runs.count > 0
+  const showStatus = !showCount || alert || activeOperation === 'compact' || activity === 'starting' || activity === 'thinking'
 
   return (
     <AnimatePresence initial={false}>
       {signal !== 'idle' ? (
         <motion.div
-          role={showPlan ? undefined : 'status'}
+          role={showPlan || showCount ? undefined : 'status'}
           initial={{ opacity: 0, y: 4, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.98 }}
@@ -74,12 +82,25 @@ export function SessionLivenessIndicator({
         >
           {showPlan ? (
             <SessionPlanPopover plan={plan}>{matrix}</SessionPlanPopover>
-          ) : (
+          ) : showStatus && (
             <>
               {alert ? <CircleAlert className="size-3.5 shrink-0" aria-hidden /> : matrix}
               <span className="min-w-0 truncate">{label}</span>
               {detail ? <span className="shrink-0 tabular-nums">{detail}</span> : null}
             </>
+          )}
+          {showCount && (
+            <SessionProgressPopover variant="runs" triggerContent={
+              <>
+                {!showStatus && !showPlan && matrix}
+                <span role="status" className="tabular-nums">
+                  <span className="sr-only">Working, </span>
+                  {runs.count} {runs.count === 1 ? 'subagent' : 'subagents'}
+                </span>
+              </>
+            }>
+              {runs.roots.map((run) => <SessionRunTree key={run.key} run={run} now={now} />)}
+            </SessionProgressPopover>
           )}
         </motion.div>
       ) : null}
