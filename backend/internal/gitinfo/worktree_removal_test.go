@@ -6,6 +6,38 @@ import (
 	"testing"
 )
 
+func TestRemoveCleanWorktreeRechecksLocalFiles(t *testing.T) {
+	repo := commitFixture(t)
+	writeRemovalFixture(t, filepath.Join(repo, "file.txt"), "base")
+	commitGit(t, repo, "add", "file.txt")
+	commitGit(t, repo, "commit", "-qm", "track file")
+	dir, _, err := AddWorktree(t.Context(), t.TempDir(), repo, "recheck", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := CurrentRevision(t.Context(), dir)
+	writeRemovalFixture(t, filepath.Join(repo, ".git", "info", "exclude"), ".env\n")
+	ignored := filepath.Join(dir, ".env")
+	writeRemovalFixture(t, ignored, "local")
+	if err := RemoveCleanWorktree(t.Context(), dir, rev); err != ErrIgnoredFiles {
+		t.Fatalf("ignored file: %v", err)
+	}
+	if err := os.Remove(ignored); err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFixture(t, filepath.Join(dir, "file.txt"), "edit")
+	if err := RemoveCleanWorktree(t.Context(), dir, rev); err != ErrLocalChanges {
+		t.Fatalf("unstaged edit: %v", err)
+	}
+	commitGit(t, dir, "add", "file.txt")
+	if err := RemoveCleanWorktree(t.Context(), dir, rev); err != ErrLocalChanges {
+		t.Fatalf("staged edit: %v", err)
+	}
+	if got := commitGit(t, dir, "show", ":file.txt"); got != "edit" {
+		t.Fatalf("staged content changed: %q", got)
+	}
+}
+
 func TestRemoveManagedWorktreePreservesUntrackedFilesHiddenByStatusConfig(t *testing.T) {
 	repo := commitFixture(t)
 	commitGit(t, repo, "config", "status.showUntrackedFiles", "no")

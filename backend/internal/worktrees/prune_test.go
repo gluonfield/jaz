@@ -1,6 +1,7 @@
 package worktrees
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,14 +15,78 @@ import (
 	jsonstore "github.com/gluonfield/jaz/backend/internal/storage/json"
 )
 
-func TestInactiveCheckoutLimitAndResume(t *testing.T) {
-	repo, git := jobRepo(t)
-	root := t.TempDir()
+func newTestPruner(t *testing.T, workspace string) (Pruner, *jsonstore.Store) {
+	t.Helper()
 	store, err := jsonstore.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := Pruner{Workspace: root, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	return Pruner{
+		Workspace: workspace,
+		Store:     store,
+		Lock:      sessionlock.New().Lock,
+		Terminal:  func(string) bool { return false },
+		Log:       log.Default(),
+	}, store
+}
+
+func TestPruneKeepsLocalFilesQuietly(t *testing.T) {
+	repo, git := jobRepo(t)
+	root := t.TempDir()
+	p, store := newTestPruner(t, root)
+	s := registeredThread(t, store, root, repo, "local")
+	if err := store.SetArchived(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	var warnings bytes.Buffer
+	p.Log = log.NewWithOptions(&warnings, log.Options{Level: log.WarnLevel})
+	dir := s.RuntimeRef.Cwd
+	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("runs/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "runs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	git("config", "status.showUntrackedFiles", "no")
+	for _, step := range []struct {
+		name string
+		want error
+	}{
+		{"runs/result", gitinfo.ErrIgnoredFiles},
+		{"notes.txt", gitinfo.ErrLocalChanges},
+	} {
+		path := filepath.Join(dir, step.name)
+		if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := p.Prune(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if warnings.Len() != 0 {
+			t.Fatalf("unexpected warnings for %s: %s", step.name, warnings.String())
+		}
+		if err := p.PruneThread(t.Context(), s.ID); err != step.want {
+			t.Fatalf("explicit cleanup for %s: got %v, want %v", step.name, err, step.want)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+			t.Fatalf("lost %s: %q, %v", step.name, data, err)
+		}
+	}
+	git("-C", dir, "switch", "--detach")
+	if err := p.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if warnings.Len() == 0 {
+		t.Fatal("unexpected revision went unreported")
+	}
+}
+
+func TestInactiveCheckoutLimitAndResume(t *testing.T) {
+	repo, git := jobRepo(t)
+	root := t.TempDir()
+	p, store := newTestPruner(t, root)
 	var threads []storage.Session
 	for i := 0; i < inactiveCount+2; i++ {
 		s := registeredThread(t, store, root, repo, fmt.Sprintf("idle-%02d", i))
@@ -89,11 +154,7 @@ func TestLegacyCheckoutRequiresReviewAndStillMergedTip(t *testing.T) {
 	workspace := t.TempDir()
 	path := filepath.Join(workspace, ".worktrees", "legacy")
 	git("worktree", "add", "-b", "jaz/legacy", path)
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := Pruner{Workspace: workspace, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
+	p, store := newTestPruner(t, workspace)
 	thread, err := store.CreateSession(storage.CreateSession{Slug: "legacy", RuntimeRef: &storage.RuntimeRef{Cwd: path, ProjectPath: repo}})
 	if err != nil {
 		t.Fatal(err)
@@ -165,15 +226,11 @@ func TestJobRetentionRejectsRedirectedRoot(t *testing.T) {
 func TestReleasedRegistrationSurvivesSlugReuse(t *testing.T) {
 	repo, git := jobRepo(t)
 	root := t.TempDir()
-	store, err := jsonstore.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, store := newTestPruner(t, root)
 	s := registeredThread(t, store, root, repo, "original")
 	if err := store.SetArchived(s.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	p := Pruner{Workspace: root, Store: store, Lock: sessionlock.New().Lock, Terminal: func(string) bool { return false }, Log: log.Default()}
 	if err := p.Prune(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ package gitinfo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -322,15 +323,22 @@ func RemoveCleanWorktree(ctx context.Context, dir string, expected Revision) err
 	})
 }
 
+var (
+	ErrLocalChanges = errors.New("checkout contains uncommitted changes")
+	ErrIgnoredFiles = errors.New("checkout contains ignored files")
+)
+
 func CheckClean(ctx context.Context, dir string) error {
-	out, err := git(ctx, dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignored=matching", "--ignore-submodules=none")
-	if err != nil {
+	out, err := git(ctx, dir, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=normal", "--ignored=matching", "--ignore-submodules=none")
+	if err != nil || out == "" {
 		return err
 	}
-	if out != "" {
-		return fmt.Errorf("checkout contains local or ignored files")
+	for entry := range strings.SplitSeq(out, "\x00") {
+		if entry != "" && !strings.HasPrefix(entry, "!! ") {
+			return ErrLocalChanges
+		}
 	}
-	return nil
+	return ErrIgnoredFiles
 }
 
 func removeWorktree(ctx context.Context, dir, branch string, prepare func() error) error {

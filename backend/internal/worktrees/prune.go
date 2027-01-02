@@ -107,6 +107,9 @@ func (p Pruner) prune(ctx context.Context, owner string, now time.Time) error {
 			if owner != "" {
 				return err
 			}
+			if errors.Is(err, gitinfo.ErrLocalChanges) || errors.Is(err, gitinfo.ErrIgnoredFiles) {
+				continue
+			}
 			p.Log.Warn("kept worktree", "path", item.worktree.Cwd, "error", err)
 		}
 	}
