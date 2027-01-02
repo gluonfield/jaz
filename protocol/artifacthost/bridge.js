@@ -1,5 +1,8 @@
 (() => {
   const post = (message) => parent.postMessage(message, '*');
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) post({ type: 'jaz:artifact-escape' });
+  });
   const theme = (() => {
     try {
       return JSON.parse(window.name)['jaz-theme'];

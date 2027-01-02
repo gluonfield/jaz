@@ -1,10 +1,44 @@
 package botcommitment
 
 import (
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/gluonfield/jaz/protocol"
 )
+
+func TestBotThreadRetiresOnlyWorkerQuestionsCoveredByClosure(t *testing.T) {
+	question := func(owner string, ms int64) protocol.Event {
+		return protocol.Event{SessionID: owner, Type: "permission_request", Seq: ms, At: time.UnixMilli(ms),
+			Permission: &protocol.ACPPermission{ID: strconv.FormatInt(ms, 10), SessionID: owner, Status: "pending",
+				Questions: []protocol.ACPQuestion{{ID: "q", Question: "Continue?"}}}}
+	}
+	for _, status := range []string{Completed, Cancelled} {
+		facts := ThreadFacts{
+			Workers:     []Thread{{ID: "worker"}},
+			Assignments: []Assignment{{ThreadID: "worker", ID: 1, Status: status, ClosedMS: 10}},
+			Questions:   map[string][]protocol.Event{"worker": {question("worker", 8)}, "bot": {question("bot", 8)}},
+		}
+		page := facts.Page("bot", 1)
+		want := "resolved"
+		if status == Cancelled {
+			want = "stopped"
+		}
+		if row := page.Threads[0]; row.Section != want || len(row.Questions) != 0 || len(page.Questions) != 1 {
+			t.Fatalf("closed task: %+v", page)
+		}
+		facts.Assignments = append(facts.Assignments, Assignment{ThreadID: "worker", ID: 2, Status: InProgress, OpenedMS: 11})
+		facts.Questions["worker"] = append(facts.Questions["worker"], question("worker", 12))
+		if row := facts.Page("bot", 1).Threads[0]; row.Section != "waiting" || len(row.Questions) != 1 || row.Questions[0].Seq != 12 {
+			t.Fatalf("new worker question: %+v", row)
+		}
+		facts.Assignments[1].OpenedMS = 5
+		if row := facts.Page("bot", 1).Threads[0]; len(row.Questions) != 2 {
+			t.Fatalf("an overlapping assignment lost a question: %+v", row)
+		}
+	}
+}
 
 func TestBotThreadRows(t *testing.T) {
 	question := func(id string, seq int64) protocol.Event {

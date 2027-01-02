@@ -21,8 +21,8 @@ type Thread struct {
 }
 
 type Assignment struct {
-	ThreadID, Name, Status    string
-	ID, QuestionSeq, ClosedMS int64
+	ThreadID, Name, Status              string
+	ID, QuestionSeq, OpenedMS, ClosedMS int64
 }
 
 func (facts ThreadFacts) Page(bot string, limit int) protocol.BotThreadPage {
@@ -89,10 +89,7 @@ func (facts ThreadFacts) threadQuestions(bot string, tasks map[string][]Assignme
 
 func (w Thread) row(tasks []Assignment, questions []protocol.SessionEvent) protocol.BotThreadRow {
 	moving := !w.Archived && (w.Moving || w.Status == "running" || w.Status == "queued")
-	if moving {
-		questions = slices.DeleteFunc(questions, func(q protocol.SessionEvent) bool { return q.Type == protocol.TypeRoomMessage })
-	}
-	row := protocol.BotThreadRow{ID: w.ID, Title: w.Title, Description: w.Description, UpdatedAt: w.UpdatedAt, Questions: questions}
+	row := protocol.BotThreadRow{ID: w.ID, Title: w.Title, Description: w.Description, UpdatedAt: w.UpdatedAt}
 	if len(tasks) == 1 && row.Description == "" && tasks[0].Name != w.Title {
 		row.Description = tasks[0].Name
 	}
@@ -112,6 +109,12 @@ func (w Thread) row(tasks []Assignment, questions []protocol.SessionEvent) proto
 			}
 		}
 	}
+	row.Questions = slices.DeleteFunc(questions, func(q protocol.SessionEvent) bool {
+		if q.Type == protocol.TypeRoomMessage {
+			return moving
+		}
+		return q.SessionID == w.ID && questionTasksClosed(tasks, q.At.UnixMilli())
+	})
 	switch {
 	case len(row.Questions) > 0 || waiting && !moving:
 		slices.SortFunc(row.Questions, func(a, b protocol.SessionEvent) int {
@@ -127,4 +130,20 @@ func (w Thread) row(tasks []Assignment, questions []protocol.SessionEvent) proto
 		row.Section = "resolved"
 	}
 	return row
+}
+
+// Worker forms have no task ID. Keep the question if any task open when
+// it was asked still needs work, or if it predates all linked tasks.
+func questionTasksClosed(tasks []Assignment, at int64) bool {
+	closed := false
+	for _, task := range tasks {
+		if task.OpenedMS > at {
+			continue
+		}
+		if task.ClosedMS == 0 {
+			return false
+		}
+		closed = closed || task.ClosedMS >= at
+	}
+	return closed
 }
