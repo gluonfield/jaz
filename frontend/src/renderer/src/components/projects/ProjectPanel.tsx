@@ -53,6 +53,18 @@ export function useProjectPanelLayout() {
   return { overview, visible: Boolean(media) || overview, label, toggle, width, maxWidth, setPreferredWidth, setResizing, media, setMedia, overlay, measureWorkspace }
 }
 
+function ProjectMedia({ projectId, path }: { projectId: string; path: string }) {
+  const resolve = () => projectFileUrl(projectId, path)
+  const [url, setUrl] = useState(resolve)
+  const renew = () => {
+    const next = resolve()
+    if (next === url) return false
+    setUrl(next)
+    return true
+  }
+  return <MediaFileView visible path={path} url={url} renewExpired={renew} refetch={renew} />
+}
+
 export function ProjectPanelAside({ project, layout }: { project: Project; layout: ReturnType<typeof useProjectPanelLayout> }) {
   const { media, setMedia, overview, overlay, width, maxWidth } = layout
   if (!layout.visible) return null
@@ -64,7 +76,7 @@ export function ProjectPanelAside({ project, layout }: { project: Project; layou
         <IconButton aria-label="Close media" onClick={layout.toggle}><X size={15} /></IconButton>
       </header>
       <div className="min-h-0 flex-1">
-        <MediaFileView key={media} visible path={media} source={() => projectFileUrl(project.id, media)} />
+        <ProjectMedia key={JSON.stringify([project.id, media])} projectId={project.id} path={media} />
       </div>
     </>
   ) : null

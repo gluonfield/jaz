@@ -8,7 +8,7 @@ const show = async (width: number, height: number) => {
   const url = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`
   flushSync(() => root.render(
     <div style={{ width: 540, height: 420 }}>
-      <MediaFileView path={`picture-${width}.svg`} source={() => url} visible />
+      <MediaFileView path={`picture-${width}.svg`} url={url} visible />
     </div>,
   ))
   await document.querySelector('img')!.decode()

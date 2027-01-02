@@ -42,7 +42,7 @@ export function documentFormat(path: string) {
   if (/\.svg$/i.test(path)) return 'svg'
   if (/\.(step|stp|iges|igs|brep|brp|stl|obj|gltf|glb|3mf|ply)$/i.test(path)) return 'cad'
   if (/\.txt$/i.test(path)) return 'txt'
-  return playbackFormat(path)
+  if (playbackFormat(path)) return 'media'
 }
 
 export function isFileURL(value: string): boolean {

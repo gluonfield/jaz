@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gluonfield/jaz/backend/internal/media"
+	"github.com/gluonfield/jaz/protocol/filetype"
 )
 
 const FilesSubdir = "files"
@@ -286,6 +286,6 @@ func nodeFrom(clean string, info fs.FileInfo) Node {
 		node.SizeBytes = 0
 		return node
 	}
-	node.ContentType = media.ContentType(clean)
+	node.ContentType = filetype.ContentType(clean)
 	return node
 }

@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
-	"github.com/gluonfield/jaz/backend/internal/media"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/filetype"
 )
 
 const (
@@ -283,7 +283,7 @@ func (s *Server) handleGrantSessionAsset(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, assetGrantResponse{
 		URL:         assetURL,
 		Size:        info.Size(),
-		ContentType: media.ContentType(rel),
+		ContentType: filetype.ContentType(rel),
 		ETag:        fileETag(info),
 		ExpiresAt:   expiresAt,
 	})
@@ -321,7 +321,7 @@ func (s *Server) handleGrantedSessionAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer file.Close()
-	contentType := media.ContentType(rel)
+	contentType := filetype.ContentType(rel)
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	disposition := "attachment"
 	if inlineAssetMediaType(mediaType) {

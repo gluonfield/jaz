@@ -228,7 +228,11 @@ const models = async () => {
 
 const media = async () => {
   await until(() => panel)
-  const sources = ['Voice #1.MP3', 'sample.wav', 'song.m4a', 'speech.aac', 'audio.ogg', 'album.flac', 'Demo clip.MP4', 'demo.webm', 'demo.mov'].map((name) => {
+  const files = [
+    'Voice #1.MP3', 'sample.wav', 'song.m4a', 'speech.aac', 'audio.ogg', 'album.flac',
+    'Demo clip.MP4', 'demo.webm', 'demo.mov',
+  ]
+  const sources = files.map((name) => {
     const path = '/work/' + name
     flushSync(() => panel!.openFile({ path }))
     const player = body(`file:${path}`).querySelector<HTMLMediaElement>('audio[controls], video[controls]')

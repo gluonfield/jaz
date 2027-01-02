@@ -12,16 +12,18 @@ export function SessionMediaFileView({ sessionId, file, cloudRunId, visible }: {
   cloudRunId?: string
 }) {
   const source = useSessionFileRawUrl(sessionId, file, cloudRunId)
-  return <MediaFileView visible={visible} path={file.path} source={source} />
+  return <MediaFileView visible={visible} path={file.path} {...source} />
 }
 
-export function MediaFileView({ path, source, visible }: {
+export function MediaFileView({ path, visible, url, error, refetch, renewExpired }: {
   visible: boolean
   path: string
-  source: ReturnType<typeof useSessionFileRawUrl> | (() => string)
+  url: string | undefined
+  error?: Error | null
+  refetch?: () => void
+  renewExpired?: () => boolean
 }) {
   const kind = playbackFormat(path)
-  const { url, error, refetch, renewExpired } = typeof source === 'function' ? { url: source() } : source
   const [failedSource, setFailedSource] = useState<string>()
   if (error || (url && failedSource === url)) {
     return (
@@ -29,7 +31,7 @@ export function MediaFileView({ path, source, visible }: {
         <p className="text-danger">{kind ? `Couldn’t play this ${kind}.` : 'Couldn’t open this image.'}</p>
         <Button size="sm" onClick={() => {
           setFailedSource(undefined)
-          void refetch?.()
+          refetch?.()
         }}>Retry</Button>
       </div>
     )

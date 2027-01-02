@@ -77,7 +77,7 @@ export const FileReaderPanel = memo(function FileReaderPanel({
     reader = <WordFileView load={loadBytes} location={location} visible={visible} />
   } else if (format === 'pptx') {
     reader = <PptxFileView {...source} working={working} visible={visible} location={location} onSend={onSend} />
-  } else if (format === 'audio' || format === 'video') {
+  } else if (format === 'media') {
     reader = <SessionMediaFileView {...source} visible={visible} />
   } else if (format === 'cad' && modelViewer) {
     reader = <CadViewer load={loadBytes} path={filePath} active={visible} />

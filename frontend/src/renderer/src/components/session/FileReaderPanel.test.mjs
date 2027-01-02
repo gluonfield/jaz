@@ -47,7 +47,9 @@ test('file tabs give audio and video to the native player without fetching a tex
   const { seen, result } = await offscreen('side-panel', 'side-panel-media')
   expect(seen).toBe(false)
   expect(result.reads).toEqual([])
-  expect(result.sources.map(({ kind }) => kind)).toEqual(['audio', 'audio', 'audio', 'audio', 'audio', 'audio', 'video', 'video', 'video'])
+  const files = (type) => result.sources.filter(({ kind }) => kind === type).map(({ name }) => name)
+  expect(files('audio')).toEqual(['Voice #1.MP3', 'sample.wav', 'song.m4a', 'speech.aac', 'audio.ogg', 'album.flac'])
+  expect(files('video')).toEqual(['Demo clip.MP4', 'demo.webm', 'demo.mov'])
   for (const { name, src, preload } of result.sources) {
     expect(preload).toBe('metadata')
     const url = new URL(src)
