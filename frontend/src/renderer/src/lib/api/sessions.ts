@@ -778,10 +778,11 @@ export const sessionMessagesQuery = (id: string) =>
 
 async function cloudThreadOverview(id: string, signal: AbortSignal): Promise<SessionOverview> {
   const params = new URLSearchParams({ parent_id: id, include_sourced: 'true' })
-  const { threads } = await get<ThreadList>(`${threadPath()}?${params}`, { signal })
+  type ChildThread = Thread & { parent_thread_id?: string }
+  const { threads } = await get<{ threads: ChildThread[] }>(`${threadPath()}?${params}`, { signal })
   return {
     threads: threads
-      .filter((child) => 'parent_thread_id' in child && child.parent_thread_id === id)
+      .filter((child) => child.parent_thread_id === id && !child.archived)
       .filter((child) => !child.source_type || (child.source_type === 'bot_worker' && child.source_id !== id))
       .map((child) => ({
         id: child.id,

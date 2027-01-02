@@ -10,6 +10,7 @@ import type {
 } from '@/lib/api/types'
 import { applyProviderToolTitleFallbacks, providerSubagentsFromSources } from '@/lib/providerSubagents'
 import { spawnedThreadsFromSources } from '@/lib/spawnedThreads'
+import { isACPStateRunning } from '@/lib/sessionLiveness'
 import { workingRuns } from '@/lib/workingRuns'
 import type { SwarmMember } from '@/lib/api/canonicalThreadTypes'
 import {
@@ -153,8 +154,8 @@ function acpSnapshotEvents(job: ACPJobSnapshot): SessionEvent[] {
   return events
 }
 
-function isACPStateRunning(state?: string): boolean {
-  return state === 'running' || state === 'starting'
+export function sessionIsRunning({ session, acp_state }: SessionMessages) {
+  return session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acp_state))
 }
 
 function sanitizeParentChildACPEvent(event: SessionEvent, pageSessionID: string): SessionEvent | null {
@@ -323,7 +324,7 @@ export function deriveSessionView(
     (event) => hasProgressSignal(event) && taskSurfaceBelongsToSession(event, session.id),
   )
   const panelProgress = panelProgressEvent && progressSurfaceFromEvent(panelProgressEvent)
-  const running = session.status === 'running' || (session.runtime === 'acp' && isACPStateRunning(acpState))
+  const running = sessionIsRunning(data)
   let livePlan: LivePlan | undefined
   if (running && panelProgress && panelProgressEvent && Date.parse(panelProgressEvent.at) >= latestUserAt) {
     const activeStep = panelProgress.entries.find((entry) => taskStepState(entry) === 'active')
@@ -382,6 +383,12 @@ export function deriveSessionView(
     livePlan,
     providerSubagents,
     spawnedThreads,
-    runs: running ? workingRuns(session.id, spawnedThreads, providerSubagents, settledTranscriptEvents, members) : undefined,
+    runs: running ? workingRuns({
+      sessionId: session.id,
+      threads: spawnedThreads,
+      subagents: providerSubagents,
+      members,
+      delegations: cloud ? { events: settledTranscriptEvents, latestUserAt } : undefined,
+    }) : undefined,
   }
 }

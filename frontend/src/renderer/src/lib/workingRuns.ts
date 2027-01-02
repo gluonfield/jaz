@@ -1,7 +1,7 @@
 import type { SwarmMember } from '@/lib/api/canonicalThreadTypes'
-import type { SessionEvent } from '@/lib/api/types'
-import { subagentTitle, type ProviderSubagentView } from '@/lib/providerSubagents'
-import type { SpawnedThreadView } from '@/lib/spawnedThreads'
+import type { SessionEvent, SessionOverviewThread } from '@/lib/api/types'
+import { activeProviderParents, subagentTitle, type ProviderSubagentView } from '@/lib/providerSubagents'
+import { isACPStateRunning } from '@/lib/sessionLiveness'
 
 export interface WorkingRun {
   key: string
@@ -10,13 +10,23 @@ export interface WorkingRun {
   children: WorkingRun[]
 }
 
+export type WorkingRuns = ReturnType<typeof workingRuns>
+
 type Run = Omit<WorkingRun, 'children'> & { parent?: string }
 
-function delegatedCalls(sessionId: string, events: SessionEvent[]) {
+interface Delegations {
+  events: SessionEvent[]
+  latestUserAt: number
+}
+
+function delegatedCalls(sessionId: string, { events, latestUserAt }: Delegations) {
   const calls = new Map<string, Run>()
-  for (const { acp, type } of events) {
+  for (const { acp, type, at } of events) {
     if (acp?.id !== sessionId) continue
-    if (type === 'acp' && ['idle', 'failed', 'cancelled'].includes(acp.state)) calls.clear()
+    if (type === 'acp' && acp.state && !isACPStateRunning(acp.state)) {
+      calls.clear()
+      continue
+    }
     for (const call of acp.tool_calls ?? []) {
       if (!call.id || call.mcp) continue
       if (call.status !== 'in_progress') {
@@ -24,6 +34,7 @@ function delegatedCalls(sessionId: string, events: SessionEvent[]) {
         continue
       }
       if (call.tool_name !== 'invoke_subagent' && call.tool_name !== 'subagent') continue
+      if (Date.parse(call.started_at || at) < latestUserAt) continue
       const prompt = call.raw_input?.prompt
       const task = typeof prompt === 'string' ? prompt.trim().split('\n', 1)[0] : ''
       const title = call.title && call.title !== call.tool_name ? call.title : task
@@ -37,71 +48,63 @@ function delegatedCalls(sessionId: string, events: SessionEvent[]) {
   return calls.values()
 }
 
-// Projection keys scope provider-local IDs to the Jaz thread that launched them.
-function providerRuns(subagents: ProviderSubagentView[]): Run[] {
-  const active = subagents.filter((agent) => agent.status === 'running')
-  const aliases = new Map<string, string>()
-  for (const agent of active) {
-    aliases.set(agent.key, agent.key)
-    if (agent.thread_id) aliases.set(agent.key.slice(0, -agent.id.length) + agent.thread_id, agent.key)
-  }
-  return active.map((agent) => {
-    const scope = agent.key.slice(0, -agent.id.length)
-    const parent = agent.parent_id && aliases.get(scope + agent.parent_id)
-    const owner = scope.slice('provider_subagent:'.length, -`:${agent.provider}:`.length)
-    return {
-      key: agent.key,
-      parent: parent || `thread:${owner}`,
-      title: subagentTitle(agent),
-      startedAt: agent.started_at_ms,
-    }
-  })
-}
-
 function swarmRuns(sessionId: string, members: SwarmMember[]): Run[] {
-  const byId = new Map(members.map((member) => [member.thread_id, member]))
+  const children = Map.groupBy(members, (member) => member.parent_id)
+  const descendants = new Set([sessionId])
   const runs: Run[] = []
-  for (const member of members) {
-    if (member.state !== 'working' || member.thread_id === sessionId) continue
-    let ancestor = member.parent_id
-    for (let depth = 0; ancestor && ancestor !== sessionId && depth < members.length; depth++) {
-      ancestor = byId.get(ancestor)?.parent_id
-    }
-    if (ancestor === sessionId) {
-      runs.push({ key: `thread:${member.thread_id}`, title: member.name, parent: `thread:${member.parent_id}` })
+  for (const parent of descendants) {
+    for (const member of children.get(parent) ?? []) {
+      if (descendants.has(member.thread_id)) continue
+      descendants.add(member.thread_id)
+      if (member.state === 'working') {
+        runs.push({ key: `thread:${member.thread_id}`, title: member.name, parent: `thread:${parent}` })
+      }
     }
   }
   return runs
 }
 
-export function workingRuns(
-  sessionId: string,
-  threads: SpawnedThreadView[],
-  subagents: ProviderSubagentView[],
-  events: SessionEvent[],
-  members: SwarmMember[] = [],
-) {
+export function workingRuns({ sessionId, threads, subagents, members, delegations }: {
+  sessionId: string
+  threads: SessionOverviewThread[]
+  subagents: ProviderSubagentView[]
+  members?: SwarmMember[]
+  delegations?: Delegations
+}) {
   const runs: Run[] = []
   for (const thread of threads) {
-    if (thread.id === sessionId || thread.archived || (thread.state !== 'running' && thread.state !== 'starting')) continue
+    if (thread.id === sessionId || thread.archived || !isACPStateRunning(thread.state)) continue
     runs.push({
       key: `thread:${thread.id}`,
       title: thread.title || thread.slug || 'Thread',
       startedAt: thread.turn_started_at ? Date.parse(thread.turn_started_at) : undefined,
     })
   }
-  runs.push(...swarmRuns(sessionId, members), ...providerRuns(subagents), ...delegatedCalls(sessionId, events))
-  runs.sort((a, b) => (a.startedAt || Infinity) - (b.startedAt || Infinity))
-  const nodes = new Map(runs.map((run) => [run.key, { ...run, children: [] as WorkingRun[] }]))
-  const roots: WorkingRun[] = []
-  for (const node of nodes.values()) {
-    const parent = node.parent && nodes.get(node.parent)
-    let ancestor = parent
-    for (let depth = 0; ancestor && ancestor !== node && depth < nodes.size; depth++) {
-      ancestor = ancestor.parent && nodes.get(ancestor.parent)
-    }
-    if (parent && !ancestor) parent.children.push(node)
-    else roots.push(node)
+  if (members) runs.push(...swarmRuns(sessionId, members))
+  for (const { agent, parent, owner } of activeProviderParents(subagents)) {
+    runs.push({
+      key: agent.key,
+      parent: parent ?? (owner ? `thread:${owner}` : undefined),
+      title: subagentTitle(agent),
+      startedAt: agent.started_at_ms,
+    })
   }
-  return { roots, count: nodes.size }
+  if (delegations) runs.push(...delegatedCalls(sessionId, delegations))
+  return runTree(runs)
+}
+
+function runTree(runs: Run[]) {
+  const unique = new Map(runs.map((run) => [run.key, run]))
+  const ordered = [...unique.values()].sort((a, b) => (a.startedAt || Infinity) - (b.startedAt || Infinity))
+  const children = Map.groupBy(ordered, (run) => run.parent)
+  const roots = ordered.filter((run) => !run.parent || !unique.has(run.parent))
+  const count = unique.size
+  function branch(run: Run): WorkingRun {
+    unique.delete(run.key)
+    return { ...run, children: (children.get(run.key) ?? []).map(branch) }
+  }
+  const tree = roots.map(branch)
+  // A cyclic provider chain has no root. Keep its rows visible without claiming a hierarchy.
+  for (const run of unique.values()) tree.push({ ...run, children: [] })
+  return { roots: tree, count }
 }

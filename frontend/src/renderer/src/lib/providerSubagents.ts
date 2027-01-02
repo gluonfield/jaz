@@ -38,7 +38,29 @@ export function providerSubagentsFromSources(
 function providerSubagentKey(event: SessionEvent): string {
   const subagent = event.provider_subagent
   if (!subagent?.id) return ''
-  return event.projection_key || `provider_subagent:${subagent.provider ?? ''}:${subagent.id}`
+  return event.projection_key || providerKey(subagent)
+}
+
+function providerKey(agent: ProviderSubagentEvent, owner = '', id = agent.id) {
+  return `provider_subagent:${owner ? owner + ':' : ''}${agent.provider ?? ''}:${id}`
+}
+
+// The owner is part of the projection key. Provider IDs can themselves contain colons.
+export function activeProviderParents(subagents: ProviderSubagentView[]) {
+  const aliases = new Map<string, string>()
+  const active = subagents.filter((agent) => agent.status === 'running').map((agent) => {
+    const suffix = `:${agent.provider ?? ''}:${agent.id}`
+    const owner = agent.key.slice('provider_subagent:'.length, -suffix.length)
+    const scoped = agent.key === providerKey(agent, owner)
+    if (scoped && agent.thread_id) aliases.set(providerKey(agent, owner, agent.thread_id), agent.key)
+    return { agent, owner, scoped }
+  })
+  for (const { agent } of active) aliases.set(agent.key, agent.key)
+  return active.map(({ agent, owner, scoped }) => ({
+    agent,
+    owner: scoped ? owner : undefined,
+    parent: scoped && agent.parent_id ? aliases.get(providerKey(agent, owner, agent.parent_id)) : undefined,
+  }))
 }
 
 export function looksLikeOpaqueToolID(text: string): boolean {

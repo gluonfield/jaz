@@ -300,9 +300,40 @@ test('delegations expire at the end of their turn and never count unrelated tool
     call(5, { mcp: { tool: 'subagent' } }),
     call(6, { tool_name: 'subagent', raw_input: { prompt: 'Check the build\nDetails' }, started_at: at(6) }),
   ])
+  expect(deriveSessionView(history, []).runs.count).toBe(0)
   history.session.backend = 'cloud'
   const { count, roots } = deriveSessionView(history, []).runs
   expect(count).toBe(1)
   expect(roots[0]).toMatchObject({ title: 'Check the build', startedAt: 6000 })
   expect(deriveSessionView(history, [call(7, { id: '6', status: 'failed' })]).runs.count).toBe(0)
+  history.messages.push({ role: 'user', created_at: at(8) })
+  expect(deriveSessionView(history, []).runs.count).toBe(0)
+})
+
+test('sparse worker updates keep the current clock but never carry it into a later turn', () => {
+  const worker = { id: 'child', parent_id: 'thread', state: 'running' }
+  const overview = { threads: [{ ...worker, title: 'Worker', updated_at: at(3), turn_started_at: at(2) }] }
+  const updates = [
+    event(1, 'acp', { acp: { ...worker, state: 'idle' } }),
+    event(4, 'acp', { acp: worker }),
+  ]
+  expect(deriveSessionView(data(), updates, overview).runs.roots[0]).toMatchObject({ title: 'Worker', startedAt: 2000 })
+  updates.push(event(5, 'acp', { acp: { ...worker, state: 'idle', turn_started_at: at(2) } }))
+  expect(deriveSessionView(data(), updates, overview).runs.count).toBe(0)
+  updates.push(event(6, 'acp', { acp: worker }))
+  expect(deriveSessionView(data(), updates, overview).runs.roots[0].startedAt).toBeUndefined()
+})
+
+test('provider cycles stay finite and opaque projection keys do not invent owners', () => {
+  const agent = (id, parent_id) => ({
+    key: `provider_subagent:codex:${id}`, id, parent_id, provider: 'codex', name: id, status: 'running',
+  })
+  const subagents = [
+    agent('a:1', 'b:2'), agent('b:2', 'a:1'),
+    { ...agent('third', 'a:1'), key: 'other' },
+  ]
+  const { roots, count } = deriveSessionView(data(), [], { subagents }).runs
+  expect(count).toBe(3)
+  expect(roots.map((run) => run.title).sort()).toEqual(['a:1', 'b:2', 'third'])
+  expect(roots.every((run) => run.children.length === 0)).toBe(true)
 })

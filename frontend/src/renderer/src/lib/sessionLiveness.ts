@@ -33,3 +33,7 @@ export function deriveSessionRunSignal({
   const ageMs = at ? Math.max(0, now - at) : undefined
   return { signal: ageMs !== undefined && ageMs > STALE_MS ? 'stale' : 'running', ageMs }
 }
+
+export function isACPStateRunning(state?: string): boolean {
+  return state === 'running' || state === 'starting'
+}

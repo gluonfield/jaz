@@ -11,9 +11,8 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { agentLabel } from '@/lib/agentLabel'
-import type { ProviderSubagentStatus } from '@/lib/api/types'
+import type { ProviderSubagentStatus, SessionOverviewThread } from '@/lib/api/types'
 import { humanizeSubagentTask, looksLikeOpaqueToolID, type ProviderSubagentView, subagentStatus, subagentTitle } from '@/lib/providerSubagents'
-import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 
 const AUTO_EXPAND_LIMIT = 12
 
@@ -38,7 +37,7 @@ export function OverviewRuns({
   threads,
   subagents,
 }: {
-  threads: SpawnedThreadView[]
+  threads: SessionOverviewThread[]
   subagents: ProviderSubagentView[]
 }) {
   return (
@@ -102,7 +101,7 @@ export function OverviewDisclosureSection({
   )
 }
 
-function ThreadsSection({ threads }: { threads: SpawnedThreadView[] }) {
+function ThreadsSection({ threads }: { threads: SessionOverviewThread[] }) {
   const [open, setOpen] = useState(threads.length <= AUTO_EXPAND_LIMIT)
   return (
     <OverviewDisclosureSection
@@ -113,14 +112,14 @@ function ThreadsSection({ threads }: { threads: SpawnedThreadView[] }) {
     >
       <ul className="mt-2 flex flex-col">
         {threads.map((thread) => (
-          <ThreadRow key={thread.key} thread={thread} />
+          <ThreadRow key={thread.id} thread={thread} />
         ))}
       </ul>
     </OverviewDisclosureSection>
   )
 }
 
-function ThreadRow({ thread }: { thread: SpawnedThreadView }) {
+function ThreadRow({ thread }: { thread: SessionOverviewThread }) {
   const status = THREAD_STATUS[threadStatus(thread.state)]
   const title = firstText(thread.title, thread.slug) || 'Thread'
   const detail = threadDetail(thread)
@@ -151,10 +150,10 @@ function threadStatus(state: string | undefined): ThreadStatus {
   return 'running'
 }
 
-function threadDetail(thread: SpawnedThreadView): string {
+function threadDetail(thread: SessionOverviewThread): string {
   const model = compactModel(thread.model)
   return [
-    agentLabel(thread.agent),
+    agentLabel(thread.acp_agent),
     model ? withReasoningEffort(model, thread.reasoning_effort) : '',
     thread.archived ? 'Archived' : '',
   ]

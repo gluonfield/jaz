@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
-import type { WorkingRun } from '@/lib/workingRuns'
+import { type ReactNode, useState } from 'react'
+import { SessionProgressPopover } from '@/components/session/SessionProgressPopover'
+import type { WorkingRun, WorkingRuns } from '@/lib/workingRuns'
 
 function elapsed(start: number | undefined, now: number) {
   if (!start || start < 0 || start > now) return ''
@@ -9,7 +10,24 @@ function elapsed(start: number | undefined, now: number) {
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
 }
 
-export function SessionRunTree({ run, now }: { run: WorkingRun; now: number }) {
+export function SessionRunTree({ runs, now, children }: { runs: WorkingRuns; now: number; children: ReactNode }) {
+  const trigger = (
+    <>
+      {children}
+      <span role="status" className="tabular-nums">
+        <span className="sr-only">Working, </span>
+        {runs.count} {runs.count === 1 ? 'subagent' : 'subagents'}
+      </span>
+    </>
+  )
+  return (
+    <SessionProgressPopover variant="runs" triggerContent={trigger}>
+      {runs.roots.map((run) => <RunRow key={run.key} run={run} now={now} />)}
+    </SessionProgressPopover>
+  )
+}
+
+function RunRow({ run, now }: { run: WorkingRun; now: number }) {
   const [expanded, setExpanded] = useState(true)
   const branch = run.children.length > 0
   const time = elapsed(run.startedAt, now)
@@ -39,7 +57,7 @@ export function SessionRunTree({ run, now }: { run: WorkingRun; now: number }) {
       ) : <div className={layout}>{row}</div>}
       {branch && expanded && (
         <ul className="session-run-children">
-          {run.children.map((child) => <SessionRunTree key={child.key} run={child} now={now} />)}
+          {run.children.map((child) => <RunRow key={child.key} run={child} now={now} />)}
         </ul>
       )}
     </li>

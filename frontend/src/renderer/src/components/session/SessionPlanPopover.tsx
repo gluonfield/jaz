@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SessionProgressPopover } from '@/components/session/SessionProgressPopover'
 import { type LivePlan, taskStepState } from '@/lib/taskSurface'
@@ -8,6 +8,7 @@ export function SessionPlanPopover({ plan, children }: { plan: LivePlan; childre
     <>
       {children}
       <span role="status" className="live-shimmer min-w-0 truncate [--live-shimmer-duration:3.5s]">{plan.activeText}</span>
+      <ChevronDown size={12} aria-hidden className="shrink-0 motion-safe:transition-transform group-aria-expanded:rotate-180" />
     </>
   )
   return (

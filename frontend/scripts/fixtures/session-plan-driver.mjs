@@ -113,14 +113,17 @@ async function checkPlan(window, backend, theme) {
   await wait(panel)
   await run('nextPlanStep()')
   await wait(`${panel}?.querySelector('[aria-current="step"]')?.textContent === 'Run the production build'`)
-  await run('clearPlan()')
-  await wait(`!${panel} && document.body.innerText.includes('Working')`)
-
   await cdp('Emulation.clearDeviceMetricsOverride')
   await run('showRuns()')
-  const count = 'document.querySelector("[data-thread-status] button")'
+  const count = 'document.querySelector("[data-thread-status] button:last-of-type")'
   const tree = 'document.querySelector(\'[aria-label="Active subagents"]\')'
-  await wait(`${count}?.innerText.includes('4 subagents')`)
+  await wait(`${count}?.innerText.includes('4 subagents') && ${panel}`)
+  await toggle(count)
+  await wait(`!${panel} && ${tree}?.style.opacity === '1'`)
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await wait(`!${tree} && document.activeElement === ${count}`)
+  await run('clearPlan()')
+  await wait(`document.querySelectorAll('[data-thread-status] button').length === 1`)
   await toggle(count)
   await wait(`${tree}?.style.opacity === '1'`)
   assert.equal(await run(`${tree}.querySelectorAll('li').length`), 4)

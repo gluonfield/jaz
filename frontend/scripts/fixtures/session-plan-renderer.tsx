@@ -28,7 +28,7 @@ const initialMessages = [
   ['user', 'Keep Back visible, and leave the new-chat action where it is.'],
   ['assistant', 'The navigation bar keeps Back and the thread actions visible. I’ll check that a long step stays in the transcript column and wraps inside the checklist.'],
 ].map(([role, content], index) => ({
-  seq: index + 1, role, content, created_at: at(index + 1), from_user: role === 'user',
+  seq: index + 1, role, content, created_at: at(index - 900), from_user: role === 'user',
   blocks: [{ type: 'text', text: content }],
 }))
 

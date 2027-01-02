@@ -35,7 +35,7 @@ import { ThreadFindBar } from '@/components/session/ThreadFindBar'
 import { ThreadOutline } from '@/components/session/ThreadOutline'
 import { Transcript } from '@/components/session/Transcript'
 import { liveArtifacts } from '@/components/session/artifactDelivery'
-import { deriveSessionView, isCodexACPSession, sessionEventErrorMessage } from '@/components/session/sessionView'
+import { deriveSessionView, isCodexACPSession, sessionEventErrorMessage, sessionIsRunning } from '@/components/session/sessionView'
 import { THREAD_COLUMN_CLASS } from '@/components/session/threadLayout'
 import { useThreadJump } from '@/components/session/useThreadJump'
 import { useThreadFind } from '@/components/session/useThreadFind'
@@ -64,7 +64,7 @@ import {
   sessionRepoQuery,
   uploadSessionFile,
 } from '@/lib/api/sessions'
-import type { AgentSessionState, SessionEvent, SessionOverview } from '@/lib/api/types'
+import type { AgentSessionState, SessionEvent } from '@/lib/api/types'
 import { isCloudViewerRole, useCloudSession } from '@/lib/cloudSession'
 import { useIsMobile } from '@/lib/hooks/useIsMobile'
 import { MCPAppThreadContext, type MCPAppThread } from '@/lib/mcpAppThread'
@@ -110,8 +110,6 @@ function ScrollToBottomButton({ visible, onClick }: { visible: boolean; onClick:
 }
 
 const SESSION_DRAFT_KEY_PREFIX = 'jaz.sessionDraft.'
-
-const EMPTY_OVERVIEW: SessionOverview = { threads: [], subagents: [] }
 
 export interface ThreadChatView {
   revealAll: boolean
@@ -195,7 +193,7 @@ export function ThreadView({
     void navigate({ replace: true, state: (previous) => ({ ...previous, startVoice: undefined }) })
     startVoiceConversation()
   }, [navigate, startVoice, startVoiceConversation])
-  const workingThread = !chat && detail.data?.session.status === 'running'
+  const workingThread = !chat && !!detail.data && sessionIsRunning(detail.data)
   const overview = useQuery({
     ...sessionOverviewQuery(sessionId, isCloudThreadView),
     enabled: !isCloudThreadView || (workingThread && !accessDenied),
@@ -457,7 +455,7 @@ export function ThreadView({
   }, [chat, detail.data, detail.isSuccess, jumpToMessage, paging, message])
 
   const data = detail.data
-  const overviewData = overview.data ?? (overview.isError ? undefined : EMPTY_OVERVIEW)
+  const overviewData = overview.data
   const swarmMembers = supportsSwarm && swarmAvailable ? swarm.data : undefined
   const derived = useMemo(
     () => (data ? deriveSessionView(data, events.data, overviewData, workerQuestions?.saved, swarmMembers) : undefined),

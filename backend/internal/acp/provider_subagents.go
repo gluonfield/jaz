@@ -11,11 +11,6 @@ import (
 
 const providerSubagentsMetaKey = "providerSubagents"
 
-type codexActivity struct {
-	Kind string `json:"activityKind"`
-	ID   string `json:"agentThreadId"`
-}
-
 type providerSubagentHint struct {
 	summary string
 	status  sessionevents.ProviderSubagentStatus
@@ -36,15 +31,16 @@ func providerSubagentFromUpdate(job *jobState, update acpschema.DecodedSessionUp
 		return providerSubagentUpdate{subagents: subagents, consume: len(subagents) > 0}
 	case acpschema.ToolCallSessionUpdate:
 		result := job.toolCallSubagent(event.ToolCallID, event.Meta)
-		if len(result.subagents) != 1 || derefString(event.Status) != "in_progress" {
+		if len(result.subagents) != 1 || event.Status == nil || *event.Status != acpschema.ToolCallStatusInProgress {
 			return result
 		}
 		sub := &result.subagents[0]
-		var activity codexActivity
-		// Codex reports the start without a clock. Use the same receipt time as the tool event.
-		if sub.Provider == AgentCodex && sub.StartedAtMs == 0 && json.Unmarshal(event.RawInput, &activity) == nil &&
-			activity.Kind == "started" && activity.ID == sub.ID {
-			sub.StartedAtMs = at.UnixMilli()
+		if sub.Provider == AgentCodex && sub.StartedAtMs == 0 {
+			// Codex reports the start without a clock. Use the receipt time of that specific event.
+			activity := codexToolActivity(event.RawInput)
+			if activity.Kind == "started" && activity.ID == sub.ID {
+				sub.StartedAtMs = at.UnixMilli()
+			}
 		}
 		return result
 	case acpschema.ToolCallUpdateSessionUpdate:

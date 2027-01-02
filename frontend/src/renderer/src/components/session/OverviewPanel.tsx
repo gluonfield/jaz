@@ -23,12 +23,11 @@ import { useToast } from '@/components/ui/toast'
 import { isCloudApiSession } from '@/lib/api/client'
 import { compactSession, setSessionArchived } from '@/lib/api/sessions'
 import { skillsQuery, type SkillInfo } from '@/lib/api/skills'
-import type { RepoInfo, Session } from '@/lib/api/types'
+import type { RepoInfo, Session, SessionOverviewThread } from '@/lib/api/types'
 import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import { writeClipboard } from '@/lib/clipboard'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
 import type { SendMessageHandler } from '@/lib/sendMessage'
-import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 import { taskStepState, type TaskSurface } from '@/lib/taskSurface'
 import { modalDialogOpen } from '@/lib/dom/modal'
 import { useWindowEvent } from '@/lib/hooks/useWindowEvent'
@@ -54,7 +53,7 @@ export function OverviewPanel({
   session: Session
   progress?: TaskSurface
   subagents: ProviderSubagentView[]
-  spawnedThreads: SpawnedThreadView[]
+  spawnedThreads: SessionOverviewThread[]
   working: boolean
   onSend?: SendMessageHandler
   queue?: QueueAppender

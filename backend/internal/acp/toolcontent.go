@@ -152,6 +152,19 @@ func normalizeToolLocations(locations []acpschema.ToolCallLocation) []sessioneve
 	return out
 }
 
+type codexActivity struct {
+	Kind string `json:"activityKind"`
+	ID   string `json:"agentThreadId"`
+}
+
+func codexToolActivity(raw json.RawMessage) codexActivity {
+	var activity codexActivity
+	if json.Unmarshal(raw, &activity) != nil {
+		return codexActivity{}
+	}
+	return activity
+}
+
 func toolUpdateName(update acpschema.ToolCallUpdate) string {
 	if cc, ok := update.Meta["claudeCode"].(map[string]any); ok {
 		if name, ok := cc["toolName"].(string); ok && name != "" {
@@ -165,10 +178,9 @@ func toolUpdateName(update acpschema.ToolCallUpdate) string {
 	if _, ok := codex[providerSubagentsMetaKey]; !ok {
 		return ""
 	}
-	var input codexActivity
-	action := update.Title
-	if json.Unmarshal(update.RawInput, &input) == nil && input.Kind != "" {
-		action = input.Kind
+	action := codexToolActivity(update.RawInput).Kind
+	if action == "" {
+		action = update.Title
 	}
 	if action != "" {
 		return "codex." + action

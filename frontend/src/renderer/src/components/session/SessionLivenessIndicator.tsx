@@ -7,9 +7,8 @@ import { formatDuration } from '@/lib/format/time'
 import { deriveSessionRunSignal, latestEventTimeISO } from '@/lib/sessionLiveness'
 import type { LivePlan } from '@/lib/taskSurface'
 import { SessionPlanPopover } from '@/components/session/SessionPlanPopover'
-import { SessionProgressPopover } from '@/components/session/SessionProgressPopover'
 import { SessionRunTree } from '@/components/session/SessionRunTree'
-import type { WorkingRun } from '@/lib/workingRuns'
+import type { WorkingRuns } from '@/lib/workingRuns'
 
 function detailFor(stale: boolean, ageMs: number | undefined, retrying: boolean): string {
   const age = formatDuration(ageMs)
@@ -40,7 +39,7 @@ export function SessionLivenessIndicator({
   retrying?: string
   activeOperation?: string
   plan?: LivePlan
-  runs?: { roots: WorkingRun[]; count: number }
+  runs?: WorkingRuns
   updatedAt: string
   lastActivityAt?: string
 }) {
@@ -63,44 +62,36 @@ export function SessionLivenessIndicator({
   const stale = signal === 'stale'
   const alert = stale || Boolean(retrying)
   const detail = detailFor(stale, ageMs, Boolean(retrying))
-  const label = retrying || livenessLabel(agent, activeOperation, stale, activity)
-  const showPlan = plan && !alert && activeOperation !== 'compact' && activity !== 'starting'
-  const matrix = <WorkingMatrix size={14} pattern={showPlan ? PATTERN.working : PATTERN[activity]} step={lastUpdate} />
-  const showCount = runs && runs.count > 0
-  const showStatus = !showCount || alert || activeOperation === 'compact' || activity === 'starting' || activity === 'thinking'
+  const priority = retrying || priorityLabel(agent, activeOperation, stale, activity)
+  const activePlan = priority ? undefined : plan
+  const activeRuns = runs?.count ? runs : undefined
+  const label = priority || (activity === 'thinking' ? 'Thinking' : activeRuns ? undefined : 'Working')
+  const matrix = <WorkingMatrix size={14} pattern={activePlan ? PATTERN.working : PATTERN[activity]} step={lastUpdate} />
 
   return (
     <AnimatePresence initial={false}>
       {signal !== 'idle' ? (
         <motion.div
-          role={showPlan || showCount ? undefined : 'status'}
+          role={activePlan || activeRuns ? undefined : 'status'}
           initial={{ opacity: 0, y: 4, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.98 }}
           transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
           className={`flex w-fit max-w-full items-center gap-1.5 text-sm leading-5 ${alert ? 'text-danger' : 'text-ink-3'}`}
         >
-          {showPlan ? (
-            <SessionPlanPopover plan={plan}>{matrix}</SessionPlanPopover>
-          ) : showStatus && (
+          {activePlan ? (
+            <SessionPlanPopover plan={activePlan}>{matrix}</SessionPlanPopover>
+          ) : label && (
             <>
               {alert ? <CircleAlert className="size-3.5 shrink-0" aria-hidden /> : matrix}
               <span className="min-w-0 truncate">{label}</span>
               {detail ? <span className="shrink-0 tabular-nums">{detail}</span> : null}
             </>
           )}
-          {showCount && (
-            <SessionProgressPopover variant="runs" triggerContent={
-              <>
-                {!showStatus && !showPlan && matrix}
-                <span role="status" className="tabular-nums">
-                  <span className="sr-only">Working, </span>
-                  {runs.count} {runs.count === 1 ? 'subagent' : 'subagents'}
-                </span>
-              </>
-            }>
-              {runs.roots.map((run) => <SessionRunTree key={run.key} run={run} now={now} />)}
-            </SessionProgressPopover>
+          {activeRuns && (
+            <SessionRunTree runs={activeRuns} now={now}>
+              {!activePlan && !label && matrix}
+            </SessionRunTree>
           )}
         </motion.div>
       ) : null}
@@ -108,11 +99,10 @@ export function SessionLivenessIndicator({
   )
 }
 
-function livenessLabel(agent: string | undefined, activeOperation: string | undefined, stale: boolean, activity: TurnActivity): string {
+function priorityLabel(agent: string | undefined, activeOperation: string | undefined, stale: boolean, activity: TurnActivity) {
   if (activeOperation === 'compact') {
     return stale ? 'Compaction is still marked running' : 'Compacting'
   }
   if (stale) return `${agentLabel(agent)} is still marked running`
   if (activity === 'starting') return `Starting ${agentLabel(agent)}`
-  return activity === 'thinking' ? 'Thinking' : 'Working'
 }

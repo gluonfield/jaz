@@ -3,7 +3,7 @@ import { Activity, useContext, useLayoutEffect, useState, type ReactNode } from 
 import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SidePanelExpansion } from '@/lib/sidePanelSlot'
-import type { Attachment, Session, SessionEvent } from '@/lib/api/types'
+import type { Attachment, Session, SessionEvent, SessionOverviewThread } from '@/lib/api/types'
 import type { QueueAppender } from '@/lib/hooks/useSessionQueue'
 import type { BrowserAnnotation } from '@/lib/messageContext'
 import type { ProviderSubagentView } from '@/lib/providerSubagents'
@@ -13,7 +13,6 @@ import { EnvironmentEditor } from '@/components/environments/EnvironmentEditor'
 import { ViewPanel } from '@/components/session/ViewPanel'
 import { BrowserPanelSlot } from '@/components/browser/BrowserWorkspace'
 import type { SendMessageHandler, SendMessageOptions } from '@/lib/sendMessage'
-import type { SpawnedThreadView } from '@/lib/spawnedThreads'
 import type { TaskSurface } from '@/lib/taskSurface'
 import { ArtifactBlock } from '@/components/session/ArtifactBlock'
 import { SidePanelShell } from '@/components/session/SidePanelShell'
@@ -50,7 +49,7 @@ export function SidePanel({
   panel: ReturnType<typeof useSidePanelState>
   progress?: TaskSurface
   subagents: ProviderSubagentView[]
-  spawnedThreads: SpawnedThreadView[]
+  spawnedThreads: SessionOverviewThread[]
   working: boolean
   asking: boolean
   sideChatEvents: SessionEvent[]
