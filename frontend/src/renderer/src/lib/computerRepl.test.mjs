@@ -20,7 +20,7 @@ function fixture(owner = 1, runtime) {
     end: (id) => runtime.end(owner, id),
     cancel: (id) => runtime.cancel(owner, id),
   }
-  return { host, runtime, calls, repl: new ComputerRepl(host, 'session-' + owner, 100) }
+  return { host, runtime, calls, repl: new ComputerRepl(host, 'session-' + owner) }
 }
 
 test('native scripts persist variables, emit discovery and forward screenshots through the real runtime adapter', async () => {
