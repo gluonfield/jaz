@@ -51,14 +51,14 @@ test('late corrections retain the answer position across tools, live and on repl
   }
 })
 
-test('unlabelled answers stay inline before tools in any language', () => {
+test('unlabelled answers and commentary stay inline around tools in any language', () => {
   for (const content of ['Three invoices are overdue', '三笔已逾期。', 'Checking…']) {
     const answer = { ...acpEvent('thread', 'acp_message', 1), content }
     const tool = acpEvent('thread', 'acp', 2, { tool_calls: [{ id: 'check', status: 'completed' }] })
     const commentary = { ...acpEvent('thread', 'acp_message', 3, { assistant_phase: 'commentary' }), content }
     const flow = buildTimeline([], [answer, tool, commentary], 'thread', true).chronological
     const items = classifyTurnItems(flow, new Set(), new Map())
-    expect(items.resultItems.map((item) => item.event)).toEqual([answer])
+    expect(items.resultItems.map((item) => item.event)).toEqual([answer, commentary])
     expect(items.workItems).toHaveLength(1)
   }
 })
@@ -243,7 +243,7 @@ describe('ACP activity timeline', () => {
     expect(activities[1].header.title).toBe('Independent review')
   })
 
-  test('keeps content-bearing legacy ACP snapshots on the main transcript axis', () => {
+  test('separates the work in a mixed ACP snapshot from its prose without changing the snapshot', () => {
     const snapshot = acpEvent('thread', 'acp', 1, {
       assistant: 'Visible assistant text',
       thought: 'reasoning carried by the same snapshot',
@@ -253,9 +253,13 @@ describe('ACP activity timeline', () => {
 
     const { chronological } = buildTimeline([], [snapshot], 'thread', true)
 
-    expect(chronological).toHaveLength(1)
-    expect(chronological[0].kind).toBe('event')
-    expect(chronological[0].event).toBe(snapshot)
+    const { resultItems, workItems } = classifyTurnItems(chronological, new Set(), new Map())
+    expect(resultItems.map((item) => item.event.content)).toEqual(['Visible assistant text'])
+    expect(workItems[0].entries.map((entry) => entry.kind)).toEqual(['thought', 'tool'])
+    expect(resultItems[0].event.acp.thought).toBeUndefined()
+    expect(resultItems[0].event.acp.tool_calls).toBeUndefined()
+    expect(snapshot.acp.thought).toBe('reasoning carried by the same snapshot')
+    expect(snapshot.acp.tool_calls).toHaveLength(1)
   })
 
   test('updates one logical tool call without discarding intervening reasoning', () => {

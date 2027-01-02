@@ -202,8 +202,7 @@ async function follow(id: string, backend: Backend) {
   const messages = Array.from({ length: 30 }, (_, i) => said(i + 1, id === bot.id || i % 2 === 0 ? 'user' : 'assistant', `Earlier ${i}`))
   messages.push(said(31, 'user', `![preview](${picture(40)})`))
   const events: SessionEvent[] = id === bot.id ? [] : [{
-    seq: 32, session_id: id, at: at(32), type: 'acp_message', content: 'Checking earlier work',
-    acp: { id, assistant_phase: 'commentary' },
+    seq: 32, session_id: id, at: at(32), type: 'acp_thought', acp: { id, thought: 'Checking earlier work' },
   }]
   messages.push(said(33, id === bot.id ? 'user' : 'assistant', 'Last message'))
   store(id, messages, events, backend)
@@ -306,8 +305,10 @@ async function finishTurn() {
     session_id: id, seq, at: at(seq), type: 'acp_message', content, acp: { id, assistant_phase },
   })
   store(id, [...conversation, said(18, 'user', 'Check')], [
-    part(19, 'commentary', 'Checking the results. '.repeat(24)),
-    part(20, 'final_answer', 'Complete'),
+    part(19, 'commentary', 'Checking the results.'),
+    { session_id: id, seq: 20, at: at(20), type: 'acp_thought', acp: { id, thought: 'Find the report' } },
+    { session_id: id, seq: 21, at: at(21), type: 'acp_tool', acp: { id, tool_calls: [{ id: 'read', title: 'Read report' }] } },
+    part(22, 'final_answer', 'Complete'),
   ])
   const history = histories.get(id)!
   history.session.status = 'running'
@@ -326,7 +327,7 @@ async function finishTurn() {
   }
   try {
     history.session.status = 'idle'
-    emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 21, at: at(21), acp: { id, state: 'idle' } })}`)
+    emit(`data: ${JSON.stringify({ session_id: id, type: 'acp', seq: 23, at: at(23), acp: { id, state: 'idle' } })}`)
     await capture(() => rowsOf().textContent.includes('Worked for') && frames.at(-1)![0] < frames[0][0])
     await capture(() => frames.length >= 6 && frames.slice(-5).every(([scroll]) => scroll === frames.at(-1)![0]))
     return frames

@@ -494,7 +494,7 @@ test('cancelled and older answered events remain distinguishable from skipped an
   expect(old).not.toContain('<input')
 })
 
-test('assistant phase keeps commentary in activity and answers inline after reconnect and completion', () => {
+test('commentary and answers stay inline after reconnect and completion', () => {
   const props = { messages: [], sessionId: assistantPhases.name, scrollRef: { current: null }, groupTurns: true }
   const [initial, reconnect] = [assistantPhases.live.slice(0, 1), assistantPhases.pages[1].want.events]
   const live = renderToStaticMarkup(createElement(Transcript, {
@@ -512,11 +512,46 @@ test('assistant phase keeps commentary in activity and answers inline after reco
   ]) {
     const completed = renderToStaticMarkup(createElement(Transcript, { ...props, events: coalesceSessionEvents(events) }))
     expect(completed).toContain('Worked for')
-    expect(completed).not.toContain('I will check the source.')
+    expect(completed.split('I will check the source.')).toHaveLength(2)
+    expect(completed.indexOf('I will check the source.')).toBeLessThan(completed.indexOf('One result.'))
     expect(completed.split('One result.')).toHaveLength(2)
     if (events.some((event) => event.acp?.assistant_phase === 'final_answer')) {
       expect(completed.split('Finished.')).toHaveLength(2)
     }
+  }
+})
+
+test('a steer leaves commentary above the follow-up and folds only the preceding work', () => {
+  const at = (seq) => new Date(seq * 1000).toISOString()
+  const user = (seq, content) => ({ seq, role: 'user', content, created_at: at(seq) })
+  const acp = { id: 'thread', agent: 'codex', session_id: 'thread', state: 'running' }
+  const progress = {
+    type: 'acp_message', session_id: 'thread', seq: 2, at: at(2),
+    content: 'Checking audio output.', acp: { ...acp, assistant_phase: 'commentary' },
+  }
+  const work = [
+    { type: 'acp_thought', session_id: 'thread', seq: 3, at: at(3), acp: { ...acp, thought: 'Inspect settings' } },
+    { type: 'acp_tool', session_id: 'thread', seq: 4, at: at(4), acp: { ...acp, tool_calls: [
+      { id: 'js', title: 'jaztools: browser_js', raw_input: { server: 'jaztools', tool: 'browser_js', arguments: {} } },
+    ] } },
+  ]
+  const render = (events, working, findActive = false) => renderToStaticMarkup(createElement(Transcript, {
+    messages: [user(1, 'No sound'), user(5, 'Music is playing')], events, sessionId: 'thread', groupTurns: true, working, findActive,
+  }))
+  for (const working of [true, false]) {
+    const prose = render([progress], working)
+    expect(prose).not.toContain('Worked for')
+    expect(prose).toContain(progress.content)
+    const folded = render([progress, ...work], working)
+    expect(folded.match(/Worked for/g)).toHaveLength(1)
+    expect(folded).not.toContain('Browser js')
+    expect(folded).not.toContain('>Thought<')
+    expect(folded).toContain(progress.content)
+    expect(folded.indexOf(progress.content)).toBeLessThan(folded.indexOf('Music is playing'))
+    const expanded = render([progress, ...work], working, true)
+    expect(expanded).toContain('Browser js')
+    expect(expanded).toContain('Inspect settings')
+    expect(expanded.split(progress.content)).toHaveLength(2)
   }
 })
 
@@ -539,7 +574,7 @@ test('plugin calls own their label and color icon while adjacent shell calls kee
   expect(render([call, { ...call, id: 'other', mcp: { server_id: 'notes', tool: 'get_notes' } }])).toContain('Get notes')
 })
 
-test('completed MCP tools stay visible and one inline widget replaces the correlated row before the answer', () => {
+test('MCP calls fold on completion while the correlated widget stays inline before the answer', () => {
   const mcp = { server_id: 'plugin:wolfram:main', tool: 'solve', title: 'Solve', invocation_id: 'math', plugin_name: 'Wolfram', icon: 'https://images.example/wolfram.png' }
   const activity = {
     type: 'acp_tool', session_id: 'thread', seq: 1, at: new Date(1000).toISOString(),
@@ -558,8 +593,8 @@ test('completed MCP tools stay visible and one inline widget replaces the correl
       messages: [], events: [activity, answer, widget], sessionId: 'thread', groupTurns: true, working,
     }))
     expect(html).not.toContain('raw proxy tool')
-    expect(html).not.toContain('Worked for')
-    expect(html).toContain('Wolfram Context')
+    expect(html.includes('Worked for')).toBe(!working)
+    expect(html.includes('Wolfram Context')).toBe(working)
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
     expect(html.match(/>Wolfram Solve</g)).toHaveLength(1)
     expect(html.indexOf('Wolfram Solve')).toBeLessThan(html.indexOf('Final answer'))

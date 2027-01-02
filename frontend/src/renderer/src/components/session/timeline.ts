@@ -9,7 +9,7 @@ import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
 import { appDeliverable, type AppDeliverable } from '@/lib/appTool'
-import { mcpInvocation, type DisplayToolCall } from './toolPresentation'
+import type { DisplayToolCall } from './toolPresentation'
 import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
@@ -27,7 +27,6 @@ export type TimelineItem =
 
 export type ActivityEntry =
   | { kind: 'thought'; text: string; key: string }
-  | { kind: 'commentary'; text: string; key: string }
   | { kind: 'tool'; call: DisplayToolCall; key: string }
 
 export interface ActivityHeader {
@@ -121,37 +120,21 @@ function mergeTimeline(
   return out
 }
 
-function isActivityEvent(item: TimelineItem): item is ActivityEventItem {
-  if (item.kind !== 'event') return false
-  const event = item.event
-  return Boolean(
-    event.acp &&
-      (!event.content || event.acp.assistant_phase === 'commentary') &&
-      !event.acp.images?.length &&
-      !event.permission &&
-      !event.acp.error &&
-      !taskSurfaceFromEvent(event) &&
-      (event.acp.thought || event.acp.tool_calls?.length || event.acp.assistant_phase === 'commentary'),
-  )
+function hasActivity(item: TimelineItem): item is ActivityEventItem {
+  return item.kind === 'event' && !isParentChildACPEvent(item.event) &&
+    Boolean(item.event.acp?.thought || item.event.acp?.tool_calls?.length)
 }
 
 function eventActivityEntries(item: ActivityEventItem): ActivityEntry[] {
-  const eventKey = stableEventKey(item.event, item.eventIndex)
   const entries: ActivityEntry[] = []
-  if (item.event.acp.assistant_phase === 'commentary' && item.event.content) {
-    entries.push({ kind: 'commentary', text: item.event.content, key: `commentary-${eventKey}` })
-  }
   if (item.event.acp.thought) {
+    const eventKey = stableEventKey(item.event, item.eventIndex)
     entries.push({ kind: 'thought', text: item.event.acp.thought, key: `thought-${eventKey}` })
   }
   for (const call of item.event.acp.tool_calls ?? []) {
     entries.push({ kind: 'tool', call, key: toolActivityKey(item.event.acp.id, call.id) })
   }
   return entries
-}
-
-function pluginServer(entry: ActivityEntry) {
-  return entry.kind === 'tool' ? mcpInvocation(entry.call)?.server_id : undefined
 }
 
 // A tool event carries its call's latest state, so its sequence and time move
@@ -178,17 +161,16 @@ function invocationKey(session: string, mcp?: MCPInvocation) {
   return mcp?.invocation_id && JSON.stringify([session, mcp.server_id, mcp.tool, mcp.invocation_id])
 }
 
-// A mixed ACP snapshot keeps its answer, images and errors in the event.
-// Route its tools through the same grouping and widget matching as standalone calls.
 function splitActivity(item: TimelineItem): { row?: TimelineItem; activity?: ActivityEventItem } {
-  if (isActivityEvent(item)) return { activity: item }
-  if (item.kind !== 'event' || !item.event.acp?.tool_calls?.some((call) => call.mcp) || isParentChildACPEvent(item.event)) {
-    return { row: item }
+  if (!hasActivity(item)) return { row: item }
+  const { event } = item
+  const { acp } = event
+  if (!event.content && !acp.images?.length && !event.permission && !acp.error && !taskSurfaceFromEvent(event)) {
+    return { activity: item }
   }
-  const { acp } = item.event
   return {
-    row: { ...item, event: { ...item.event, acp: { ...acp, tool_calls: undefined } } },
-    activity: { ...item, showHeader: false, event: { ...item.event, content: undefined, acp: { ...acp, thought: undefined } } },
+    row: { ...item, event: { ...event, acp: { ...acp, thought: undefined, tool_calls: undefined } } },
+    activity: { ...item, showHeader: false },
   }
 }
 
@@ -227,7 +209,7 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
         activity = undefined
         continue
       }
-      if (!activity || sourceID !== id || pluginServer(activity.entries[0]) !== pluginServer(entry)) {
+      if (!activity || sourceID !== id) {
         activity = {
           kind: 'activity',
           entries: [],
@@ -332,22 +314,19 @@ export function isCollapsibleWork(
   pendingPermissionIds: Set<string>,
   latestTaskSurfaceIndex: Map<string, number>,
 ): boolean {
-  if (item.kind === 'activity') return !pluginServer(item.entries[0])
+  if (item.kind === 'activity') return true
   if (item.kind !== 'event') return false
   const event = item.event
-  if (event.type === 'artifact') return false
-  const phase = event.acp?.assistant_phase
-  if (phase === 'commentary') return true
-  if (phase === 'partial_answer' || phase === 'final_answer') return false
   if (event.type === 'acp_thought') return true
   if (event.type === 'permission_request') {
     return !event.permission?.questions?.length && !pendingPermissionIds.has(event.permission?.id ?? '')
   }
+  if (event.type === 'artifact' || event.content) return false
   const taskSurface = taskSurfaceFromEvent(event)
   if (taskSurface) {
     return event.acp ? latestTaskSurfaceIndex.get(event.acp.id) !== item.eventIndex : false
   }
-  return event.type === 'acp' && !event.content
+  return event.type === 'acp'
 }
 
 export function classifyTurnItems(
