@@ -1,4 +1,6 @@
-# Unified Plugins Architecture
+# Unified Plugins Architecture proposal
+
+Historical proposal. For current setup and supported formats, see [Writing a Jaz plugin](plugins.md).
 
 Unify Jaz’s **Connections** and **Plugins** into a single **Plugins** architecture and UI modelled after Claude Customize, Codex Plugins, and Antigravity Customizations. A **Plugin** is one portable bundle that can provide any combination of **connections (MCP or hardcoded Go integrations)**, **skills**, and **app views**, shared across local Jaz, Jaz Cloud, and Jaz Bots. **Settings → MCP servers** stays as its own dedicated section for user-added custom MCP servers.
 
@@ -9,7 +11,6 @@ Unify Jaz’s **Connections** and **Plugins** into a single **Plugins** architec
 - [Multi-ecosystem format compatibility](#multi-ecosystem-format-compatibility)
 - [Sources and marketplaces](#sources-and-marketplaces)
 - [Runtime delivery (Local, Cloud and Bots)](#runtime-delivery-local-cloud-and-bots)
-- [Unified Plugins UI](#unified-plugins-ui)
 - [Backend refactor map](#backend-refactor-map)
 - [Implementation plan and open decisions](#implementation-plan-and-open-decisions)
 
@@ -163,117 +164,6 @@ Every turn resolves one **effective plugin set** for `(org, actor, space, bot)`:
 - **Views & App State:** Replace direct `thread.Folder` disk scans (`os.OpenRoot`) with `plugins.StateStore` backed by `thread_plugin_state(thread_id, plugin_id, data_json, ui_state_json, revision)` in SQLite locally and Postgres in Cloud (with `If-Match` optimistic concurrency on UI saves such as query approvals). Update Tenders to write/read its view state through `show_view` / `StateStore` so `GET /v1/plugins/{id}/page` never touches disk and works with zero sandbox pods awake.
 - **Bots integration:** Each bot (`BotDetails`) has a **Plugins** setting—**All enabled plugins** (default) or **Selected plugins** (e.g. a sales bot can use `tenders`, `crm`, and `gmail:work`). Keeping bot plugin sets explicit mirrors Claude-style specialized bots and keeps each bot’s skills and tools focused.
 
-## Unified Plugins UI
-
-Merge **Connections** and **Plugins** into one **Plugins** surface modelled after Claude Customize, Codex Plugins, and Antigravity Customizations, while keeping **Settings → MCP servers** as its own separate section:
-
-~~~jaz-artifact Unified Plugins UI mockup
-<div style="font-family:var(--font-sans);color:var(--color-text-primary);background:var(--color-background-primary);border:1px solid var(--color-border-tertiary);border-radius:12px;overflow:hidden">
-<h2 class="sr-only">Mockup of the unified Jaz Plugins UI combining installed plugins, connections, and a rich detail panel with suggested prompts, tabs, and metadata.</h2>
-<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--color-border-tertiary)">
-  <div>
-    <div style="font-size:15px;font-weight:600">Plugins</div>
-    <div style="font-size:12px;color:var(--color-text-secondary);margin-top:2px">Connections, skills, tools and app views for Jaz and your bots.</div>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center">
-    <span style="font-size:12px;padding:5px 10px;border-radius:7px;background:var(--color-text-primary);color:var(--color-background-primary);font-weight:500"><i class="ti ti-git-branch" aria-hidden="true"></i> Add from Git</span>
-  </div>
-</div>
-<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--color-border-tertiary);background:var(--color-background-secondary)">
-  <div style="display:flex;gap:4px;background:var(--color-background-primary);padding:3px;border-radius:8px;border:1px solid var(--color-border-tertiary);font-size:12px">
-    <span style="padding:3px 10px;border-radius:6px;background:var(--color-background-secondary);font-weight:500">Installed <span style="color:var(--color-text-tertiary)">5</span></span>
-    <span style="padding:3px 10px;border-radius:6px;color:var(--color-text-secondary)">Browse <span style="color:var(--color-text-tertiary)">18</span></span>
-  </div>
-  <div style="flex:1;font-size:12px;color:var(--color-text-tertiary);background:var(--color-background-primary);border:1px solid var(--color-border-tertiary);border-radius:7px;padding:5px 10px"><i class="ti ti-search" aria-hidden="true"></i> Search plugins, skills, tools or accounts…</div>
-</div>
-<div style="display:grid;grid-template-columns:1.1fr 1.15fr;min-height:310px">
-  <div style="padding:12px 14px;border-right:1px solid var(--color-border-tertiary);display:flex;flex-direction:column;gap:8px">
-    <div style="font-size:11px;font-weight:600;color:var(--color-text-tertiary);text-transform:uppercase;letter-spacing:.04em">Enabled</div>
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;background:var(--color-background-secondary);border:1px solid var(--color-border-secondary)">
-      <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-warning);color:var(--color-text-warning);display:grid;place-items:center;font-size:14px"><i class="ti ti-layers-subtract" aria-hidden="true"></i></span>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">Base44 <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">GitHub</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)">12 skills · base44/skills</div>
-      </div>
-      <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--color-border-tertiary)">
-      <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-danger);color:var(--color-text-danger);display:grid;place-items:center;font-size:14px"><i class="ti ti-mail" aria-hidden="true"></i></span>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">Gmail <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">Built-in</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)"><span style="color:var(--color-text-success)">●</span> work · personal · 9 tools · Sync</div>
-      </div>
-      <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--color-border-tertiary)">
-      <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-info);color:var(--color-text-info);display:grid;place-items:center;font-size:14px"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i></span>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">Tenders <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">Org</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)">2 skills · App page</div>
-      </div>
-      <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--color-border-tertiary)">
-      <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-success);color:var(--color-text-success);display:grid;place-items:center;font-size:14px"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i></span>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">WhatsApp <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">Device</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)"><span style="color:var(--color-text-success)">●</span> MacBook Pro · QR connected</div>
-      </div>
-      <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--color-border-tertiary)">
-      <span style="width:28px;height:28px;border-radius:7px;background:var(--color-background-secondary);color:var(--color-text-secondary);display:grid;place-items:center;font-size:14px"><i class="ti ti-plug" aria-hidden="true"></i></span>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">Granola <span style="font-size:11px;color:var(--color-text-tertiary);font-weight:400">GitHub</span></div>
-        <div style="font-size:11px;color:var(--color-text-secondary)"><span style="color:var(--color-text-success)">●</span> Connected · Meetings</div>
-      </div>
-      <span style="width:28px;height:16px;border-radius:99px;background:var(--color-text-success);position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff"></span></span>
-    </div>
-  </div>
-  <div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-      <div>
-        <div style="font-size:16px;font-weight:600">Base44</div>
-        <div style="font-size:11px;color:var(--color-text-tertiary);margin-top:2px">base44/skills · 1.0.0-beta.1 · 9a2e41bc</div>
-      </div>
-      <div style="display:flex;gap:6px">
-        <span style="font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid var(--color-border-secondary)">Update</span>
-        <span style="font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid var(--color-border-secondary);color:var(--color-text-danger)">Remove</span>
-      </div>
-    </div>
-    <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.45">Build and deploy Base44 full-stack apps: CLI project management, SDK development, and production troubleshooting.</div>
-    <div style="border:1px solid var(--color-border-tertiary);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;background:var(--color-background-secondary);font-size:11px">
-      <div><i class="ti ti-arrow-up-right" aria-hidden="true"></i> Create a new Base44 app with a Task entity and deploy it</div>
-      <div><i class="ti ti-arrow-up-right" aria-hidden="true"></i> Add a backend function that sends a welcome email</div>
-      <div><i class="ti ti-arrow-up-right" aria-hidden="true"></i> Check my Base44 function logs and find why requests fail</div>
-    </div>
-    <div style="display:flex;gap:6px;font-size:11px">
-      <span style="padding:3px 9px;border-radius:99px;background:var(--color-background-secondary);border:1px solid var(--color-border-secondary);font-weight:500">Overview</span>
-      <span style="padding:3px 9px;border-radius:99px;color:var(--color-text-secondary)">Skills 12</span>
-      <span style="padding:3px 9px;border-radius:99px;color:var(--color-text-secondary)">Bots</span>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:4px;font-size:11px">
-      <div><span style="font-weight:600">/base44-cli</span> <span style="color:var(--color-text-secondary)">Resource config, entities, deploy</span></div>
-      <div><span style="font-weight:600">/base44-sdk</span> <span style="color:var(--color-text-secondary)">Client SDK and backend services</span></div>
-      <div><span style="font-weight:600">/base44-troubleshooter</span> <span style="color:var(--color-text-secondary)">Function logs and workflow runs</span></div>
-    </div>
-    <div style="border-top:1px solid var(--color-border-tertiary);padding-top:8px;display:flex;justify-content:space-between;font-size:11px;color:var(--color-text-tertiary)">
-      <span>Developer: <strong style="color:var(--color-text-primary);font-weight:500">base44</strong></span>
-      <span>Website ↗ · Repository ↗</span>
-    </div>
-  </div>
-</div>
-</div>
-~~~
-
-### Key UI surfaces
-
-- **Installed | Browse + Search:** `Installed` lists enabled and connected plugins with an inline enable/disable switch. `Browse` shows built-in connectors and subscribed GitHub marketplaces by category with 1-click **Add** or **Connect**.
-- **Separate `MCP servers` Settings section:** Kept as it is today for user-added custom HTTP/stdio MCP servers.
-- **Unified Detail view (`Overview` | `Skills` | `Tools` | `Accounts` | `Bots`):** Shows only the tabs/sections relevant to that plugin—clickable suggested prompts (starting a new thread), accounts & QR/OAuth management, skill list, tool inspector, pinned sidebar page link, update/remove controls, and developer/version/website/repository metadata.
-- **Unified NavRail:** Renders enabled plugins that expose a page/app entrypoint (whether HTML `views/` or MCP global app) from one list, and removes the `+` button from the NavRail. **Plugins** lives in Settings.
-- **Onboarding & iOS:** Onboarding reuses `/v1/plugins` filtered to starter plugins; iOS updates to the same `/v1/plugins` response shape in Step 4.
-
 ## Backend refactor map
 
 Keep imports strictly one-way (`server` → `httpapi/plugins` → `internal/plugins` → `storage`) and delete duplicated layers outright (no legacy compatibility shims):
@@ -295,7 +185,7 @@ Keep imports strictly one-way (`server` → `httpapi/plugins` → `internal/plug
 - [ ] **Step 1 — Unified manifest normalizer & Go cleanup (`backend/internal/plugins`, `backend/internal/connections`):** Support Codex, Claude, Antigravity, and Cursor manifests + `mcp_config.json` + safe in-repo symlinks (drop `extensions["chat.jaz"]`, ZIP upload, and `skills/sync.go`). Expose the 6 hardcoded Go integrations (`whatsapp`, `telegram`, `gmail`, `calendar`, `drive`, `slack`) as built-in plugins; delete `deployink`, `granola`, `zoom`, `jazapps`, `connections/catalog.go`, `remote_mcp.go`, and `integrations.Plugin`.
 - [ ] **Step 2 — Official Jaz Marketplace repo & storage (`jaz-plugins` repo, `tasks`/`crm` repos, `storage`):** Publish `tasks` and `crm` plugins in their own repos and create the default Official Jaz Marketplace `marketplace.json` referencing `tasks`, `crm`, `zoom` (upstream), `granola`, etc. Add SQLite tables for `plugin_sources`, `plugin_state`, and `thread_plugin_state`, background `ls-remote`/ETag index refresh, `StateStore`, and `EffectiveSet`.
 - [ ] **Step 3 — Unified `/v1/plugins` API, MCP proxy, Bots & Tenders (`httpapi/plugins`, `app/mcp.go`, `bots`, `tenders`):** Delete `/v1/connections/*` routes (keep `/v1/mcp/servers`); wire enabled plugins + custom MCP servers through the MCP reader; replace `connections_search` with `plugins_search`; add `bot_plugins` scoping (defaulting new bots to all enabled plugins); migrate Tenders to the clean manifest and `StateStore`.
-- [ ] **Step 4 — Unified Plugins UI & NavRail (`frontend` + iOS):** Replace Settings `Connections` + `Plugins` with the unified Plugins hub (`Installed` / `Browse`, `Add from Git`, rich detail view, toggles) while keeping Settings `MCP servers` separate; add per-bot plugin picker in `BotDetails` and unify `NavRail`.
+- [ ] **Step 4 — Plugins across clients.** Check the [Plugins panel](../frontend/src/renderer/src/components/settings/PluginsSettings.tsx), iOS, bot selection and navigation against the shared catalog.
 - [ ] **Step 5 — Cloud storage & snapshot wiring (`jaz-cloud`):** Implement Postgres `org_plugin_sources`, `org_plugins`, `thread_plugin_state`, `connector_tool_catalog`, S3 content-addressed plugin cache, and `--cloud-skills-snapshot` compiler behind the same `plugins` interfaces.
 
 ### Decisions

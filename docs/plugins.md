@@ -1,10 +1,10 @@
 # Writing a Jaz plugin
 
-A plugin is a folder installed from Settings → Plugins using a Git repository or ZIP, or copied into the runtime's `plugins/<name>/` directory. A repository can contain several plugins. Installing the same name replaces that plugin.
+Connect a plugin from a Git repository in **Settings → Plugins**. Local Jaz also reads folders under `plugins/<name>/` in its runtime directory. A repository can contain several plugins. Connecting one with the same name replaces the existing package.
 
 ## Repository installation and updates
 
-Choose **Add plugin**, enter GitHub `owner/repo` or a Git URL, and optionally choose a branch, tag or commit. Standard HTTPS, SSH, file URLs and backend-local repository paths use the backend machine’s existing Git access. Git runs without interactive credential prompts or checkout hooks; URLs containing passwords or query parameters are rejected. Private repositories must already be accessible to that machine. **Choose ZIP** and ZIP drops remain available.
+Choose **Add → Connect plugin** and enter GitHub `owner/repo` or a Git URL. Optionally select a branch, tag, commit, subpath or automatic updates. Choose **Connect** only for trusted sources. Standard HTTPS, SSH, file URLs and backend-local repository paths use the backend machine’s existing Git access. Git runs without interactive credential prompts or checkout hooks. URLs containing passwords or query parameters are rejected. Private repositories must already be accessible to that machine.
 
 Jaz Local reads the first `marketplace.json` it finds in `.agents/plugins/`, `.claude-plugin/` or `.cursor-plugin/`, then includes `.jaz-plugin/marketplace.json` if present. Plugin names must be unique across both files. Without a marketplace, Jaz discovers plugin folders throughout the repository.
 
@@ -12,7 +12,7 @@ Local and Cloud both load the [official marketplace](https://github.com/gluonfie
 
 Custom Local marketplaces can also use `{ "source": "local", "path": "./plugins/example" }` or reference external packages using `github`, `git` or `git-subdir` sources. Jaz skips unsupported source types and reports their names.
 
-Repository, ref and resolved commit appear beside each plugin’s version. **Update** fetches that source and replaces only that plugin. Source records live in the runtime’s `plugin-sources.json`, outside plugin folders. ZIP replacement clears that plugin’s source and Update action.
+Open the plugin details to see its source. Use **Check update** or **Update** for a plugin connected from Git. Local Jaz stores marketplace sources by workspace in [SQLite](../backend/internal/storage/sqlite/plugins.go).
 
 Packages are fully staged and validated before publication. Replacement moves the previous package aside, publishes the new package and source, and restores the previous package on failure. Store readers see coherent package/source records. Installation, update and removal respond after publication and refresh the changed MCP servers in the background, so changed code reconnects even when its server config stays the same. Settings status and App entrypoints refresh within five seconds once connected.
 
@@ -100,7 +100,7 @@ Portable remote endpoints require HTTPS except for loopback hosts. Configured he
 
 Claude/Codex layouts load `.mcp.json`, then manifest `mcpServers` JSON paths or inline maps in order. Later names replace earlier ones. Legacy `type: "http"` means Streamable HTTP. These configs expand `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, environment references and `${VAR:-default}` in commands, arguments, environment values, URLs and headers. MCP bundles and executable credential helpers are not loaded.
 
-Settings → Plugins lists server names and per-server configuration diagnostics. Derived servers are managed by their plugin; edit or remove the package to change them. ZIP install/replacement/removal refreshes tools and MCP Apps before the request completes. Direct filesystem changes are read on the next MCP reconnect or server restart. Configurations are not copied into saved MCP settings. An invalid server does not prevent the plugin’s other components from loading.
+Plugin details list each MCP server and its transport. The plugin manages its own servers. Edit the package to change them. Jaz reads direct filesystem changes on the next MCP reconnect or server restart. Configurations stay separate from saved MCP settings. An invalid server does not prevent the plugin’s other components from loading.
 
 ## Views and pages
 
