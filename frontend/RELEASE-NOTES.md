@@ -1,8 +1,10 @@
-# v0.0.358
+# v0.0.359
 
-Changes since v0.0.357
+Changes since v0.0.358
 
-- Keep your place in chat when message history refreshes or a turn collapses.
-- Follow live dictation more easily with a clearer transcript and recording controls.
-- Home stays more responsive while animated backgrounds are running.
+- Answer open task questions in the bot’s Details panel under Waiting on you.
+- Open bot threads and artifacts in the side panel and return to the Details tab you were using.
+- Change the viewing angle of a CAD model with the interactive cube or keyboard shortcuts.
+- Turn on Experimental features in Settings > General to try the Jaz agent in local chats.
+- Keep skills available when you resume an Antigravity session.
 - Bug fixes and UI improvements.
