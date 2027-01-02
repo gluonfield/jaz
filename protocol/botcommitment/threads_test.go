@@ -31,8 +31,11 @@ func TestBotThreadRows(t *testing.T) {
 		Questions: map[string][]protocol.Event{"bot": {ambiguous, directed, {Type: "room_message", Seq: 3}}},
 	}
 	page := facts.Page("bot", 1)
-	if !page.More || len(page.Threads) != 3 || len(page.Questions) != 1 || page.Questions[0].Seq != 1 || !page.Threads[0].Reviewing || page.Threads[2].Section != "resolved" {
+	if !page.More || len(page.Threads) != 3 || len(page.Questions) != 1 || page.Questions[0].Seq != 1 || page.Threads[2].Section != "resolved" {
 		t.Fatalf("history or ambiguous question: %+v", page)
+	}
+	if a := page.Threads[0]; a.Section != "waiting" || a.Reviewing || len(a.Questions) != 0 {
+		t.Fatalf("an idle sibling should wait without duplicating the shared form: %+v", a)
 	}
 	row := page.Threads[1]
 	if row.Section != "waiting" || len(row.Questions) != 1 || row.Questions[0].SessionID != "bot" || row.Questions[0].Permission.ID != "second" {
@@ -43,6 +46,42 @@ func TestBotThreadRows(t *testing.T) {
 	page = facts.Page("bot", 2)
 	if page.More || len(page.Questions) != 1 || page.Threads[1].Section != "working" || page.Threads[3].Section != "stopped" {
 		t.Fatalf("after chat answer: %+v", page)
+	}
+}
+
+func TestWaitingThreadsDoNotConsumeHistory(t *testing.T) {
+	facts := ThreadFacts{
+		Workers: []Thread{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d", Moving: true}, {ID: "e"}, {ID: "f"}},
+		Assignments: []Assignment{
+			{ThreadID: "a", ID: 1, Status: Completed, ClosedMS: 1},
+			{ThreadID: "a", ID: 2, Status: WaitingForUser, QuestionSeq: 7},
+			{ThreadID: "a", ID: 3, Status: WaitingForUser, QuestionSeq: 8},
+			{ThreadID: "a", ID: 8, Status: WaitingForUser, QuestionSeq: 7},
+			{ThreadID: "b", ID: 2, Status: WaitingForUser, QuestionSeq: 7},
+			{ThreadID: "c", ID: 4, Status: WaitingForUser, QuestionSeq: 9},
+			{ThreadID: "d", ID: 5, Status: WaitingForUser, QuestionSeq: 8},
+			{ThreadID: "e", ID: 6, Status: InProgress},
+			{ThreadID: "f", ID: 7, Status: Completed, ClosedMS: 2, QuestionSeq: 7},
+			{ThreadID: "f", ID: 9, Status: WaitingForUser, ClosedMS: 3, QuestionSeq: 8},
+		},
+		Questions: map[string][]protocol.Event{"bot": {
+			{SessionID: "bot", Seq: 8, Type: "room_message", RoomMessage: &protocol.RoomMessageEvent{Speaker: "bot", Text: "When?"}},
+			{SessionID: "bot", Seq: 7, Type: "room_message", RoomMessage: &protocol.RoomMessageEvent{Speaker: "bot", Text: "Where?"}},
+			{SessionID: "bot", Seq: 9, Type: "room_message", RoomMessage: &protocol.RoomMessageEvent{Speaker: "user", Text: "Unrelated"}},
+		}},
+	}
+	page := facts.Page("bot", 1)
+	if page.More || len(page.Questions) != 0 || len(page.Threads) != 6 {
+		t.Fatalf("wrong history or duplicate questions: %+v", page)
+	}
+	for i, want := range []string{"waiting", "waiting", "waiting", "working", "working", "resolved"} {
+		row := page.Threads[i]
+		if row.Section != want || row.Reviewing != (row.ID == "e") || len(row.Questions) != []int{2, 1, 0, 0, 0, 0}[i] {
+			t.Fatalf("unexpected thread: %+v", row)
+		}
+	}
+	if q := page.Threads[0].Questions; q[0].Seq != 7 || q[1].Seq != 8 {
+		t.Fatalf("wrong question order: %+v", q)
 	}
 }
 

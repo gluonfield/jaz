@@ -26,39 +26,17 @@ type Assignment struct {
 }
 
 func (facts ThreadFacts) Page(bot string, limit int) protocol.BotThreadPage {
-	tasks := make(map[string][]Assignment, len(facts.Workers))
-	for _, worker := range facts.Workers {
-		tasks[worker.ID] = nil
-	}
-	targets := make(map[int64][]string)
+	tasks := make(map[string][]Assignment)
 	for _, a := range facts.Assignments {
-		if _, visible := tasks[a.ThreadID]; !visible {
-			continue
-		}
 		tasks[a.ThreadID] = append(tasks[a.ThreadID], a)
-		if a.Status == WaitingForUser && a.QuestionSeq != 0 {
-			targets[a.QuestionSeq] = append(targets[a.QuestionSeq], a.ThreadID)
-		}
 	}
-	forms := make(map[string][]protocol.SessionEvent)
-	for owner, events := range facts.Questions {
-		for _, event := range protocol.BotQuestions(events, owner, nil) {
-			id := owner
-			if owner == bot {
-				if err := event.Permission.BindWorker(targets[event.Seq]); err != nil {
-					event.Permission.WorkerThreadID = ""
-				}
-				id = cmp.Or(event.Permission.WorkerThreadID, owner)
-			}
-			forms[id] = append(forms[id], event.Wire(nil))
-		}
-	}
-	page := protocol.BotThreadPage{Threads: make([]protocol.BotThreadRow, 0, min(limit, len(facts.Workers))), Questions: forms[bot]}
+	questions := facts.threadQuestions(bot, tasks)
+	page := protocol.BotThreadPage{Threads: make([]protocol.BotThreadRow, 0, min(limit, len(facts.Workers))), Questions: questions[bot]}
 	slices.SortFunc(facts.Workers, func(a, b Thread) int {
 		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID))
 	})
 	for _, w := range facts.Workers {
-		row := w.row(tasks[w.ID], forms[w.ID])
+		row := w.row(tasks[w.ID], questions[w.ID])
 		if row.Section == "resolved" || row.Section == "stopped" {
 			if limit <= 0 {
 				page.More = true
@@ -71,17 +49,61 @@ func (facts ThreadFacts) Page(bot string, limit int) protocol.BotThreadPage {
 	return page
 }
 
+func (a Assignment) waiting() bool {
+	return a.Status == WaitingForUser && a.ClosedMS == 0
+}
+
+func (facts ThreadFacts) threadQuestions(bot string, tasks map[string][]Assignment) map[string][]protocol.SessionEvent {
+	targets := make(map[int64][]string)
+	for _, w := range facts.Workers {
+		for _, a := range tasks[w.ID] {
+			if a.waiting() && a.QuestionSeq > 0 && !slices.Contains(targets[a.QuestionSeq], w.ID) {
+				targets[a.QuestionSeq] = append(targets[a.QuestionSeq], w.ID)
+			}
+		}
+	}
+	questions := make(map[string][]protocol.SessionEvent)
+	for _, event := range facts.Questions[bot] {
+		m := event.RoomMessage
+		if event.Type != protocol.TypeRoomMessage || event.SessionID != bot || m == nil || m.Speaker != "bot" || m.Text == "" {
+			continue
+		}
+		for _, id := range targets[event.Seq] {
+			questions[id] = append(questions[id], event.Wire(nil))
+		}
+	}
+	for owner, events := range facts.Questions {
+		for _, event := range protocol.BotQuestions(events, owner, nil) {
+			id := owner
+			if owner == bot {
+				if err := event.Permission.BindWorker(targets[event.Seq]); err != nil {
+					event.Permission.WorkerThreadID = ""
+				}
+				id = cmp.Or(event.Permission.WorkerThreadID, owner)
+			}
+			questions[id] = append(questions[id], event.Wire(nil))
+		}
+	}
+	return questions
+}
+
 func (w Thread) row(tasks []Assignment, questions []protocol.SessionEvent) protocol.BotThreadRow {
+	moving := !w.Archived && (w.Moving || w.Status == "running" || w.Status == "queued")
+	if moving {
+		questions = slices.DeleteFunc(questions, func(q protocol.SessionEvent) bool { return q.Type == protocol.TypeRoomMessage })
+	}
 	row := protocol.BotThreadRow{ID: w.ID, Title: w.Title, Description: w.Description, UpdatedAt: w.UpdatedAt, Questions: questions}
 	if len(tasks) == 1 && row.Description == "" && tasks[0].Name != w.Title {
 		row.Description = tasks[0].Name
 	}
-	var active, stopped bool
+	var working, waiting, stopped bool
 	var latest Assignment
 	for _, task := range tasks {
 		switch {
-		case editable(task.Status):
-			active = true
+		case task.waiting():
+			waiting = true
+		case active(task.Status):
+			working = true
 		case task.Status == Stopped:
 			stopped = true
 		default:
@@ -90,16 +112,15 @@ func (w Thread) row(tasks []Assignment, questions []protocol.SessionEvent) proto
 			}
 		}
 	}
-	moving := !w.Archived && (w.Moving || w.Status == "running" || w.Status == "queued")
 	switch {
-	case len(questions) > 0:
-		slices.SortFunc(questions, func(a, b protocol.SessionEvent) int {
+	case len(row.Questions) > 0 || waiting && !moving:
+		slices.SortFunc(row.Questions, func(a, b protocol.SessionEvent) int {
 			return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.SessionID, b.SessionID), cmp.Compare(a.Seq, b.Seq))
 		})
 		row.Section = "waiting"
-	case moving || active:
+	case moving || working:
 		row.Section = "working"
-		row.Reviewing = active && !moving
+		row.Reviewing = !moving
 	case stopped || latest.Status == Cancelled || w.Status == "interrupted" || w.Status == "failed" || w.Status == "error":
 		row.Section = "stopped"
 	default:
