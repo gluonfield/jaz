@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	mcpapi "github.com/gluonfield/jaz/backend/internal/httpapi/mcp"
 	"github.com/gluonfield/jaz/backend/internal/plugins"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/oauthcallback"
 )
 
 type MCPRuntime interface {
@@ -125,15 +125,15 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) OAuthCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if h.service.OAuth() == nil {
-		writeCallbackHTML(w, http.StatusServiceUnavailable, "Connection failed", "OAuth is not configured.", false)
+		oauthcallback.Failed(w, http.StatusServiceUnavailable, "OAuth is not configured.")
 		return
 	}
 	if err := h.service.OAuth().Callback(r.Context(), q.Get("state"), q.Get("code"), q.Get("error")); err != nil {
-		writeCallbackHTML(w, http.StatusBadRequest, "Connection failed", err.Error(), false)
+		oauthcallback.Failed(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	h.refreshMCP()
-	writeCallbackHTML(w, http.StatusOK, "Connected", "You can close this tab and return to Jaz.", true)
+	oauthcallback.Connected(w)
 }
 
 func (h *Handler) DisconnectAccount(w http.ResponseWriter, r *http.Request) {
@@ -317,16 +317,6 @@ func (h *Handler) refreshMCP() {
 	if h.runtime != nil {
 		go h.runtime.Refresh(context.Background())
 	}
-}
-
-func writeCallbackHTML(w http.ResponseWriter, status int, title, message string, autoClose bool) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	script := ""
-	if autoClose {
-		script = `<script>setTimeout(function(){window.close()},1200)</script>`
-	}
-	_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>Jaz</title></head><body style="font-family:-apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#333;background:#fff"><main style="width:min(640px,calc(100vw - 48px));text-align:center"><h2 style="margin:0 0 10px;font-size:22px;font-weight:600">` + html.EscapeString(title) + `</h2><p style="margin:0;color:#666;font-size:14px;line-height:1.5">` + html.EscapeString(message) + `</p></main>` + script + `</body></html>`))
 }
 
 func statusFor(err error) int {

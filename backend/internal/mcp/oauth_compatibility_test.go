@@ -378,6 +378,9 @@ func TestOAuthCallbackAndRefreshCompatibility(t *testing.T) {
 				if response.StatusCode != http.StatusBadRequest {
 					t.Fatalf("loopback callback accepted wrong state: status = %d", response.StatusCode)
 				}
+				if !strings.HasPrefix(response.Header.Get("Content-Type"), "text/html") {
+					t.Fatal("loopback rejection did not return a browser page")
+				}
 			}
 			if duplicate := manager.Authorize(ctx, server, options); duplicate.AuthURL != status.AuthURL {
 				t.Fatalf("overlapping sign-in = %+v", duplicate)

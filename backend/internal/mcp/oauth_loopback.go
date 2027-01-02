@@ -2,11 +2,11 @@ package mcp
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/gluonfield/jaz/backend/internal/mcpconfig"
+	"github.com/gluonfield/jaz/protocol/oauthcallback"
 )
 
 func (r *callbackReceiver) serveLoopback(ctx context.Context, state string) {
@@ -16,21 +16,18 @@ func (r *callbackReceiver) serveLoopback(ctx context.Context, state string) {
 			http.NotFound(w, req)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
 		q := req.URL.Query()
 		if q.Get("state") != state || ctx.Err() != nil || !r.pending.claimCallback() {
-			http.Error(w, "Invalid or expired authorization state", http.StatusBadRequest)
+			oauthcallback.Failed(w, http.StatusBadRequest, "Invalid or expired authorization state")
 			return
 		}
 		_ = r.loopback.Close()
 		response := mcpconfig.AuthorizationResponse{State: q.Get("state"), Code: q.Get("code"), Issuer: q.Get("iss"), Error: q.Get("error")}
 		if err := r.pending.accept(req.Context(), response); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			oauthcallback.Failed(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<!doctype html><html lang="en"><title>Connected to Jaz</title><p>Connected. You can close this tab and return to Jaz.</p></html>`)
+		oauthcallback.Connected(w)
 	})}
 	context.AfterFunc(ctx, func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

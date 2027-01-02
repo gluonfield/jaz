@@ -6,6 +6,7 @@ import (
 
 	"github.com/gluonfield/jaz/backend/internal/httpapi"
 	core "github.com/gluonfield/jaz/backend/internal/m365copilot"
+	"github.com/gluonfield/jaz/protocol/oauthcallback"
 )
 
 type Handler struct {
@@ -30,8 +31,8 @@ func CallbackURL(r *http.Request, publicBaseURL string) string {
 func (h *Handler) Callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if err := h.auth.CompleteCallback(r.Context(), q.Get("state"), q.Get("code"), q.Get("error"), q.Get("error_description")); err != nil {
-		httpapi.WriteOAuthCallbackHTML(w, http.StatusBadRequest, "Connection failed", err.Error(), false)
+		oauthcallback.Failed(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpapi.WriteOAuthCallbackHTML(w, http.StatusOK, "Connected", "You can close this tab and return to Jaz.", true)
+	oauthcallback.Connected(w)
 }

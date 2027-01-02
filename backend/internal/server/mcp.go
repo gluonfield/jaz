@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"html"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	mcpconfig "github.com/gluonfield/jaz/backend/internal/mcpconfig"
 	"github.com/gluonfield/jaz/backend/internal/mcpsession"
 	"github.com/gluonfield/jaz/backend/internal/storage"
+	"github.com/gluonfield/jaz/protocol/oauthcallback"
 )
 
 const mcpOAuthCallbackPath = mcpconfig.OAuthCallbackPath
@@ -220,30 +220,20 @@ func (s *Server) handleMCPServerPostAction(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	runtime, ok := s.MCP.(mcpOAuthCallbackRuntime)
 	if !ok || runtime == nil {
-		writeMCPOAuthCallbackHTML(w, http.StatusServiceUnavailable, "Connection failed", "MCP runtime is not configured", false)
+		oauthcallback.Failed(w, http.StatusServiceUnavailable, "MCP runtime is not configured")
 		return
 	}
 	q := r.URL.Query()
 	failure := q.Get("error")
 	if err := runtime.CompleteAuthorization(r.Context(), mcpconfig.AuthorizationResponse{State: q.Get("state"), Code: q.Get("code"), Issuer: q.Get("iss"), Error: failure}); err != nil {
-		writeMCPOAuthCallbackHTML(w, http.StatusBadRequest, "Connection failed", err.Error(), false)
+		oauthcallback.Failed(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if failure != "" {
-		writeMCPOAuthCallbackHTML(w, http.StatusBadRequest, "Connection failed", "Authorization was rejected: "+failure, false)
+		oauthcallback.Failed(w, http.StatusBadRequest, "Authorization was rejected: "+failure)
 		return
 	}
-	writeMCPOAuthCallbackHTML(w, http.StatusOK, "Connected", "You can close this tab and return to Jaz.", true)
-}
-
-func writeMCPOAuthCallbackHTML(w http.ResponseWriter, status int, title, message string, autoClose bool) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	script := ""
-	if autoClose {
-		script = `<script>setTimeout(function(){window.close()},1200)</script>`
-	}
-	_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>Jaz</title></head><body style="font-family:-apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#333;background:#fff"><main style="width:min(640px,calc(100vw - 48px));text-align:center"><h2 style="margin:0 0 10px;font-size:22px;font-weight:600">` + html.EscapeString(title) + `</h2><p style="margin:0;color:#666;font-size:14px;line-height:1.5">` + html.EscapeString(message) + `</p></main>` + script + `</body></html>`))
+	oauthcallback.Connected(w)
 }
 
 // refreshMCPServer checks a server whose settings changed in the background,
