@@ -31,10 +31,10 @@ func TestPrefixScopesRoleAndSurface(t *testing.T) {
 			check(role == Thread, "wait_threads", "list_agent_options")
 			check(surface != Canvas, "widget_guide", "widgetkit", "widget.json", "create_artifact")
 			check(surface == Chat, "show_widget", "small targeted diffs", "Never rewrite or resend full inline HTML", "`paths`")
-			check(surface == Chat, "save: true", "target_app_id", "web-artifacts-builder")
+			check(surface == Chat, "save: true", "target_app_id", "only when the user explicitly asks to create an artifact", "normal files on disk")
 			check(surface == Widget, "## Board app")
 			check(surface == Canvas, "canvas.json", "layout.json")
-			check(false, "prepare_app_draft", "publish_artifact", "show_artifact", "artifact_guide", "publish_app", "visualize_", "visualise_", "`create_file`")
+			check(false, "web-artifacts-builder", "prepare_app_draft", "publish_artifact", "show_artifact", "artifact_guide", "publish_app", "visualize_", "visualise_", "`create_file`")
 		}
 	}
 }

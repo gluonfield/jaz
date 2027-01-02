@@ -188,7 +188,7 @@
     }
   },
   "show_widget": {
-    "description": "Shows a visual explanation inline in chat as finished SVG or an HTML fragment for the 680px chat column. Use this by default for diagrams, charts, timelines, interactive explainers, and mockups that illustrate your answer. Call widget_guide before the first widget in a turn. Use create_artifact for a standalone page or an explicit request to keep the widget.",
+    "description": "Shows a visual explanation inline in chat as finished SVG or an HTML fragment for the 680px chat column. Use this by default for diagrams, charts, timelines, interactive explainers, and mockups that illustrate your answer. Call widget_guide before the first widget in a turn.",
     "inputSchema": {
       "type": "object",
       "required": ["loading_messages", "title", "html"],
@@ -206,13 +206,13 @@
         },
         "html": {
           "type": "string",
-          "description": "Raw SVG or an HTML fragment for the chat column. A whole page belongs in create_artifact."
+          "description": "Raw SVG or an HTML fragment for the chat column."
         }
       }
     }
   },
   "create_artifact": {
-    "description": "Create, publish, save, share or install an app, artifact, game, dashboard, page or document. It opens in the chat side panel as a private thread artifact. Use show_widget for visual explanations and diagrams in your answer. Use this tool to install app bundles or save a dashboard as an artifact. Set save only when the user asks to save, keep, share or install it. Bundles containing widget.json are saved automatically. With widget_guide's widgetkit module, include both index.html and widget.json for Home Screen and Mac widgets. Reuse target_app_id or a stable key when iterating. Elevated capabilities wait for user approval.",
+    "description": "Use only when the user explicitly asks to create an artifact or to save, share, or install a reusable app or widget. Do not call it just for a website, React app, React project, or HTML page. Keep those as normal files on disk. Artifacts open privately in the chat side panel. To save an inline widget, pass its code unchanged. For Home Screen or Mac widgets, request widgetkit from widget_guide and include both index.html and widget.json. These bundles auto-save. Reuse target_app_id or a stable key for updates. Elevated capabilities require user approval.",
     "inputSchema": {
       "type": "object",
       "required": ["title"],
@@ -237,7 +237,7 @@
         },
         "html": {
           "type": "string",
-          "description": "A whole self-contained HTML page that fills any width: a fluid root with no pixel width, reading content in a max-width container with side padding, and grids that collapse to one column when narrow. Jaz adds theme variables such as var(--color-text-primary) and var(--color-background-primary) and no element styles. For a complex page with state, routing or many components, build it with the web-artifacts-builder skill and pass its bundled HTML. To save a widget, pass its code unchanged."
+          "description": "Self-contained HTML with a fluid root, padded reading width and grids that collapse on narrow screens. Jaz provides theme variables such as var(--color-text-primary) and var(--color-background-primary) and no element styles."
         },
         "markdown": {
           "type": "string",
@@ -269,7 +269,7 @@
         },
         "save": {
           "type": "boolean",
-          "description": "Save privately to Artifacts when the user asks to save, keep, share or install. Defaults to false. Existing saved artifacts stay saved."
+          "description": "Save privately to Artifacts only for save, share, or install requests. Defaults to false. Existing saved artifacts stay saved."
         },
         "target_app_id": {
           "type": "string",

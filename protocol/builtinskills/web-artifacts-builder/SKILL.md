@@ -1,6 +1,6 @@
 ---
 name: web-artifacts-builder
-description: Build a self-contained Jaz artifact with React, TypeScript, Tailwind CSS and shadcn/ui. Use for pages with state, routing or many components. Simple HTML pages can go straight to create_artifact.
+description: Build a self-contained React bundle only for an explicitly requested Jaz artifact with complex state, routing or many components.
 license: Apache-2.0 (LICENSE.txt)
 ---
 
