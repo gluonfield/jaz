@@ -139,6 +139,13 @@ Object.assign(window, {
     await until(() => button('Hide sidebar'))
     button('New tab')!.click()
     await until(() => button('Close New tab') && button('Show sidebar'))
+    await expand()
+    button('Details')!.click()
+    await until(() => button('Details')?.getAttribute('aria-pressed') === 'true')
+    await settleLayout()
+    if (!main.checkVisibility() || button('Expand side panel') || button('Exit full view')) {
+      throw new Error('Overview must restore the split without full view controls')
+    }
     return { hidden, fillsRow, exitText, exitFits, splitText, restored, reachable, rerenders, loads, mounted: frame.isConnected, widths: widths.size, chatWidths: chatWidths.size }
   },
 })

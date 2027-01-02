@@ -1,5 +1,5 @@
 import { Maximize2, Minimize2 } from 'lucide-react'
-import { Activity, useContext, useState, type ReactNode } from 'react'
+import { Activity, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { IconSwap } from '@/components/ui/IconSwap'
 import { SidePanelExpansion } from '@/lib/sidePanelSlot'
@@ -167,6 +167,10 @@ export function SidePanel({
 function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSidePanelState>; overviewLabel?: string }) {
   const expansion = useContext(SidePanelExpansion)
   const expanded = expansion?.expanded
+  const setExpanded = panel.open && panel.mode === 'tabs' ? expansion?.setExpanded : undefined
+  useLayoutEffect(() => {
+    if (setExpanded) return () => setExpanded(false)
+  }, [setExpanded])
   const label = expanded ? 'Exit full view' : 'Expand side panel'
   return (
     <div className="titlebar-drag flex h-[52px] shrink-0 items-center justify-end gap-1 px-2">
@@ -183,13 +187,13 @@ function PanelHeader({ panel, overviewLabel }: { panel: ReturnType<typeof useSid
       /> : null}
       {panel.open && (
         <div className="flex shrink-0 items-center gap-1">
-          {expansion && (
+          {setExpanded && (
             <Button
               size="sm"
               className={expanded ? 'h-10! whitespace-nowrap' : 'size-7! rounded-lg! px-0! pointer-coarse:size-10!'}
               aria-label={label}
               title={label}
-              onClick={() => expansion.setExpanded(!expanded)}
+              onClick={() => setExpanded(!expanded)}
             >
               <span className="grid"><IconSwap id={label}>{expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconSwap></span>
               {expanded && label}

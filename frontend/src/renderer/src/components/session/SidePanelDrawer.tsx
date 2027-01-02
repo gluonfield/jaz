@@ -1,6 +1,6 @@
 import { spring } from 'motion'
 import { motion, useReducedMotion } from 'motion/react'
-import { useContext, useLayoutEffect, type ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { HorizontalResizeHandle } from '@/components/ui/HorizontalResizeHandle'
 import { SidePanelExpansion } from '@/lib/sidePanelSlot'
 import type { useSidePanelState } from '@/components/session/SidePanelState'
@@ -16,10 +16,7 @@ export function SidePanelDrawer({ panel, isMobile, details, children }: {
 }) {
   const botDetails = details && panel.mode === 'overview'
   const reducedMotion = useReducedMotion()
-  const { expanded, setExpanded } = useContext(SidePanelExpansion) ?? {}
-  useLayoutEffect(() => {
-    if (!panel.embedded && panel.open && setExpanded) return () => setExpanded(false)
-  }, [panel.embedded, panel.open, setExpanded])
+  const expanded = useContext(SidePanelExpansion)?.expanded
 
   if (panel.embedded) {
     return panel.open && (
