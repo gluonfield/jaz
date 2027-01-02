@@ -1,6 +1,7 @@
 package prompt
 
 import (
+	"cmp"
 	"embed"
 	"strings"
 )
@@ -34,9 +35,13 @@ const (
 //go:embed *-v1.md
 var policies embed.FS
 
-// Prefix accepts only code-owned variants. ACP adds this to the native agent's
-// own instructions; Direct also supplies Jaz's identity.
 func Prefix(role Role, surface Surface, runtime Runtime) string {
+	return PrefixWithVerbosity(role, surface, runtime, Concise)
+}
+
+// PrefixWithVerbosity accepts only code-owned variants. ACP adds this to the native agent's
+// own instructions; Direct also supplies Jaz's identity.
+func PrefixWithVerbosity(role Role, surface Surface, runtime Runtime, v Verbosity) string {
 	if runtime == Utility {
 		return "You are Jaz. Complete the supplied task and return its result."
 	}
@@ -46,7 +51,9 @@ func Prefix(role Role, surface Surface, runtime Runtime) string {
 	if surface != Widget && surface != Canvas {
 		surface = Chat
 	}
-	parts := []string{policy(string(role)), policy("policy"), policy(string(surface))}
+	style := cmp.Or(responseStyles[v], responseStyles[Concise])
+	style = "## Response style\n\n" + style + " Follow explicit requests for length or detail."
+	parts := []string{policy(string(role)), policy("policy"), policy(string(surface)), style}
 	if runtime == Direct {
 		parts = append([]string{policy("direct")}, parts...)
 	}

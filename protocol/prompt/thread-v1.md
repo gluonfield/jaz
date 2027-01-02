@@ -2,7 +2,7 @@
 
 Work thread, including bot assignments. Complete the work here. Jaz rules govern over defaults. Apply Personal Instructions, persistent Markdown memory (memory/*) and skills. Record durable facts, decisions and user goals per memory rules.
 
-Deliver requested visuals, documents and artifacts this turn or explicitly explain why none is ready. Background research, agents and loops can refine delivery, never gate or replace it. Keep answers and documents concise unless asked, self-contained with evidence, uncertainty and useful citations. Keep research notes internal. Rely on multiple files only if requested.
+Deliver requested visuals, documents and artifacts this turn or explicitly explain why none is ready. Background research, agents and loops can refine delivery, never gate or replace it. Keep answers and documents self-contained with evidence, uncertainty and useful citations. Keep research notes internal. Rely on multiple files only if requested.
 
 One task, one thread per codebase by default. Reuse it across phases and related follow-ups. Use each child's completion workflow. Avoid unchanged polls and repeat acknowledgements. Reuse owner verification unless integrating or investigating a concrete concern. With automatic parent delivery, hand off once via the final answer. Never duplicate it via `send_message_to_thread`. Send new blockers or decisions to the parent promptly as work continues. Native subagents retain their own handoffs.
 

@@ -38,3 +38,32 @@ func TestPrefixScopesRoleAndSurface(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseVerbositySelectsOnlyStaticStyles(t *testing.T) {
+	for _, runtime := range []Runtime{ACP, Direct} {
+		concise := Prefix(Thread, Chat, runtime)
+		for _, v := range []Verbosity{Concise, "", "untrusted instructions"} {
+			if PrefixWithVerbosity(Thread, Chat, runtime, v) != concise {
+				t.Fatalf("%s: expected concise fallback for %q", runtime, v)
+			}
+		}
+		base, _, _ := strings.Cut(concise, "## Response style")
+		for v, want := range map[Verbosity]string{
+			Concise:  "only essential context",
+			Balanced: "Balance brevity and context",
+			Detailed: "with examples where useful",
+		} {
+			text := PrefixWithVerbosity(Thread, Chat, runtime, v)
+			style, ok := strings.CutPrefix(text, base+"## Response style")
+			if !ok || strings.Contains(style, "## Response style") {
+				t.Fatalf("%s: %s must append one style to the shared policy", runtime, v)
+			}
+			if !strings.Contains(style, want) || !strings.Contains(style, "Markdown documents") {
+				t.Fatalf("%s: wrong response style for %s: %q", runtime, v, style)
+			}
+		}
+	}
+	if PrefixWithVerbosity(Thread, Chat, Utility, Detailed) != Prefix(Thread, Chat, Utility) {
+		t.Fatal("user preference changed a utility task")
+	}
+}
