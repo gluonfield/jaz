@@ -7,6 +7,7 @@ import { frame, until } from './frames'
 
 const updated_at = new Date().toISOString()
 const bot: Bot = { id: 'a', name: 'Atlas', kind: 'bot', avatar: { shape: 'circle', color: 'blue' }, unread: false, status: 'idle', updated_at }
+const waiting = { id: 'approval', title: 'Approve report', section: 'waiting', updated_at }
 const history = Array.from({ length: 101 }, (_, index) => ({
   id: String(index + 1), title: `Report ${index + 1}`, section: index === 100 ? 'stopped' : 'resolved', updated_at,
 }))
@@ -18,7 +19,7 @@ window.fetch = async (input) => {
   const limit = Number(url.searchParams.get('limit'))
   limits.push(limit)
   if (limit === 100) await pending.promise
-  return Response.json({ threads: history.slice(0, limit), more: limit < history.length })
+  return Response.json({ threads: [waiting, ...history.slice(0, limit)], more: limit < history.length })
 }
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -74,6 +75,7 @@ async function scenario() {
   await settle()
   bottom()
   const oldest = await until('oldest thread', () => reachable('101'))
+  await settle()
   oldest.click()
   return { idle, beforeScroll, beforeSecondScroll, limits, opened }
 }

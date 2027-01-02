@@ -25,39 +25,30 @@ const bands = {
 type Select = (row: BotThreadRow) => void
 
 export function BotThreads({ page, select, more }: { page: BotThreadPage; select: Select; more: (loaded: number) => void }) {
-  const animate = !useReducedEffectsMotion()
   const groups: Record<keyof typeof bands, BotThreadRow[]> = { waiting: [], working: [], resolved: [] }
   for (const row of page.threads) groups[row.section === 'stopped' ? 'resolved' : row.section].push(row)
+  const loadMore = page.more ? () => more(groups.resolved.length) : undefined
   return (
     <>
       <Band section="waiting" rows={groups.waiting} questions={page.questions} select={select} />
       <AnimatePresence initial={false}>
-        {groups.working.length > 0 && (
-          <motion.div
-            className="overflow-hidden"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: animate ? 0.22 : 0, ease: 'easeOut' }}
-          >
-            <Band section="working" rows={groups.working} select={select} animate={animate} />
-          </motion.div>
-        )}
+        {groups.working.length > 0 && <Band section="working" rows={groups.working} select={select} />}
       </AnimatePresence>
-      <Band section="resolved" rows={groups.resolved} select={select} more={page.more ? more : undefined} />
+      <Band section="resolved" rows={groups.resolved} select={select} more={loadMore} />
     </>
   )
 }
 
-function Band({ section, rows, questions, select, animate, more }: {
-  section: keyof typeof bands
-  rows: BotThreadRow[]
-  questions?: SessionEvent[]
-  select: Select
-  animate?: boolean
-  more?: (loaded: number) => void
-}) {
+type BandProps = { rows: BotThreadRow[]; select: Select } & (
+  | { section: 'waiting'; questions?: SessionEvent[] }
+  | { section: 'working' }
+  | { section: 'resolved'; more?: () => void }
+)
+
+function Band(props: BandProps) {
+  const { section, rows, select } = props
   const folded = section === 'resolved'
+  const animate = !useReducedEffectsMotion() && section === 'working'
   const present = useIsPresent()
   const [open, setOpen] = useState(!folded)
   const [first, setFirst] = useState(rows[0]?.id)
@@ -65,11 +56,12 @@ function Band({ section, rows, questions, select, animate, more }: {
     setFirst(rows[0]?.id)
     if (rows.length && (!first || rows.some((row) => row.id === first))) setOpen(true)
   }
-  const count = rows.length + (questions?.length ?? 0)
   const waiting = section === 'waiting'
+  const questions = waiting ? props.questions : undefined
+  const count = rows.length + (questions?.length ?? 0)
   const now = Date.now()
-  return (
-    <section aria-label={bands[section]} className={waiting ? undefined : folded ? 'bot-history mt-3' : 'mt-3'} inert={!present}>
+  const band = (
+    <section aria-label={bands[section]} className={folded ? 'bot-history' : 'mb-3'} inert={!present}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-lg bg-ink/[0.04] px-2 text-[12.2px] text-ink-2 transition-colors hover:bg-ink/[0.07] dark:bg-ink/[0.06]">
         <ChevronRight size={12} aria-hidden className={`text-ink-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
@@ -80,7 +72,7 @@ function Band({ section, rows, questions, select, animate, more }: {
       <div className={`bot-thread-band grid ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`} inert={!open}>
         <div className="min-h-0 overflow-hidden">
           <div className="relative pt-[5px] pb-0.5">
-            <BotQuestions events={questions} />
+            {questions && <BotQuestions events={questions} />}
             {animate ? (
               <AnimatedList>
                 {rows.map((row) => (
@@ -94,10 +86,22 @@ function Band({ section, rows, questions, select, animate, more }: {
             ))}
             {!count && <p className="px-[9px] pt-2.5 pb-1.5 text-[12.2px] text-ink-3">{waiting ? 'Nothing waiting on you.' : 'No completed threads yet.'}</p>}
           </div>
-          {open && more && <motion.div onViewportEnter={() => more(rows.length)} />}
+          {folded && open && props.more && <motion.div onViewportEnter={props.more} />}
         </div>
       </div>
     </section>
+  )
+  if (!animate) return band
+  return (
+    <motion.div
+      className="overflow-hidden"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
+    >
+      {band}
+    </motion.div>
   )
 }
 
