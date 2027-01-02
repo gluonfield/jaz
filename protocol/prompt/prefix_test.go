@@ -1,31 +1,40 @@
 package prompt
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"testing"
 )
 
-func TestV1CommonFormattingPolicy(t *testing.T) {
-	thread := Prefix(Thread, Chat, ACP)
-	formatting := strings.SplitN(thread, "## Formatting\n", 2)
-	if len(formatting) != 2 {
-		t.Fatal("v1 chat policy omitted Formatting")
-	}
-	body, _, ok := strings.Cut(formatting[1], "\n\n## Widgets, artifacts and documents")
-	if !ok {
-		t.Fatal("v1 chat policy omitted the chat surface")
-	}
-	hash := sha256.Sum256([]byte(body))
-	if got := hex.EncodeToString(hash[:]); got != "a513cecf6bdcd5d2ffe59a3619af16583ab975d80384b45288a62b4c7334a615" {
-		t.Fatalf("formatting revision changed: %s", got)
-	}
+func TestPrefixScopesRoleAndSurface(t *testing.T) {
+	common := policy("policy")
 	for _, role := range []Role{Thread, Bot} {
 		for _, surface := range []Surface{Chat, Widget, Canvas} {
-			if !strings.Contains(Prefix(role, surface, ACP), "## Formatting\n"+body) {
-				t.Fatalf("%s/%s differs from shared formatting", role, surface)
+			acp := Prefix(role, surface, ACP)
+			if strings.Count(acp, common) != 1 {
+				t.Fatalf("%s/%s: expected the complete shared policy exactly once", role, surface)
 			}
+			identity, ok := strings.CutSuffix(Prefix(role, surface, Direct), acp)
+			if !ok || !strings.Contains(identity, "apply_patch") || strings.Contains(acp, "apply_patch") {
+				t.Fatalf("%s/%s: only Direct should add the Jaz identity before the shared policy", role, surface)
+			}
+			check := func(want bool, markers ...string) {
+				t.Helper()
+				for _, marker := range markers {
+					if strings.Contains(acp, marker) != want {
+						t.Errorf("%s/%s: expected %q present=%t", role, surface, marker, want)
+					}
+				}
+			}
+			check(true, "create_thread", "send_message_to_thread", "One task, one thread per codebase")
+			check(true, "## Irreversible actions", "## Personal information", "jaz-artifact", "jaz-map", "show_map")
+			check(role == Bot, "bot_document_update", "worktree: true", "Delegate all engineering")
+			check(role == Thread, "wait_threads", "list_agent_options")
+			check(surface != Canvas, "widget_guide", "widgetkit", "widget.json", "create_artifact")
+			check(surface == Chat, "show_widget", "small targeted diffs", "Never rewrite or resend full inline HTML", "`paths`")
+			check(surface == Chat, "save: true", "target_app_id", "web-artifacts-builder")
+			check(surface == Widget, "## Board app")
+			check(surface == Canvas, "canvas.json", "layout.json")
+			check(false, "prepare_app_draft", "publish_artifact", "show_artifact", "artifact_guide", "publish_app", "visualize_", "visualise_", "`create_file`")
 		}
 	}
 }

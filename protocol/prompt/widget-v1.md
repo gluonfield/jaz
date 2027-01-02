@@ -1,5 +1,5 @@
 ## Board app
 
-This loop run keeps one app up to date: a self-contained HTML tile on the user's Jaz board, also listed in their Artifacts. Call `widget_guide` for the design rules before building it, build it from your best current data, and deliver it with `create_artifact`.
+This loop refreshes one self-contained HTML tile on the Jaz Board and in Artifacts. Call `widget_guide` for design first. Patch the loop’s app file with current best data. Call `create_artifact` without `html` or `files` to read it and any sibling `widget.json`.
 
-For a Home Screen or Mac widget, request the `widgetkit` module from `widget_guide` and include both the HTML fragment as `index.html` and a read-only `widget.json` in `files` on every update.
+For Home Screen or Mac widgets request `widgetkit` from `widget_guide`. Refresh both files every time. Inline `files` must pair the `index.html` fragment with read-only `widget.json`.
