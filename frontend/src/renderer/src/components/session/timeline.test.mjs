@@ -57,7 +57,7 @@ test('unlabelled answers and commentary stay inline around tools in any language
     const tool = acpEvent('thread', 'acp', 2, { tool_calls: [{ id: 'check', status: 'completed' }] })
     const commentary = { ...acpEvent('thread', 'acp_message', 3, { assistant_phase: 'commentary' }), content }
     const flow = buildTimeline([], [answer, tool, commentary], 'thread', true).chronological
-    const items = classifyTurnItems(flow, new Set(), new Map())
+    const items = classifyTurnItems(flow)
     expect(items.resultItems.map((item) => item.event)).toEqual([answer, commentary])
     expect(items.workItems).toHaveLength(1)
   }
@@ -79,13 +79,17 @@ test('questions stay inline and visible before and after resolution while approv
       const timeline = buildTimeline([], events, 'thread', grouped)
       expect(timeline.anchored).toEqual([])
       expect(timeline.chronological.map((item) => item.event)).toEqual([request, commentary])
-      const classified = classifyTurnItems(timeline.chronological, timeline.pendingPermissionIds, new Map())
+      const classified = classifyTurnItems(timeline.chronological)
       expect(classified.resultItems.some((item) => item.event === request)).toBe(true)
       expect(timeline.permissionResolutions.get('question')).toEqual(events.at(-1) === resolution ? resolution.permission : undefined)
     }
   }
   const approval = { ...request, permission: { id: 'approval', status: 'pending', options: [{ id: 'allow', name: 'Allow' }] } }
   expect(buildTimeline([], [approval], 'thread', true).anchored[0].event).toEqual(approval)
+  const approved = { ...resolution, permission: { id: 'approval', status: 'selected', selected_option_id: 'allow' } }
+  const resolved = buildTimeline([], [approval, approved], 'thread', true)
+  expect(resolved.anchored).toEqual([])
+  expect(classifyTurnItems(resolved.chronological).workItems.map((item) => item.event)).toEqual([approval])
 })
 
 const acpEvent = (id, type, at, fields = {}) => ({
@@ -137,7 +141,7 @@ test('speech forms normal turns while typed handoff context stays off the readin
   expect(result.turns[0].openers[0].event.voice.text).toBe('What files are here?')
   expect(result.turns[0].items.map((item) => item.event)).toEqual([spoken, answer])
   expect(result.turns[1].openers[0].message.content).toBe('A typed follow-up')
-  const classified = classifyTurnItems(result.turns[0].items, new Set(), new Map())
+  const classified = classifyTurnItems(result.turns[0].items)
   expect(classified.resultItems.map((item) => item.event)).toEqual([spoken, answer])
   expect(result.turns[0].items[0].collapseVoice).toBe(true)
   expect(stableEventKey(user)).toBe(stableEventKey({ ...user, seq: 999 }))
@@ -243,6 +247,16 @@ describe('ACP activity timeline', () => {
     expect(activities[1].header.title).toBe('Independent review')
   })
 
+  test('a superseded plan leaves only its work, with the latest plan inline', () => {
+    const plan = [{ content: 'Read report', status: 'in_progress' }]
+    const first = acpEvent('thread', 'acp', 1, { plan, tool_calls: [{ id: 'read' }] })
+    const last = acpEvent('thread', 'acp', 2, { plan: [{ ...plan[0], status: 'completed' }] })
+    const { chronological } = buildTimeline([], [first, last], 'thread', true)
+    const { resultItems, workItems } = classifyTurnItems(chronological)
+    expect(resultItems.map((item) => item.event)).toEqual([last])
+    expect(workItems[0].entries[0].call.id).toBe('read')
+  })
+
   test('separates the work in a mixed ACP snapshot from its prose without changing the snapshot', () => {
     const snapshot = acpEvent('thread', 'acp', 1, {
       assistant: 'Visible assistant text',
@@ -253,11 +267,9 @@ describe('ACP activity timeline', () => {
 
     const { chronological } = buildTimeline([], [snapshot], 'thread', true)
 
-    const { resultItems, workItems } = classifyTurnItems(chronological, new Set(), new Map())
+    const { resultItems, workItems } = classifyTurnItems(chronological)
     expect(resultItems.map((item) => item.event.content)).toEqual(['Visible assistant text'])
     expect(workItems[0].entries.map((entry) => entry.kind)).toEqual(['thought', 'tool'])
-    expect(resultItems[0].event.acp.thought).toBeUndefined()
-    expect(resultItems[0].event.acp.tool_calls).toBeUndefined()
     expect(snapshot.acp.thought).toBe('reasoning carried by the same snapshot')
     expect(snapshot.acp.tool_calls).toHaveLength(1)
   })
@@ -321,7 +333,7 @@ test('a saved app stands outside the folded work once per call, and a failed sav
   const apps = timeline.chronological.filter((item) => item.kind === 'app')
   expect(apps.map((item) => item.result)).toEqual([{ app: { id: 'a'.repeat(26), title: 'World Clock', kind: 'artifact' } }])
 
-  const { workItems, resultItems } = classifyTurnItems(timeline.turns[0].items, new Set(), new Map())
+  const { workItems, resultItems } = classifyTurnItems(timeline.turns[0].items)
   expect(workItems.flatMap((item) => item.entries?.map((entry) => entry.call.id) ?? [])).toEqual(['read', 'failed', 'rejected'])
   expect(resultItems.map((item) => item.kind === 'app' ? 'app' : item.event.content)).toEqual(['Saving the clock now.', 'app', 'Saved.'])
 })
@@ -368,7 +380,7 @@ test('reversed concurrent app results replace only their own invocation before t
     const { chronological, turns } = buildTimeline([], events, 'thread', true)
     expect(chronological.map((item) => item.entries?.map((e) => e.call.id) ?? item.event.mcp_app?.mcp.invocation_id ?? item.event.content))
       .toEqual(['a', ['shell'], 'b', 'answer', 'unmatched'])
-    const { resultItems, workItems } = classifyTurnItems(turns[0].items, new Set(), new Map())
+    const { resultItems, workItems } = classifyTurnItems(turns[0].items)
     expect(workItems).toEqual([chronological[1]])
     expect(resultItems.map((item) => item.event.seq)).toEqual([4, 3, 2, 5])
   }
@@ -425,6 +437,5 @@ test('a mixed answer snapshot pairs repeated invocation IDs by server and render
   const { chronological } = buildTimeline([], events, 'thread', true)
   expect(chronological.map((item) => item.event?.seq)).toEqual([1, 3, 4])
   expect(chronological[0].event.content).toBe('Answer')
-  expect(chronological[0].event.acp.tool_calls).toBeUndefined()
   expect(snapshot.acp.tool_calls).toHaveLength(2)
 })

@@ -276,8 +276,8 @@ test('search expansion reveals both reasoning and tool detail', () => {
   expect(html).toContain('Read hidden detail')
 })
 
-test('mixed ACP snapshots fold reasoning while leaving the answer visible', () => {
-  const html = renderToStaticMarkup(createElement(Transcript, {
+test('mixed snapshots keep prose and the final error action inline and show each work item once', () => {
+  const render = (groupTurns, findActive = false) => renderToStaticMarkup(createElement(Transcript, {
     messages: [],
     events: [{
       session_id: 'thread',
@@ -288,17 +288,29 @@ test('mixed ACP snapshots fold reasoning while leaving the answer visible', () =
         id: 'thread',
         agent: 'generic-acp',
         session_id: 'thread',
-        state: 'completed',
+        state: 'failed',
         thought: 'mixed-reasoning',
+        tool_calls: [{ id: 'read', tool_name: 'read', title: 'Read report' }],
+        error: 'Request interrupted',
       },
     }],
     sessionId: 'thread',
+    errorAction: { label: 'Retry request', onClick: () => {} },
+    groupTurns,
+    findActive,
   }))
 
-  expect(html).not.toContain('mixed-reasoning')
-  expect(html).toContain('>Thought<')
-  expect(html).toContain('mixed-answer')
-  expect(html).not.toContain('Thought process')
+  const folded = render(true)
+  expect(folded).toContain('Worked for')
+  expect(folded).toContain('mixed-answer')
+  expect(folded).toContain('Retry request')
+  expect(folded).not.toContain('>Thought<')
+  expect(folded).not.toContain('Read report')
+  for (const html of [render(true, true), render(false, true)]) {
+    expect(html.match(/mixed-answer/g)).toHaveLength(1)
+    expect(html.match(/mixed-reasoning/g)).toHaveLength(1)
+    expect(html.match(/Read report/g)).toHaveLength(1)
+  }
 })
 
 test('the completed production transcript keeps one work fold with searchable activity detail', () => {

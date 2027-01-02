@@ -5,7 +5,7 @@
 import type { ACPEvent, ACPPermission, MCPEntrypoint, MCPInvocation, SessionEvent } from '@/lib/api/types'
 import type { TranscriptMessage } from '@/lib/outbox'
 import { isPresentedApp } from '@/lib/mcpApps'
-import { taskSurfaceFromEvent } from '@/lib/taskSurface'
+import { taskSurfaceFromEvent, type TaskSurface } from '@/lib/taskSurface'
 import { messageText } from '@/lib/messageText'
 import { isParentChildACPEvent, sessionEventCoalesceKey } from '@/lib/sessionEvents'
 import { appDeliverable, type AppDeliverable } from '@/lib/appTool'
@@ -14,7 +14,7 @@ import { hasPermissionSurface, normalized } from './TranscriptUtils'
 
 export type TimelineItem =
   | { kind: 'message'; message: TranscriptMessage; at: number }
-  | { kind: 'event'; event: SessionEvent; eventIndex: number; at: number; showHeader: boolean; collapseVoice?: boolean }
+  | EventTimelineItem
   | {
       kind: 'activity'
       entries: ActivityEntry[]
@@ -35,7 +35,16 @@ export interface ActivityHeader {
   at: string
 }
 
-type EventTimelineItem = Extract<TimelineItem, { kind: 'event' }>
+interface EventTimelineItem {
+  kind: 'event'
+  event: SessionEvent
+  eventIndex: number
+  at: number
+  showHeader: boolean
+  taskSurface?: TaskSurface
+  collapseVoice?: boolean
+}
+
 type ActivityEventItem = EventTimelineItem & { event: SessionEvent & { acp: ACPEvent } }
 
 function toolActivityKey(source: string, callId: string): string {
@@ -49,41 +58,26 @@ export interface Turn {
   items: TimelineItem[]
 }
 
-function hasWorkingStatusSurface(event: SessionEvent): boolean {
-  return Boolean(event.acp && normalized(event.acp.state) === 'running')
+function hasInlineContent({ event, taskSurface }: EventTimelineItem): boolean {
+  return Boolean(event.content || event.acp?.images?.length || event.acp?.error ||
+    event.permission || event.artifact || event.mcp_app || taskSurface)
+}
+
+function hasActivity(event: SessionEvent): boolean {
+  return Boolean(event.acp?.thought || event.acp?.tool_calls?.length)
 }
 
 // A running status whose only surface is the live "working" indicator — no
 // content, thought, tools, error, or plan yet. It anchors to the bottom while
 // live rather than sitting in the chronological flow.
-function isWorkingStatusOnly(event: SessionEvent): boolean {
-  return (
-    event.type === 'acp' &&
-    hasWorkingStatusSurface(event) &&
-    !taskSurfaceFromEvent(event) &&
-    !event.content &&
-    !event.acp?.thought &&
-    !event.acp?.error &&
-    !event.acp?.tool_calls?.length
-  )
+function isWorkingStatusOnly(item: EventTimelineItem): boolean {
+  const { event } = item
+  return event.type === 'acp' && normalized(event.acp?.state) === 'running' &&
+    !hasActivity(event) && !hasInlineContent(item)
 }
 
-function hasVisibleACPSurface(event: SessionEvent): boolean {
-  const acp = event.acp
-  if (!acp) return false
-  const hasTaskSurface = Boolean(taskSurfaceFromEvent(event))
-  if (isParentChildACPEvent(event)) {
-    return event.type === 'acp' && hasTaskSurface
-  }
-  return Boolean(
-    event.content ||
-      acp.images?.length ||
-      acp.thought ||
-      acp.error ||
-      acp.tool_calls?.length ||
-      hasTaskSurface ||
-      hasWorkingStatusSurface(event),
-  )
+function isActivitySource(item: TimelineItem): item is ActivityEventItem {
+  return item.kind === 'event' && hasActivity(item.event) && !isParentChildACPEvent(item.event)
 }
 
 function itemTime(value: string | undefined): number {
@@ -95,7 +89,7 @@ function itemTime(value: string | undefined): number {
 // order even when timestamps are unreliable.
 function mergeTimeline(
   messages: TranscriptMessage[],
-  events: { event: SessionEvent; index: number }[],
+  events: EventTimelineItem[],
 ): TimelineItem[] {
   const out: TimelineItem[] = []
   let i = 0
@@ -103,26 +97,15 @@ function mergeTimeline(
   while (i < messages.length || j < events.length) {
     const message = messages[i]
     const entry = events[j]
-    if (!entry || (message && itemTime(message.created_at) <= itemTime(entry.event.at))) {
+    if (!entry || (message && itemTime(message.created_at) <= entry.at)) {
       out.push({ kind: 'message', message, at: itemTime(message.created_at) })
       i += 1
     } else {
-      out.push({
-        kind: 'event',
-        event: entry.event,
-        eventIndex: entry.index,
-        at: itemTime(entry.event.at),
-        showHeader: false,
-      })
+      out.push(entry)
       j += 1
     }
   }
   return out
-}
-
-function hasActivity(item: TimelineItem): item is ActivityEventItem {
-  return item.kind === 'event' && !isParentChildACPEvent(item.event) &&
-    Boolean(item.event.acp?.thought || item.event.acp?.tool_calls?.length)
 }
 
 function eventActivityEntries(item: ActivityEventItem): ActivityEntry[] {
@@ -161,19 +144,6 @@ function invocationKey(session: string, mcp?: MCPInvocation) {
   return mcp?.invocation_id && JSON.stringify([session, mcp.server_id, mcp.tool, mcp.invocation_id])
 }
 
-function splitActivity(item: TimelineItem): { row?: TimelineItem; activity?: ActivityEventItem } {
-  if (!hasActivity(item)) return { row: item }
-  const { event } = item
-  const { acp } = event
-  if (!event.content && !acp.images?.length && !event.permission && !acp.error && !taskSurfaceFromEvent(event)) {
-    return { activity: item }
-  }
-  return {
-    row: { ...item, event: { ...event, acp: { ...acp, thought: undefined, tool_calls: undefined } } },
-    activity: { ...item, showHeader: false },
-  }
-}
-
 // Results can precede completion or arrive out of order. Match within one turn.
 function groupActivities(items: TimelineItem[]): TimelineItem[] {
   const widgets = new Map<string, EventTimelineItem>()
@@ -192,13 +162,14 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
   const out: TimelineItem[] = []
   let activity: Extract<TimelineItem, { kind: 'activity' }> | undefined
   let sourceID = ''
-  for (const current of items) {
-    const { row, activity: item } = splitActivity(current)
-    if (row) {
-      out.push(row)
+  for (const item of items) {
+    const work = isActivitySource(item)
+    const inline = !work || hasInlineContent(item)
+    if (inline) {
+      out.push(item)
       activity = undefined
     }
-    if (!item) continue
+    if (!work) continue
     const { id, agent, title } = item.event.acp
     for (const [index, entry] of eventActivityEntries(item).entries()) {
       const key = entry.kind === 'tool' && invocationKey(item.event.session_id, entry.call.mcp)
@@ -215,7 +186,7 @@ function groupActivities(items: TimelineItem[]): TimelineItem[] {
           entries: [],
           at: item.at,
           key: `activity-${stableEventKey(item.event, item.eventIndex)}-${index}`,
-          header: item.showHeader && !index ? { agent, title, at: item.event.at } : undefined,
+          header: !inline && item.showHeader && !index ? { agent, title, at: item.event.at } : undefined,
         }
         out.push(activity)
         sourceID = id
@@ -309,35 +280,19 @@ function splitTurns(items: TimelineItem[]): Turn[] {
   return turns
 }
 
-export function isCollapsibleWork(
-  item: TimelineItem,
-  pendingPermissionIds: Set<string>,
-  latestTaskSurfaceIndex: Map<string, number>,
-): boolean {
+export function isCollapsibleWork(item: TimelineItem): boolean {
   if (item.kind === 'activity') return true
   if (item.kind !== 'event') return false
   const event = item.event
-  if (event.type === 'acp_thought') return true
-  if (event.type === 'permission_request') {
-    return !event.permission?.questions?.length && !pendingPermissionIds.has(event.permission?.id ?? '')
-  }
-  if (event.type === 'artifact' || event.content) return false
-  const taskSurface = taskSurfaceFromEvent(event)
-  if (taskSurface) {
-    return event.acp ? latestTaskSurfaceIndex.get(event.acp.id) !== item.eventIndex : false
-  }
-  return event.type === 'acp'
+  // Pending approvals are anchored outside the turn. Questions remain inline.
+  return event.type === 'acp_thought' || (event.type === 'permission_request' && !event.permission?.questions?.length)
 }
 
-export function classifyTurnItems(
-  flow: TimelineItem[],
-  pendingPermissionIds: Set<string>,
-  latestTaskSurfaceIndex: Map<string, number>,
-): { workItems: TimelineItem[]; resultItems: TimelineItem[] } {
+export function classifyTurnItems(flow: TimelineItem[]) {
   const workItems: TimelineItem[] = []
   const resultItems: TimelineItem[] = []
   for (const item of flow) {
-    if (isCollapsibleWork(item, pendingPermissionIds, latestTaskSurfaceIndex)) workItems.push(item)
+    if (isCollapsibleWork(item)) workItems.push(item)
     else resultItems.push(item)
   }
   return { workItems, resultItems }
@@ -355,18 +310,25 @@ export function buildTimeline(
 ) {
   const permissionResolutions = new Map<string, ACPPermission>()
   const latestPermissionRequest = new Map<string, number>()
-  const latestTaskSurfaceEvent = new Map<string, number>()
+  const latestTask = new Map<string, EventTimelineItem>()
+  const pendingPermissionIds = new Set<string>()
   const latestToolEvent = new Map<string, number>()
   const toolSequences = new Map<string, number>()
   let latestSequence = 0
-  events.forEach((event, index) => {
+  const rows = events.map((event, index): EventTimelineItem => {
+    const row: EventTimelineItem = {
+      kind: 'event', event, eventIndex: index, at: itemTime(event.voice?.at ?? event.at),
+      showHeader: false, taskSurface: taskSurfaceFromEvent(event),
+    }
     const sequence = event.seq ?? 0
     latestSequence = Math.max(latestSequence, sequence)
-    if (event.type === 'permission_request' && event.permission) {
+    if (event.type === 'permission_request' && event.permission?.id) {
       latestPermissionRequest.set(event.permission.id, index)
+      pendingPermissionIds.add(event.permission.id)
     }
-    if (event.type === 'permission_response' && event.permission) {
+    if (event.type === 'permission_response' && event.permission?.id) {
       permissionResolutions.set(event.permission.id, event.permission)
+      pendingPermissionIds.delete(event.permission.id)
     }
     const acp = event.acp
     if (acp?.tool_calls) {
@@ -375,61 +337,37 @@ export function buildTimeline(
         toolSequences.set(key, Math.min(sequence, toolSequences.get(key) ?? sequence))
       }
     }
-    if (acp && taskSurfaceFromEvent(event)) {
-      latestTaskSurfaceEvent.set(acp.id, index)
+    if (acp && row.taskSurface) {
+      const previous = latestTask.get(acp.id)
+      if (previous) previous.taskSurface = undefined
+      latestTask.set(acp.id, row)
     }
     if (event.type === 'acp' && acp?.tool_calls?.length) {
       latestToolEvent.set(acp.id, index)
     }
+    return row
   })
-  const renderedEvents = events
-    .map((event, index) => ({ event, index }))
-    .filter(({ event, index }) => {
-      if (event.type === 'permission_response' || event.type === 'assistant') return false
-      if (event.type === 'permission_request' && !hasPermissionSurface(event.permission)) {
-        return false
-      }
-      if (
-        event.type === 'permission_request' &&
-        event.permission?.id &&
-        latestPermissionRequest.get(event.permission.id) !== index
-      ) {
-        return false
-      }
-      const acp = event.acp
-      const taskSurface = taskSurfaceFromEvent(event)
-      if (event.type === 'artifact') return Boolean(event.artifact)
-      if (event.type === 'loop_created') return Boolean(event.loop_created)
-      if (event.type === 'bot_activity') return Boolean(event.bot_activity)
-      if (event.type === 'mcp_app') return Boolean(event.mcp_app && isPresentedApp(event.mcp_app, entrypoints))
-      if (!acp) {
-        if (taskSurface) return true
-        if (event.permission || event.voice) return true
-        return Boolean(event.content && (event.type === 'acp_message' || event.type === 'acp'))
-      }
-      if (!hasVisibleACPSurface(event)) return false
-      // This page's own running state has nothing to render — drop the event
-      // instead of leaving an empty row.
-      if (isWorkingStatusOnly(event) && acp.id === sessionId) return false
-      if (taskSurface) {
-        const isLatestTaskSurface = latestTaskSurfaceEvent.get(acp.id) === index
-        if (!isLatestTaskSurface && !event.content && !acp.tool_calls?.length) return false
-      }
-      if (event.type === 'acp' && acp.tool_calls?.length && latestToolEvent.get(acp.id) !== index) {
-        return Boolean(event.content || taskSurface)
-      }
-      return true
-    })
-
-  const pendingPermissionIds = new Set<string>()
-  for (const event of events) {
-    if (event.type === 'permission_request' && event.permission?.id) {
-      pendingPermissionIds.add(event.permission.id)
+  const renderedEvents = rows.filter((item) => {
+    const { event, eventIndex, taskSurface } = item
+    if (event.type === 'permission_response' || event.type === 'assistant') return false
+    if (event.type === 'permission_request') {
+      if (!event.permission || latestPermissionRequest.get(event.permission.id) !== eventIndex) return false
+      if (!hasPermissionSurface(event.permission)) return false
     }
-    if (event.type === 'permission_response' && event.permission?.id) {
-      pendingPermissionIds.delete(event.permission.id)
+    if (event.type === 'artifact') return Boolean(event.artifact)
+    if (event.type === 'loop_created') return Boolean(event.loop_created)
+    if (event.type === 'bot_activity') return Boolean(event.bot_activity)
+    if (event.type === 'mcp_app') return Boolean(event.mcp_app && isPresentedApp(event.mcp_app, entrypoints))
+    const acp = event.acp
+    if (!acp) {
+      if (taskSurface || event.permission || event.voice) return true
+      return Boolean(event.content && (event.type === 'acp_message' || event.type === 'acp'))
     }
-  }
+    if (isParentChildACPEvent(event)) return event.type === 'acp' && Boolean(taskSurface)
+    if (hasInlineContent(item)) return true
+    if (event.type === 'acp' && acp.tool_calls?.length) return latestToolEvent.get(acp.id) === eventIndex
+    return hasActivity(event) || (acp.id !== sessionId && isWorkingStatusOnly(item))
+  })
 
   const spokenCalls = new Set(events.flatMap((event) => event.voice?.role === 'user' ? [event.voice.call_id] : []))
   const visibleMessages = messages.filter((message) =>
@@ -437,14 +375,10 @@ export function buildTimeline(
     !message.blocks?.some((block) => block.type === 'voice_context' && spokenCalls.has(block.id)),
   )
   const merged = mergeTimeline(visibleMessages, renderedEvents.filter(({ event }) => !event.voice))
-  const spoken = renderedEvents.filter(({ event }) => event.voice)
-    .sort((a, b) => itemTime(a.event.voice?.at) - itemTime(b.event.voice?.at))
-  for (const { event, index } of spoken) {
-    const at = itemTime(event.voice?.at)
-    const position = merged.findIndex((item) => item.at > at)
-    merged.splice(position < 0 ? merged.length : position, 0, {
-      kind: 'event', event, eventIndex: index, at, showHeader: false,
-    })
+  const spoken = renderedEvents.filter(({ event }) => event.voice).sort((a, b) => a.at - b.at)
+  for (const row of spoken) {
+    const position = merged.findIndex((item) => item.at > row.at)
+    merged.splice(position < 0 ? merged.length : position, 0, row)
   }
   const isPendingCard = (item: TimelineItem) =>
     item.kind === 'event' &&
@@ -452,7 +386,7 @@ export function buildTimeline(
     !item.event.permission?.questions?.length &&
     pendingPermissionIds.has(item.event.permission?.id ?? '')
   const isWorkingStatusItem = (item: TimelineItem) =>
-    item.kind === 'event' && isWorkingStatusOnly(item.event)
+    item.kind === 'event' && isWorkingStatusOnly(item)
   const pendingCards = merged.filter(isPendingCard)
   const workingStatusItems = merged.filter(isWorkingStatusItem)
   const chronologicalItems = merged.filter((item) => !isPendingCard(item) && !isWorkingStatusItem(item))
@@ -460,9 +394,10 @@ export function buildTimeline(
   const anchored = [...(pendingPermissionIds.size ? [] : workingStatusItems), ...pendingCards]
   markEventHeaders([...chronologicalItems, ...anchored], sessionId)
   const turns = splitTurns(chronologicalItems)
+  for (const turn of turns) restoreCallOrder(turn.items)
+  const last = anchored.at(-1) ?? turns.at(-1)?.items.at(-1)
   const chronological: TimelineItem[] = []
   for (const turn of turns) {
-    restoreCallOrder(turn.items)
     turn.items = liftSavedApps(groupActivities(turn.items))
     chronological.push(...turn.openers, ...turn.items)
     const hasWrittenReply = turn.items.some((item) => {
@@ -486,8 +421,7 @@ export function buildTimeline(
     anchored,
     turns: groupTurns ? turns : [],
     permissionResolutions,
-    latestTaskSurfaceEvent,
-    pendingPermissionIds,
+    trailingErrorEventIndex: last?.kind === 'event' && last.event.acp?.error ? last.eventIndex : undefined,
     toolSequences,
     latestSequence,
   }

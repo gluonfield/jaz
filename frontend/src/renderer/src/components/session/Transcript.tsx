@@ -5,7 +5,6 @@ import { transcriptMessageKey, type TranscriptMessage } from '@/lib/outbox'
 import { mcpEntrypointsQuery } from '@/lib/api/mcp'
 import { Collapse } from '@/components/ui/Collapse'
 import { DisclosureTrigger } from '@/components/ui/DisclosureTrigger'
-import { taskSurfaceFromEvent } from '@/lib/taskSurface'
 import {
   buildTimeline,
   classifyTurnItems,
@@ -51,17 +50,15 @@ function formatDuration(ms: number): string {
 function WorkSection({
   items,
   durationMs,
-  defaultOpen,
   findActive = false,
   render,
 }: {
   items: TimelineItem[]
   durationMs: number
-  defaultOpen: boolean
   findActive?: boolean
   render: (item: TimelineItem) => ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(false)
   const effectiveOpen = open || findActive
 
   return (
@@ -119,11 +116,6 @@ function isResultCard(item: TimelineItem): boolean {
   return item.kind === 'event' && RESULT_EVENTS.has(item.event.type)
 }
 
-function trailingErrorEventIndex(chronological: TimelineItem[], anchored: TimelineItem[]): number | undefined {
-  const lastItem = (anchored.length ? anchored : chronological).at(-1)
-  return lastItem?.kind === 'event' && lastItem.event.acp?.error ? lastItem.eventIndex : undefined
-}
-
 export const Transcript = memo(function Transcript({
   messages,
   events,
@@ -168,8 +160,7 @@ export const Transcript = memo(function Transcript({
     anchored,
     turns,
     permissionResolutions,
-    latestTaskSurfaceEvent,
-    pendingPermissionIds,
+    trailingErrorEventIndex,
     toolSequences,
     latestSequence,
   } = useMemo(
@@ -220,7 +211,6 @@ export const Transcript = memo(function Transcript({
   })
   const visibleChronological = chronological.slice(historyStart)
   const visibleTurns = turns.slice(historyStart)
-  const errorActionEventIndex = errorAction ? trailingErrorEventIndex(chronological, anchored) : undefined
 
   const renderItem = (item: TimelineItem, options: RenderOptions = {}): ReactNode => {
     const { assistantActions } = options
@@ -259,24 +249,16 @@ export const Transcript = memo(function Transcript({
         if (item.collapseVoice && item.event.voice) {
           return <SpokenReply key={itemKey(item)} voice={item.event.voice} findActive={findActive} assistantActions={assistantActions} />
         }
-        const taskSurface = taskSurfaceFromEvent(item.event)
         return (
           <LiveEvent
             key={itemKey(item)}
             event={item.event}
             showHeader={item.showHeader}
             working={working}
-            findActive={findActive}
-            showTaskSurface={
-              Boolean(
-                taskSurface &&
-                  (!item.event.acp ||
-                    latestTaskSurfaceEvent.get(item.event.acp.id) === item.eventIndex),
-              )
-            }
+            taskSurface={item.taskSurface}
             onApprovePlan={onApprovePlan}
             onArtifactPrompt={onArtifactPrompt}
-            errorAction={item.eventIndex === errorActionEventIndex ? errorAction : undefined}
+            errorAction={item.eventIndex === trailingErrorEventIndex ? errorAction : undefined}
             assistantActions={assistantActions}
             permissionResolution={
               item.event.permission ? permissionResolutions.get(item.event.permission.id) : undefined
@@ -315,17 +297,13 @@ export const Transcript = memo(function Transcript({
         if (active) {
           flow.forEach((item, index) => {
             const trailing = index === flow.length - 1
-            const work = isCollapsibleWork(item, pendingPermissionIds, latestTaskSurfaceEvent)
+            const work = isCollapsibleWork(item)
             sections.push(renderItem(item, { activityActive: trailing, assistantActions: work ? 'hidden' : 'pending', revealTools }))
           })
         } else {
           // One "Worked for" disclosure per turn holds all folded work, so a shown
           // message can't split the turn into a staircase of tiny disclosures.
-          const { workItems, resultItems } = classifyTurnItems(
-            flow,
-            pendingPermissionIds,
-            latestTaskSurfaceEvent,
-          )
+          const { workItems, resultItems } = classifyTurnItems(flow)
           if (workItems.length) {
             const durationMs =
               Math.max(...workItems.map((item) => item.at)) - (turn.openers.at(-1)?.at ?? workItems[0].at)
@@ -334,7 +312,6 @@ export const Transcript = memo(function Transcript({
                 key="work"
                 items={workItems}
                 durationMs={durationMs}
-                defaultOpen={false}
                 findActive={findActive}
                 render={(item) => renderItem(item, { assistantActions: 'hidden' })}
               />,

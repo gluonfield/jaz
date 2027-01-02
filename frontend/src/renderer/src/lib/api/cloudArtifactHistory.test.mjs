@@ -81,7 +81,7 @@ test.each([['Desktop proxy', 1], ['Web', 2]])('%s keeps Cloud cards across SSE a
   const cards = (history, live) => {
     const view = deriveSessionView(history, live)
     const timeline = buildTimeline(history.messages, view.displayEvents, id, true)
-    const { resultItems } = classifyTurnItems(timeline.chronological, timeline.pendingPermissionIds, new Map())
+    const { resultItems } = classifyTurnItems(timeline.chronological)
     const results = resultItems.flatMap((item) => {
       if (item.kind === 'event' && item.event.type === 'artifact') return [item.event.artifact.artifact.title]
       if (item.kind === 'app') return [item.result.app]
