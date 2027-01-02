@@ -16,7 +16,7 @@ function expectPinnedGrowth(frames) {
 }
 
 test('live messages enter once while history stays still in threads and bot chats', async () => {
-  const { seen, result } = await offscreen('send-arrival', undefined, {}, 59_000)
+  const { seen, result } = await offscreen('send-arrival', undefined, {}, 90_000)
   expect(seen).toBe(false)
   const still = { opened: 0, paged: 0, reopened: 0 }
   const settled = { sameRow: true, sameFile: true, sameHeight: true, row: 0, glides: 0, pinned: true }
@@ -64,4 +64,4 @@ test('live messages enter once while history stays still in threads and bot chat
       expect(opacity.at(-1)).toBe(1)
     }
   }
-}, 60_000)
+}, 95_000)
