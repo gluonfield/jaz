@@ -11,6 +11,7 @@ export default async function drive(window) {
     return measure()
   }
   await run('window.show(980, 22075)')
+  await run('window.until("Tall image did not become scrollable", () => window.measure().overflow > 0)')
   const tall = await measure()
   await run('document.querySelector("img").parentElement.scrollTop = 1300')
   const scrolled = await measure()

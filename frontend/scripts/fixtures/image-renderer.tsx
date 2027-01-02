@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MediaFileView } from '@/components/session/MediaFileView'
+import { until } from './frames'
 
 const root = createRoot(document.body.appendChild(document.createElement('div')))
 const show = async (width: number, height: number) => {
@@ -11,7 +12,6 @@ const show = async (width: number, height: number) => {
     </div>,
   ))
   await document.querySelector('img')!.decode()
-  await new Promise(requestAnimationFrame)
 }
 
 function measure() {
@@ -21,4 +21,4 @@ function measure() {
   return { x, y, width, height, available: box.clientWidth, scroll: box.scrollTop, overflow: box.scrollHeight - box.clientHeight }
 }
 
-Object.assign(window, { show, measure })
+Object.assign(window, { show, measure, until })
