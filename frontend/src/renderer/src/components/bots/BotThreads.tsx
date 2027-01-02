@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useState } from 'react'
 import { RenderedMarkdown } from '@/components/session/MessageMarkdown'
 import { QuestionPermissionCard } from '@/components/session/QuestionPermissionCard'
@@ -23,27 +24,41 @@ const bands = {
 
 type Select = (row: BotThreadRow) => void
 
-export function BotThreads({ page, select, more }: { page: BotThreadPage; select: Select; more: () => void }) {
+export function BotThreads({ page, select, more }: { page: BotThreadPage; select: Select; more: (loaded: number) => void }) {
+  const animate = !useReducedEffectsMotion()
   const groups: Record<keyof typeof bands, BotThreadRow[]> = { waiting: [], working: [], resolved: [] }
   for (const row of page.threads) groups[row.section === 'stopped' ? 'resolved' : row.section].push(row)
   return (
-    <div className="flex flex-col gap-3">
+    <>
       <Band section="waiting" rows={groups.waiting} questions={page.questions} select={select} />
-      <Band section="working" rows={groups.working} select={select} />
-      <Band section="resolved" rows={groups.resolved} select={select} />
-      {page.more && <button type="button" className="cursor-pointer py-2 text-xs text-ink-2 hover:text-ink" onClick={more}>Load older threads</button>}
-    </div>
+      <AnimatePresence initial={false}>
+        {groups.working.length > 0 && (
+          <motion.div
+            className="overflow-hidden"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: animate ? 0.22 : 0, ease: 'easeOut' }}
+          >
+            <Band section="working" rows={groups.working} select={select} animate={animate} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Band section="resolved" rows={groups.resolved} select={select} more={page.more ? more : undefined} />
+    </>
   )
 }
 
-function Band({ section, rows, questions, select }: {
+function Band({ section, rows, questions, select, animate, more }: {
   section: keyof typeof bands
   rows: BotThreadRow[]
   questions?: SessionEvent[]
   select: Select
+  animate?: boolean
+  more?: (loaded: number) => void
 }) {
   const folded = section === 'resolved'
-  const animate = !useReducedEffectsMotion() && section === 'working'
+  const present = useIsPresent()
   const [open, setOpen] = useState(!folded)
   const [first, setFirst] = useState(rows[0]?.id)
   if (folded && first !== rows[0]?.id) {
@@ -54,7 +69,7 @@ function Band({ section, rows, questions, select }: {
   const waiting = section === 'waiting'
   const now = Date.now()
   return (
-    <section aria-label={bands[section]} className={folded ? 'bot-history' : undefined}>
+    <section aria-label={bands[section]} className={waiting ? undefined : folded ? 'bot-history mt-3' : 'mt-3'} inert={!present}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-lg bg-ink/[0.04] px-2 text-[12.2px] text-ink-2 transition-colors hover:bg-ink/[0.07] dark:bg-ink/[0.06]">
         <ChevronRight size={12} aria-hidden className={`text-ink-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
@@ -77,8 +92,9 @@ function Band({ section, rows, questions, select }: {
             ) : rows.map((row) => (
               <div key={row.id} className="bot-thread-row"><ThreadRow row={row} select={select} now={now} /></div>
             ))}
-            {!count && <p className="px-[9px] pt-2.5 pb-1.5 text-[12.2px] text-ink-3">{waiting ? 'Nothing waiting on you.' : folded ? 'No completed threads yet.' : 'Nothing running right now.'}</p>}
+            {!count && <p className="px-[9px] pt-2.5 pb-1.5 text-[12.2px] text-ink-3">{waiting ? 'Nothing waiting on you.' : 'No completed threads yet.'}</p>}
           </div>
+          {open && more && <motion.div onViewportEnter={() => more(rows.length)} />}
         </div>
       </div>
     </section>
